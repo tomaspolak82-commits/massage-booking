@@ -2,6 +2,15 @@
 
 Stav: návrh k odsouhlasení · 2026-11-06 · Diagram: [plan-phase-1.html](plan-phase-1.html) · Specifikace: [../spec.md](../spec.md), kapitola 14
 
+## Kde navázat (stav 2026-11-06)
+
+- Hotovo: kroky 1–9. Commity 7dd0e66, 1f42b34, ff16d9b; CI běh 42236937838 zelený (včetně PostgreSQL 18 a Playwright API testu bez prohlížečů).
+- Další v pořadí:
+  1. Trvalý test pravidel architektury: zkušební porušení z `docs/evidence/` (B-1 až B-10, A-*, S-*) převést na automatický test v CI (Codex review, bod D). Zvážit i hlídání struktury složky `tests/` (seznam povoleného).
+  2. Krok 10: účty Vercel a Neon (předem vysvětlit přístupové údaje), Neon PostgreSQL 18 Frankfurt, Vercel region Frankfurt (ověřit), proměnné jen v nastavení hostingu.
+  3. Kroky 11–13 podle tabulky níže.
+- Lokálně: PostgreSQL služba `postgresql-x64-18` (ruční start), `.env.local` s `DATABASE_URL` a `TEST_DATABASE_URL` vytvořil Tomáš.
+
 ## Cíl
 
 Prázdná, ale kompletní cesta od kódu po internet: kostra Next.js, připojená databáze, kontrola architektury, testovací nástroje, CI a nasazení. Žádná funkce aplikace (ty začínají ve fázi 2, chodící kostra). Smysl: všechny technické potíže (databáze na serveru, hosting, CI) vyřešit dřív, než začneme stavět funkce.
