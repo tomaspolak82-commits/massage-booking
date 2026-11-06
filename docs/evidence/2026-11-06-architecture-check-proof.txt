@@ -1,0 +1,22 @@
+Architecture check proof (phase 1, step 6), 2026-11-06
+Intentional violation files: src/modules/demo/index.ts, src/modules/demo/domain/rule.ts, src/modules/demo/db/repo.ts, src/modules/other/index.ts, src/modules/other/db/table.ts, src/db/client.ts, src/app/violation.ts
+Command: npx depcruise src --config .dependency-cruiser.cjs --output-type err
+Exit code: 8
+
+
+  error A-6-no-circular: src/modules/demo/db/repo.ts → 
+      src/modules/other/db/table.ts →
+      src/modules/demo/db/repo.ts
+  error A-5-modules-do-not-depend-on-framework: src/modules/demo/domain/rule.ts → node_modules/next/server.js
+  error A-4-domain-is-pure: src/modules/demo/domain/rule.ts → src/modules/demo/db/repo.ts
+  error A-4-domain-is-pure: src/modules/demo/domain/rule.ts → node_modules/next/server.js
+  error A-3-module-uses-other-modules-public-api-only: src/modules/other/db/table.ts → src/modules/demo/db/repo.ts
+  error A-3-module-uses-other-modules-public-api-only: src/modules/demo/db/repo.ts → src/modules/other/db/table.ts
+  error A-2-app-does-not-touch-database: src/app/violation.ts → src/db/client.ts
+  error A-1-app-uses-module-public-api-only: src/app/violation.ts → src/modules/demo/domain/rule.ts
+
+x 8 dependency violations (8 errors, 0 warnings). 13 modules, 10 dependencies cruised.
+
+
+--- Negative control: allowed imports via index.ts (src/app/allowed.ts -> @/modules/demo, src/modules/demo/uses-other.ts -> @/modules/other)
+allowed.ts flagged: False; uses-other.ts flagged: False

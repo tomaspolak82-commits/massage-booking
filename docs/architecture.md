@@ -1,0 +1,125 @@
+# Architektura
+
+Stav: 2026-11-06 · Zdroj zásad: [spec.md](spec.md), kapitola 11 · Kontroly: `npm run check:architecture` (pravidla A-\*), `npm run check:structure` (S-\*), `npm run lint` (S-4)
+
+## Hlavní zásada: povolujeme, ne zakazujeme
+
+Pravidla popisují, co je **povoleno**; vše ostatní je zakázané (seznam povoleného, ne seznam zakázaného). Nový soubor, složka, modul, import nebo knihovna proto vždy znamená vědomé rozhodnutí a úpravu pravidel, nikdy tichý průchod. Seznam zakázaného (heuristika) se použije jen tam, kde seznam povoleného zatím nejde vyjádřit, a je tak výslovně označen spolu s tím, co nechytí. (Tomáš, 2026-11-06)
+
+## Tvar aplikace
+
+Modulární monolit: jedna aplikace Next.js, uvnitř oddělené moduly se stejným tvarem. Next.js je jen vstupní vrstva, obchodní pravidla o něm nevědí.
+
+```
+src/
+  app/                    Next.js: stránky, API, serverové akce; převádí kódy chyb na texty
+  modules/<modul>/        viz Tvar modulu
+  db/                     sdílené připojení k databázi a migrace (infrastruktura, žádné dotazy na tabulky)
+  texts/cs.ts             všechny texty pro uživatele
+```
+
+Moduly (uzavřený seznam, S-2): `bookings` (rezervace včetně výpočtu volných termínů), `clients`, `services`, `settings` (rozvrh, blokace, parametry), `auth`, `audit`, `protection`. Nový modul = změna specifikace a seznamu v `scripts/check-structure.mjs`.
+
+## Tvar modulu (uzavřený seznam souborů, S-3)
+
+```
+modules/<modul>/
+  index.ts            jen přeposílá api.ts a contracts.ts (A-8)
+  api.ts              veřejné operace; jediné, co volají stránky; začíná importem "server-only"
+  contracts.ts        vstupy, výstupy a kódy chyb: Zod schémata a typy, bez logiky (A-9)
+  domain/*.ts         čistá obchodní pravidla (A-4); testy domain/*.test.ts
+  db/schema.ts        tabulky, které modul vlastní; nikdy se nevystavují ven
+  db/repository.ts    dotazy jen na vlastní tabulky
+```
+
+Modul nemusí mít všechno (např. `protection` nemá databázi), ale nic jiného mít nesmí.
+
+## Jednotný výstup operací
+
+Každá operace v `api.ts` vrací:
+
+```ts
+type Result<T, E extends string> = { ok: true; data: T } | { ok: false; error: E };
+```
+
+- Obchodní chyby (obsazený termín, limit, uzávěrka) se vracejí jako kód, nevyhazují se jako výjimky. Výjimka = neočekávaná technická chyba.
+- Kódy chyb modulu jsou v jeho `contracts.ts` (např. `SLOT_TAKEN`). Každé pravidlo R-xx ze specifikace, které může selhat, má svůj kód.
+- Texty ke kódům jsou jen v `src/texts/cs.ts`; převod kód → text dělá `app/`. Moduly texty nenačítají (A-10).
+- Testy ověřují kód chyby, ne text.
+
+Přesný tvar typu `Result` a místo jeho definice se určí s prvním modulem (fáze 2).
+
+## Průběh operace
+
+1. Ověří vstup (Zod schéma z `contracts.ts`).
+2. Otevře transakci.
+3. Načte data přes vlastní `repository.ts`, cizí data jen přes `api.ts` jiného modulu.
+4. Zavolá obchodní pravidla z `domain/` (data dostanou jako vstup; čas „teď“ také jako vstup).
+5. Uloží změnu a **ve stejné transakci** zapíše auditní záznam: uloží se obojí, nebo nic.
+6. Vrátí `Result`.
+
+## Data a transakce
+
+- Každá tabulka má jednoho vlastníka (modul, v jehož `db/schema.ts` je). Jiný modul k jejím datům přistupuje jen přes `api.ts` vlastníka.
+- `src/db` obsahuje jen připojení, transakci a migrace, žádné dotazy na tabulky. Smí ho používat jen `db/` vrstvy modulů (A-7).
+- Operace, která mění data více modulů (např. rezervace + audit), má jednoho vlastníka transakce (modul, který operaci nabízí). Jak se transakce předává do `api.ts` jiného modulu, se určí s první takovou operací (fáze 2) a doplní sem.
+- Pravidla, která databáze neohlídá sama (mezery mezi masážemi, limit na telefon), se kontrolují uvnitř stejné transakce tak, aby neprošla ani dvě současná odeslání (spec R-01, R-06).
+
+## Prohlížeč a server
+
+- `api.ts` začíná `import "server-only"`: Next.js odmítne sestavení, pokud by se dostal do kódu pro prohlížeč.
+- Do prohlížeče smí jen typy a schémata z `contracts.ts`.
+
+## Testy
+
+- Testy obchodních pravidel leží v `domain/` vedle pravidel a nesmí potřebovat databázi ani Next.js.
+- Test smí do vnitřku jen svého modulu; jiný modul používá přes jeho `index.ts`.
+- Umístění integračních a E2E testů se určí v kroku 8 a doplní do pravidel.
+
+## Pravidla a kontroly
+
+| ID | Pravidlo | Kontrola |
+|---|---|---|
+| A-1 | `app/` smí do modulu jen přes `index.ts`. | dependency-cruiser |
+| A-2 | `app/` nesahá do `src/db` ani na databázové knihovny. | dependency-cruiser |
+| A-3 | Modul smí do jiného modulu jen přes jeho `index.ts`. | dependency-cruiser |
+| A-4 | `domain/` smí načítat jen `domain/` téhož modulu (seznam povolených; knihovny se přidávají výslovně). | dependency-cruiser |
+| A-5 | Moduly nezávisí na Next.js ani Reactu. | dependency-cruiser |
+| A-6 | Žádné kruhové závislosti. | dependency-cruiser |
+| A-7 | `src/db` a databázové knihovny smí jen `db/` vrstvy modulů. | dependency-cruiser |
+| A-8 | `index.ts` přeposílá jen `api.ts` a `contracts.ts`. | dependency-cruiser |
+| A-9 | `contracts.ts` smí načítat jen Zod. | dependency-cruiser |
+| A-10 | Moduly nenačítají texty, vracejí kódy. | dependency-cruiser |
+| A-11 | Každý import musí jít dohledat. | dependency-cruiser |
+| A-12 | Kód v `src/` načítá jen `src/` a nainstalované balíčky (žádní prostředníci mimo `src/`). | dependency-cruiser |
+| A-13 | Do `app/` smí jen `app/` (moduly si nesmí přes `app/` sáhnout pro Next.js). | dependency-cruiser |
+| A-14 | `src/db` nenačítá moduly ani texty. | dependency-cruiser |
+| A-15 | `src/texts` nenačítá nic. | dependency-cruiser |
+| S-1 | V `src/` jen složky `app`, `modules`, `db`, `texts`; v `texts/` jen `cs.ts`. | scripts/check-structure.mjs |
+| S-2 | Jen moduly ze seznamu. | scripts/check-structure.mjs |
+| S-3 | V modulu jen povolené soubory. | scripts/check-structure.mjs |
+| S-4 | V modulech žádné `export *` ani dynamický `import()`. | ESLint |
+| S-5 | `index.ts` obsahuje jen `export { … } from "./api"` nebo `"./contracts"`. | ESLint |
+| S-6 | `contracts.ts` bez funkcí a tříd (jen schémata, konstanty, typy). | ESLint |
+| S-7 | **Heuristika.** `domain/` nečte hodiny ani náhodu (`Date.now()`, `new Date()`, `Math.random()`) a nemá měnitelný stav na úrovni souboru. Nechytí jiné zdroje času a náhody (např. `performance.now()`, `crypto`). | ESLint |
+| S-8 | **Heuristika.** V modulech žádné řetězce s českou diakritikou (texty patří do `src/texts/cs.ts`). Nechytí text bez diakritiky ani anglický. | ESLint |
+| S-9 | `api.ts` obsahuje `import "server-only"`. **Heuristika:** `api.ts` a `db/repository.ts` nepřeposílají cizí soubory; nechytí funkci, která připojení vrátí jako hodnotu. | ESLint |
+| K-1 | Žádné nepoužívané soubory, exporty a závislosti. | knip |
+
+### Plán: nahradit heuristiky seznamy povoleného (fáze 2, s prvním modulem)
+
+| Heuristika | Náhrada seznamem povoleného |
+|---|---|
+| S-8 (texty) a výjimky místo `Result` | Typová kontrola: každá operace v `api.ts` vrací `Result<data, kód>`, kde kódy jsou uzavřený výčet z `contracts.ts`. Modul pak nemá kam text vrátit. |
+| S-9 (únik připojení) | Typová kontrola: `api.ts` smí vracet jen typy definované v `contracts.ts` (data, ne „schopnosti“). |
+| S-7 (čas, náhoda) | Samostatné nastavení TypeScriptu pro `domain/` jen se základní knihovnou jazyka, bez API Node.js a prohlížeče (`performance`, `crypto`, `fetch`, časovače). Proveditelnost ověřit. S-7 zůstane pro `Date` a `Math`, které jsou součástí jazyka. |
+
+Ověření pravidel: `docs/evidence/` (zkušební porušení, povolený modul a obchvaty B-1 až B-10 z red-team review Codexu, 2026-11-06). V kroku 9 se tyto zkoušky stanou trvalým testem v CI.
+
+Pravidla bez automatické kontroly (hlídá je review na konci fáze):
+- vlastnictví tabulek v SQL dotazech (obchvat B-4: repository modulu zapíše do cizí tabulky přes sdílené připojení),
+- `domain/` dostává data, ne schopnosti – žádné funkce předané zvenku, které zapisují do databáze (obchvat B-5),
+- veřejné operace vracejí `Result` a obchodní chyby nevyhazují jako výjimky (S-8 zachytí jen české texty, ne výjimku s anglickým textem),
+- jeden vlastník transakce,
+- testy jen do vlastního modulu,
+- `api.ts` nevrací připojení k databázi ani jiné „schopnosti“ jako hodnotu funkce (S-9 hlídá jen přeposílání).

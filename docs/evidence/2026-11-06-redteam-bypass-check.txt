@@ -1,0 +1,13 @@
+Codex red-team bypasses B-1..B-10 run against fixed rules, 2026-11-06
+(server-only installed with --no-save for this run only; B-4 and B-5 are not testable by import/syntax rules, see docs/architecture.md)
+
+OK   B-1 bridge outside src               expected fail got fail rules: A-12
+OK   B-2 framework via app helper         expected fail got fail rules: A-13
+OK   B-3 connection re-exported via api   expected fail got fail rules: S-9
+OK   B-6 api without server-only          expected fail got fail rules: S-9
+OK   B-7 logic in contracts               expected fail got fail rules: S-6
+OK   B-8 logic in index                   expected fail got fail rules: S-5
+OK   B-9 impure domain                    expected fail got fail rules: S-7
+OK   B-10 Czech text in module            expected fail got fail rules: S-8
+OK   OK well-formed module                expected pass got pass rules: 
+

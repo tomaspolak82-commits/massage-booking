@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plán – šablona</title>
+<style>
+  :root {
+    --bg: #ffffff; --ink: #1a1a1a; --muted: #595959; --line: #b0b0b0;
+    --work-bg: #ececec; --work-bd: #8a8a7e;
+    --check-bg: #d3f1ee; --check-bd: #259d92;
+    --wait-bg: #ffe1c4; --wait-bd: #cc7830;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 16px; background: var(--bg); color: var(--ink);
+         font: 18px/1.5 system-ui, "Segoe UI", Arial, sans-serif; }
+  main { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 28px; padding: 0; list-style: none; }
+  .legend li { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+  .sw { width: 22px; height: 22px; border-radius: 6px; border: 2px solid; }
+  .phase { display: grid; grid-template-columns: 260px 1fr; gap: 20px; align-items: start; }
+  .box { border: 2px solid; border-radius: 10px; padding: 12px 14px; font-weight: 700; }
+  .box small { display: block; font-weight: 700; margin-top: 4px; }
+  .work  { background: var(--work-bg);  border-color: var(--work-bd); }
+  .check { background: var(--check-bg); border-color: var(--check-bd); }
+  .wait  { background: var(--wait-bg);  border-color: var(--wait-bd); }
+  .desc { margin: 0; padding: 8px 0 0 18px; color: var(--muted); }
+  .arrow { width: 260px; text-align: center; color: var(--line); font-size: 26px; line-height: 1; padding: 6px 0; }
+  @media (max-width: 640px) {
+    .phase { grid-template-columns: 1fr; gap: 6px; }
+    .desc { padding-top: 0; }
+    .arrow { width: 100%; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">Název plánu</h1>
+  <p class="sub" id="subtitle">Krátký popis cíle plánu.</p>
+  <ul class="legend">
+    <li><span class="sw work" style="border-color:var(--work-bd)"></span>Moje práce (Claude)</li>
+    <li><span class="sw check" style="border-color:var(--check-bd)"></span>Ověřování (testy, build, zdroje)</li>
+    <li><span class="sw wait" style="border-color:var(--wait-bd)"></span>Čeká na tebe</li>
+  </ul>
+  <div id="phases"></div>
+</main>
+<script>
+  // Fill in only this list for each new plan. type: "work" | "check" | "wait"
+  const plan = {
+    title: "Fáze 1: Příprava",
+    subtitle: "Prázdná, ale kompletní cesta od kódu po internet: kostra, databáze, kontroly, testy, nasazení. Bez funkcí aplikace. Hotovo, až to potvrdí skript, ne dojem.",
+    phases: [
+      { name: "Ověření nástrojů a verzí", type: "check", lines: [
+        "Node 24.16.0 a npm 11.13.0 jsou nainstalované (ověřeno).",
+        "Zjistit nejnovější stabilní verze všech knihoven (hotovo skriptem).",
+        "Ověřit, že Next.js podporuje Node 24.",
+        "Ověřit, jestli Next.js zvládá TypeScript 7 (nová velká verze), jinak zůstat u verze, kterou zvolí Next.js.",
+        "Načíst aktuální dokumentaci: Next.js, Tailwind, Drizzle, Vitest, Playwright, kontrola architektury.",
+        "Dělá subagent, výsledek ověřím já.",
+        "Zapsat tabulku verzí a zdrojů do docs/decisions.md."
+      ] },
+      { name: "Výběr hostingu a lokální databáze", type: "wait", lines: [
+        "Rozhodovací tabulka hostingů: Vercel + Neon, Vercel + Supabase, Railway, Render, Fly.io, vlastní server.",
+        "Srovnání: cena, limity zdarma, server v Evropě, zálohy, podpora ochrany proti překryvu v databázi, logy.",
+        "Rešerši dělá subagent, fakta ověřím ve zdrojích.",
+        "Lokální databáze: rozhodnuto PostgreSQL přímo ve Windows (Docker by bral moc paměti).",
+        "Hosting rozhodnut: Vercel + Neon (Frankfurt), druhý názor Codexu.",
+        "Rozhodnutí zapsat do docs/decisions.md."
+      ] },
+      { name: "Ruční instalace databáze", type: "wait", lines: [
+        "Před každým účtem a klíčem vysvětlím: co to je, proč, kde bude uložený, co hrozí při úniku.",
+        "Číslované kroky pro PowerShell, u každého poznáš, že se povedl.",
+        "PostgreSQL 18 přímo ve Windows, bez pgAdmin a Stack Builder.",
+        "Služba na ruční spouštění, aby nebrala paměť.",
+        "Ověřit rozšíření proti překryvu, české řazení a že databáze poslouchá jen tento počítač.",
+        "Účty u hostingu až v kroku nasazení.",
+        "Ověření: lokální databáze odpoví na dotaz."
+      ] },
+      { name: "Kostra Next.js", type: "work", lines: [
+        "Vygenerovat projekt: TypeScript strict, Tailwind, App Router, složka src/.",
+        "Smazat ukázkový obsah generátoru (obrázky, ukázková stránka).",
+        "Doplnit .gitignore tak, aby hesla zůstala chráněná.",
+        "Skripty v package.json: dev, build, typecheck, lint.",
+        "README: jak projekt spustit na Windows.",
+        "Ověření: npm run build projde a aplikace běží lokálně."
+      ] },
+      { name: "Pravidla architektury", type: "work", lines: [
+        "docs/architecture.md: moduly, zásady ze specifikace, struktura složek.",
+        "Pravidlo: stránky a API nesahají přímo do databáze.",
+        "Pravidlo: modul sahá na jiný modul jen přes jeho veřejné rozhraní.",
+        "Pravidlo: obchodní pravidla nesmí záviset na Next.js ani na databázi.",
+        "Pravidlo: modul čte a zapisuje jen svoje tabulky.",
+        "Nástroj na kontrolu závislostí (dependency-cruiser nebo eslint-plugin-boundaries podle dokumentace).",
+        "Moduly samotné vzniknou až ve fázi 2, žádné prázdné složky dopředu."
+      ] },
+      { name: "Zkouška kontroly", type: "check", lines: [
+        "Úmyslně porušit každé pravidlo architektury (zkušební soubor).",
+        "Kontrola musí spadnout se srozumitelnou hláškou.",
+        "Totéž u kontroly nepoužívaného kódu (knip).",
+        "Výstup pádu uložit jako důkaz.",
+        "Zkušební porušení smazat, kontrola znovu zelená."
+      ] },
+      { name: "Databáze", type: "work", lines: [
+        "Drizzle a ovladač pro PostgreSQL.",
+        "Nastavení migrací (změny databáze se zapisují jako soubory v historii).",
+        "Zapnout rozšíření databáze pro ochranu proti překryvu termínů (btree_gist).",
+        "Připojovací údaje jen v .env, vzor bez hodnot v .env.example.",
+        "Stránka stavu /api/health: hlásí, že aplikace běží a databáze odpovídá.",
+        "Při nedostupné databázi srozumitelná chyba, ne pád."
+      ] },
+      { name: "Testovací nástroje", type: "work", lines: [
+        "Vitest pro jednotkové testy, jeden test na ukázku.",
+        "Playwright pro testy v prohlížeči a API.",
+        "Adresa testované aplikace z nastavení: stejný test poběží lokálně i proti internetu.",
+        "Test stavu: /api/health vrací aplikace i databáze ok.",
+        "Ověření: oba testy projdou lokálně."
+      ] },
+      { name: "Jeden kontrolní příkaz a automatické kontroly", type: "work", lines: [
+        "npm run check: typy, lint, testy, architektura, nepoužívaný kód.",
+        "GitHub Actions spustí npm run check při každém nahrání.",
+        "V GitHub Actions poběží i skutečný PostgreSQL ve stejné verzi.",
+        "Pád kterékoli kontroly = červená, nic se neprohlásí za hotové.",
+        "Ověření: první běh na GitHubu zelený."
+      ] },
+      { name: "Účty a nasazení na internet", type: "wait", lines: [
+        "Založíš účty Vercel a Neon, předem vysvětlím přístupové údaje.",
+        "Neon: PostgreSQL 18, Frankfurt.",
+        "Propojit GitHub s hostingem: nová verze se nasadí sama.",
+        "Vytvořit databázi u hostingu, spustit migrace.",
+        "Hesla a připojovací údaje jen v nastavení hostingu.",
+        "Server v Evropě, pokud to hosting umožní.",
+        "Ověření: veřejná adresa odpovídá."
+      ] },
+      { name: "Ověření na internetu", type: "check", lines: [
+        "Playwright test stavu proti veřejné adrese.",
+        "Kontrola, že v repozitáři ani v historii nejsou hesla.",
+        "Kontrola, že stránka nevrací chybové detaily serveru.",
+        "Ověřit, kde hosting ukládá technický log a jak dlouho."
+      ] },
+      { name: "Kontrola od Codexu", type: "check", lines: [
+        "Codex dostane specifikaci, plán a změny v kódu.",
+        "Hledá nadbytečný kód, odchylky od zadání, slabá místa v nastavení.",
+        "Každý nález ověřím, shoda dvou modelů není důkaz.",
+        "Opravím platné nálezy, odmítnuté zdůvodním."
+      ] },
+      { name: "Schválení fáze", type: "wait", lines: [
+        "Shrnutí: co vzniklo, důkazy (výstupy kontrol, odkaz na zelený běh).",
+        "Co se nepodařilo nebo zůstává otevřené.",
+        "Skutečný čas fáze (jen pro nás).",
+        "OK na commity po blocích: kroky 4–6, 7–9, 10–12.",
+        "Tvoje OK = konec fáze 1, začíná chodící kostra."
+      ] }
+    ]
+  };
+  document.getElementById("title").textContent = plan.title;
+  document.getElementById("subtitle").textContent = plan.subtitle;
+  document.title = plan.title;
+  const root = document.getElementById("phases");
+  plan.phases.forEach((p, i) => {
+    if (i > 0) {
+      const a = document.createElement("div");
+      a.className = "arrow"; a.textContent = "↓"; a.setAttribute("aria-hidden", "true");
+      root.appendChild(a);
+    }
+    const row = document.createElement("section");
+    row.className = "phase";
+    const box = document.createElement("div");
+    box.className = "box " + p.type;
+    box.textContent = (i + 1) + ". " + p.name;
+    if (p.type === "wait") {
+      const s = document.createElement("small"); s.textContent = "Čeká na tebe"; box.appendChild(s);
+    }
+    const ul = document.createElement("ul");
+    ul.className = "desc";
+    p.lines.forEach(t => { const li = document.createElement("li"); li.textContent = t; ul.appendChild(li); });
+    row.append(box, ul);
+    root.appendChild(row);
+  });
+</script>
+</body>
+</html>

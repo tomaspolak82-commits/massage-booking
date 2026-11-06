@@ -1,0 +1,73 @@
+Architecture + structure check proof v2 (narrowed rules), 2026-11-06
+=== MODE: violations
+Files: src/modules/bookings/index.ts, src/modules/bookings/api.ts, src/modules/bookings/domain/slots.ts, src/modules/bookings/db/repository.ts, src/modules/bookings/contracts.ts, src/modules/bookings/helpers.ts, src/modules/bookings/domain/missing.ts, src/modules/clients/api.ts, src/modules/clients/contracts.ts, src/modules/clients/index.ts, src/modules/availability/index.ts, src/utils/query.ts, src/db/client.ts, src/app/uses-utils.ts
+
+--- npm run check:architecture (exit 8)
+
+> massage-booking@0.1.0 check:architecture
+> depcruise src --config .dependency-cruiser.cjs --output-type err
+
+
+  error A-9-contracts-are-pure: src/modules/bookings/contracts.ts → src/texts/cs.ts
+  error A-8-index-reexports-api-and-contracts-only: src/modules/bookings/index.ts → src/modules/bookings/domain/slots.ts
+  error A-7-db-only-from-module-db-layer: src/utils/query.ts → src/db/client.ts
+  error A-7-db-only-from-module-db-layer: src/modules/clients/api.ts → src/db/client.ts
+  error A-4-domain-imports-own-domain-only: src/modules/bookings/domain/slots.ts → src/modules/bookings/db/repository.ts
+  error A-4-domain-imports-own-domain-only: src/modules/bookings/domain/missing.ts → ./does-not-exist
+  error A-11-no-unresolvable-imports: src/modules/bookings/domain/missing.ts → ./does-not-exist
+  error A-10-modules-return-codes-not-texts: src/modules/bookings/contracts.ts → src/texts/cs.ts
+
+x 8 dependency violations (8 errors, 0 warnings). 20 modules, 19 dependencies cruised.
+
+
+--- npm run check:structure (exit 1)
+
+> massage-booking@0.1.0 check:structure
+> node scripts/check-structure.mjs
+
+node.exe : S-2 unknown module: src/modules/availability/ (allowed: bookings, clients, services, settings, auth, audit, 
+protection)
+At line:1 char:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (S-2 unknown mod...it, protection):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+S-3 file not allowed in module: src/modules/bookings/helpers.ts
+S-1 folder not allowed: src/utils/ (allowed: app, modules, db, texts)
+
+x 3 structure violation(s). See docs/architecture.md.
+
+--- npx eslint src/modules (exit 1)
+
+C:\git\massage-booking\src\modules\clients\api.ts
+  2:1   error  Use explicit exports in modules (docs/architecture.md, S-4)             no-restricted-syntax
+  3:49  error  Dynamic import() is not allowed in modules (docs/architecture.md, S-4)  no-restricted-syntax
+
+✖ 2 problems (2 errors, 0 warnings)
+
+
+
+
+=== MODE: allowed
+Files: src/modules/bookings/index.ts, src/modules/bookings/api.ts, src/modules/bookings/contracts.ts, src/modules/bookings/domain/slots.ts, src/modules/bookings/domain/time.ts, src/modules/bookings/db/schema.ts, src/modules/bookings/db/repository.ts, src/modules/clients/index.ts, src/modules/clients/api.ts, src/db/client.ts, src/app/uses-module.ts
+
+--- npm run check:architecture (exit 0)
+
+> massage-booking@0.1.0 check:architecture
+> depcruise src --config .dependency-cruiser.cjs --output-type err
+
+
+✔ no dependency violations found (16 modules, 15 dependencies cruised)
+
+
+--- npm run check:structure (exit 0)
+
+> massage-booking@0.1.0 check:structure
+> node scripts/check-structure.mjs
+
+✔ structure ok
+
+--- npx eslint src/modules (exit 0)
+
+

@@ -1,0 +1,51 @@
+# Plán fáze 1: Příprava
+
+Stav: návrh k odsouhlasení · 2026-11-06 · Diagram: [plan-phase-1.html](plan-phase-1.html) · Specifikace: [../spec.md](../spec.md), kapitola 14
+
+## Cíl
+
+Prázdná, ale kompletní cesta od kódu po internet: kostra Next.js, připojená databáze, kontrola architektury, testovací nástroje, CI a nasazení. Žádná funkce aplikace (ty začínají ve fázi 2, chodící kostra). Smysl: všechny technické potíže (databáze na serveru, hosting, CI) vyřešit dřív, než začneme stavět funkce.
+
+## Hotovo, když (kontroluje skript, ne dojem)
+
+1. `npm run check` lokálně skončí bez chyby: typy, lint, unit testy, kontrola architektury, kontrola nepoužívaného kódu.
+2. Stejná kontrola je zelená v GitHub Actions, včetně testu proti skutečnému PostgreSQL.
+3. Kontrola architektury prokazatelně spadne na úmyslném porušení (zkouška v kroku 6).
+4. Veřejná adresa `/api/health` vrací stav aplikace i databáze „ok“; ověří to Playwright test spuštěný proti veřejné adrese.
+5. V repozitáři nejsou žádná hesla ani klíče (`.env` jen lokálně a v nastavení hostingu).
+6. Codex review bez otevřeného nálezu vysoké závažnosti.
+7. Tomášovo OK.
+
+## Kroky
+
+| # | Krok | Typ | Co se děje | Hotovo, když |
+|---|---|---|---|---|
+| 1 | Ověření nástrojů a verzí | ověření | Node 24.16.0 a npm 11.13.0 jsou nainstalované (ověřeno 2026-11-06); ověřit, že je Next.js podporuje. Nejnovější stabilní verze všech knihoven (`npm view`), aktuální dokumentace přes Context7. | Tabulka verzí v `docs/decisions.md` |
+| 2 | Rozhodnutí: hosting a lokální databáze | čeká na Tomáše | Rozhodovací tabulka hostingů pro aplikaci a PostgreSQL (cena, limity, Evropa, zálohy). Lokální databáze: Docker (není nainstalovaný) nebo přímá instalace PostgreSQL. Před založením účtů a klíčů vysvětlím co, proč, kde a riziko. | Tomáš vybral, zapsáno v `docs/decisions.md` |
+| 3 | Ruční instalace | čeká na Tomáše | PostgreSQL 18 přímo ve Windows (winget, bez pgAdmin a Stack Builder), služba na ruční start. Ověřit btree_gist, ICU a `listen_addresses`. Účty u hostingu až v kroku 10 (rozhodnuto 2026-11-06). | Lokální PostgreSQL odpoví na dotaz |
+| 4 | Kostra Next.js | moje práce | Generátor Next.js: TypeScript strict, Tailwind, App Router. Ponechat jen to, co je potřeba. | Aplikace běží lokálně, `npm run build` projde |
+| 5 | Pravidla architektury | moje práce | `docs/architecture.md`: moduly, zásady ze specifikace, struktura složek. Nástroj na kontrolu závislostí s pravidly (stránky nesahají do databáze, modul jen přes veřejné rozhraní, pravidla bez Next.js a databáze). Moduly se zakládají až ve fázi 2. | Kontrola běží a projde |
+| 6 | Zkouška kontroly architektury | ověření | Úmyslně porušit pravidlo, kontrola musí spadnout, pak vrátit. Stejně u kontroly nepoužívaného kódu. | Výstup pádu uložen jako důkaz |
+| 7 | Databáze a Drizzle | moje práce | Připojení k PostgreSQL, nastavení migrací, `/api/health` ověří spojení s databází. Údaje k připojení jen v `.env`, vzor v `.env.example`. | `/api/health` lokálně vrací databáze „ok“ |
+| 8 | Testovací nástroje | moje práce | Vitest a Playwright, po jednom testu (health). | Oba testy projdou lokálně |
+| 9 | Jeden kontrolní příkaz a CI | moje práce | `npm run check` sdruží všechny kontroly; GitHub Actions ho spustí při každém pushi, s PostgreSQL. | CI zelená |
+| 10 | Nasazení na internet | čeká na Tomáše + moje práce | Tomáš založí účty Vercel a Neon (předem vysvětlím přístupové údaje a rizika), Neon projekt s PostgreSQL 18 ve Frankfurtu, aplikace na Vercelu ve Frankfurtu, tajné údaje jen v nastavení hostingu. | Veřejná adresa odpovídá |
+| 11 | Ověření na internetu | ověření | Playwright test proti veřejné adrese, kontrola, že v repozitáři nejsou tajné údaje. | Test projde |
+| 12 | Review Codexem | ověření | Nadbytečný kód, odchylky od specifikace, bezpečnost nastavení. Nálezy ověřím. | Žádný otevřený nález vysoké závažnosti |
+| 13 | Schválení fáze | čeká na Tomáše | Shrnutí, důkazy, skutečný čas. | Tomášovo OK |
+
+## Commity
+
+OK na commit a push si vyžádám po blocích: po krocích 4–6, po krocích 7–9 a po krocích 10–12. Před každým řeknu, co a proč jde ven.
+
+## Rizika
+
+- Hosting: bezplatné nabídky se mění, ceny a limity ověřím těsně před rozhodnutím.
+- Databáze na serveru vs. lokálně: odlišná verze PostgreSQL může skrýt chyby. Cíl: stejná hlavní verze lokálně, v CI i na hostingu.
+- Docker na Windows potřebuje WSL2 (podsystém Linuxu); instalace může vyžadovat restart. Ověřím v dokumentaci Dockeru.
+
+## Čas (jen pro nás)
+
+| Krok | Začátek | Konec | Poznámka |
+|---|---|---|---|
+| | | | |

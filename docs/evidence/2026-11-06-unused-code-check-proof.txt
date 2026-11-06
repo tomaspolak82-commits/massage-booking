@@ -1,0 +1,13 @@
+Unused code check proof (phase 1, step 6), 2026-11-06
+Intentional: unused file src/orphan.ts, unused export unusedText in src/texts/cs.ts
+Command: npm run check:unused (knip)
+Exit code: 1
+
+
+> massage-booking@0.1.0 check:unused
+> knip
+
+Unused files (1)
+src/orphan.ts
+Unused exports (1)
+unusedText  src/texts/cs.ts:10:14

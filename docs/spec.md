@@ -69,6 +69,8 @@ Každé pravidlo má číslo. Testy se na čísla odkazují.
 | R-16 | Časy se ukládají v jednotném světovém čase (UTC) a zobrazují v čase Europe/Prague. Přechod na letní a zimní čas nesmí posunout žádnou rezervaci. |
 | R-17 | Nepotvrzená rezervace se nikdy neruší automaticky. |
 | R-18 | Ochrana proti robotům: ALTCHA (bez externí služby) a omezení počtu odeslání na serveru. Senior nesmí řešit žádnou hádanku. |
+| R-19 | Patička každé stránky: „Ukázkový projekt – rezervace nejsou skutečné.“ |
+| R-20 | Testy nikdy nezapisují do databáze nasazené ukázky. Testy proti veřejné adrese jen čtou. |
 
 ## 6. Klientská část
 
@@ -125,8 +127,7 @@ Každá změna nastavení se zapíše do auditního logu.
 
 | Modul | Odpovědnost |
 |---|---|
-| Dostupnost | výpočet volných časů z rozvrhu, blokací, rezervací a nastavení |
-| Rezervace | vytvoření, potvrzení, úprava, zrušení, pravidla R-01 až R-17 |
+| Rezervace | vytvoření, potvrzení, úprava, zrušení, pravidla R-01 až R-17; výpočet volných časů je čisté pravidlo uvnitř modulu (dříve samostatný modul Dostupnost – sloučeno 2026-11-06 kvůli kruhové závislosti) |
 | Klienti | kartotéka a soukromé poznámky |
 | Služby | číselník služeb |
 | Nastavení | rozvrh, blokace, parametry |
@@ -139,14 +140,13 @@ Zásady:
 2. Next.js je jen vstupní vrstva: stránky a API předávají požadavky modulům.
 3. Modul sahá na jiný modul jen přes jeho veřejné rozhraní, ne do jeho vnitřních souborů.
 4. Do databáze sahá každý modul jen svou vrstvou a jen do svých tabulek.
-5. Moduly ohlašují události („rezervace vytvořena / potvrzena / změněna / zrušena“) až po úspěšném uložení. Audit je první posluchač, budoucí Oznámení se jen přihlásí.
+5. Auditní záznam se zapisuje ve stejné transakci jako změna: uloží se obojí, nebo nic (rozhodnuto 2026-11-06, Codex review). Budoucí modul Oznámení se napojí přes záznam události uložený ve stejné transakci; mechanismus se navrhne až s ním.
 6. Všechny texty, které uživatel vidí (nadpisy, popisky jako „U nás“ / „U klienta“, hlášky), jsou v jednom textovém souboru. Změna textu nebo překlad znamená upravit jen tento soubor, ne kód. Kód pracuje s vnitřními názvy (např. `studio`, `client_home`), které se při změně textu nemění. Texty nejsou finální.
 7. Žádný kód dopředu pro budoucí funkce.
 
 ## 12. Technologie
 
-Rozhodnuto: TypeScript (strict), Next.js, Tailwind CSS (vlastní téma: barvy, písma, mezery; žádný výchozí vzhled), PostgreSQL, Drizzle ORM, Zod, Vitest, Playwright, GitHub Actions, ALTCHA.
-Otevřené: hosting aplikace a databáze (rozhodovací tabulka před fází 1). Verze všech knihoven se ověří při zakládání projektu.
+Rozhodnuto: TypeScript (strict), Next.js, Tailwind CSS (vlastní téma: barvy, písma, mezery; žádný výchozí vzhled), PostgreSQL, Drizzle ORM, Zod, Vitest, Playwright, GitHub Actions, ALTCHA. Hosting: Vercel Hobby (aplikace) + Neon Free (databáze, Frankfurt). Podrobnosti a ověřená fakta v [decisions.md](decisions.md).
 
 ## 13. Nefunkční požadavky
 
@@ -181,7 +181,9 @@ Potom: testovací strategie, testy a experiment s vloženými chybami (samostatn
 1. Doba uchování osobních údajů a mazání (GDPR).
 2. Zdravotní údaje v poznámkách (zvláštní kategorie podle GDPR): zabezpečení, přístup, právní základ.
 3. Zásady ochrany osobních údajů pro web.
-4. Zálohy databáze a jejich obnova.
+4. Zálohy databáze a jejich obnova (Neon Free drží historii jen 6 hodin; potřeba pravidelný automatický export).
+5. Hosting: Vercel Hobby zakazuje komerční použití; při skutečných rezervacích placený tarif nebo jiný hosting.
+6. Technický log: Vercel Hobby drží logy 1 hodinu; pro ostrý provoz je potřeba jejich ukládání jinde.
 
 ## 16. Otevřené otázky
 
