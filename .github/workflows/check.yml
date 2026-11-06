@@ -1,0 +1,42 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: massage_app
+          POSTGRES_PASSWORD: ci_only_password
+          POSTGRES_DB: massage_booking_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U massage_app"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # CI-only throwaway database inside the job container, not a real secret.
+      DATABASE_URL: postgres://massage_app:ci_only_password@localhost:5432/massage_booking_test
+      TEST_DATABASE_URL: postgres://massage_app:ci_only_password@localhost:5432/massage_booking_test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Checks (types, lint, architecture, structure, unused code, unit + integration tests)
+        run: npm run check
+      - name: Build
+        run: npm run build
+      - name: E2E (Playwright, API only)
+        run: npm run test:e2e

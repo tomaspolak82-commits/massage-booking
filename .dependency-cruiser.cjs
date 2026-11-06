@@ -16,8 +16,15 @@ module.exports = {
       name: "A-2-app-does-not-touch-database",
       comment: "src/app must not import the database layer or database libraries",
       severity: "error",
-      from: { path: "^src/app/" },
+      from: { path: "^src/app/", pathNot: "^src/app/api/health/route\\.ts$" },
       to: { path: ["^src/db/", DB_LIBS] },
+    },
+    {
+      name: "A-16-health-route-uses-db-health-only",
+      comment: "the only allowed exception to A-2/A-7: the health route may import src/db/health.ts and nothing else from src/db",
+      severity: "error",
+      from: { path: "^src/app/api/health/route\\.ts$" },
+      to: { path: ["^src/db/", DB_LIBS], pathNot: "^src/db/health\\.ts$" },
     },
     {
       name: "A-3-module-uses-other-modules-index-only",
@@ -54,7 +61,7 @@ module.exports = {
       name: "A-7-db-only-from-module-db-layer",
       comment: "src/db and database libraries may be imported only by src/modules/<name>/db/ (and src/db itself)",
       severity: "error",
-      from: { pathNot: ["^src/modules/[^/]+/db/", "^src/db/"] },
+      from: { pathNot: ["^src/modules/[^/]+/db/", "^src/db/", "^src/app/api/health/route\\.ts$"] },
       to: { path: ["^src/db/", DB_LIBS] },
     },
     {

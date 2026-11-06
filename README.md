@@ -23,6 +23,17 @@ npm run check:structure    # folder and module shape S-1..S-3 (docs/architecture
 npm run check:unused       # unused files, exports and dependencies (knip)
 ```
 
+## Proměnné prostředí
+
+Vytvoř soubor `.env.local` (Git ho ignoruje, nikdy ho necommituj):
+
+```text
+DATABASE_URL=postgres://massage_app:<heslo>@localhost:5432/massage_booking_dev
+TEST_DATABASE_URL=postgres://massage_app:<heslo>@localhost:5432/massage_booking_test
+```
+
+Databáze a uživatel aplikace se zakládají skriptem `scripts/db/setup-local.sql` (návod je v jeho hlavičce).
+
 ## Dokumentace
 
 - [Specifikace](docs/spec.md)

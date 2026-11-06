@@ -35,4 +35,8 @@
 |---|---|---|
 | 2026-11-06 | Hosting: Vercel Hobby + Neon Free (Frankfurt), web označen jako ukázkový projekt | zdarma, nejběžnější kombinace pro Next.js; projekt je nekomerční ukázka (Codex souhlasí) |
 | 2026-11-06 | Lokální databáze: PostgreSQL přímo ve Windows, ruční start, jedna instance se dvěma databázemi (vývoj, testy); záloha: Neon pro vývoj | výkon notebooku: i7-10510U, 15,8 GB RAM, volno 3,5 GB, systém už komprimuje paměť; Docker Desktop zamítnut kvůli paměti (Codex souhlasí) |
+| 2026-11-06 | `@types/node` ^20 → ^24.19.2 (souhlas Tomáše) | odpovídá Node 24; Vitest 5.1.0 vyžaduje @types/node ^22 nebo >=24 (`npm view vitest@5.1.0 peerDependencies`) |
+| 2026-11-06 | Zapnutí `btree_gist` přesunuto z kroku 7 do fáze 3 | drizzle-kit odmítá vytvořit migraci bez schématu („No schema files found“); rozšíření je potřeba až s tabulkou rezervací |
+| 2026-11-06 | Testy: `tests/integration` (Vitest, testovací databáze), `tests/e2e` (Playwright, jen čtení proti nasazené ukázce); prohlížeče Playwrightu až s prvním testem obrazovky | R-20, šetření disku |
+| 2026-11-06 | CI: GitHub Actions s `postgres:18`, akce checkout@v7 a setup-node@v7 (ověřeno `gh api …/releases/latest`) | stejná hlavní verze databáze jako lokálně a na Neonu |
 | 2026-11-06 | Zálohy: pro ukázku se vymyšlená data nezálohují | zvažováno; při skutečných datech pravidelný automatický export databáze (spec.md, kap. 15) |

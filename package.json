@@ -10,23 +10,33 @@
     "typecheck": "next typegen && tsc --noEmit",
     "check:architecture": "depcruise src --config .dependency-cruiser.cjs --output-type err",
     "check:structure": "node scripts/check-structure.mjs",
-    "check:unused": "knip"
+    "check:unused": "knip",
+    "test:unit": "vitest run",
+    "check": "npm run typecheck && npm run lint && npm run check:architecture && npm run check:structure && npm run check:unused && npm run test:unit",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
+    "drizzle-orm": "^0.45.4",
     "next": "16.4.5",
+    "pg": "^8.23.1",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "server-only": "^0.0.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.0",
     "@tailwindcss/turbopack": "^4",
-    "@types/node": "^20",
+    "@types/node": "^24.19.2",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "dependency-cruiser": "^18.7.2",
+    "drizzle-kit": "^0.31.11",
     "eslint": "^9",
     "eslint-config-next": "16.4.5",
     "knip": "^6.44.1",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^5.1.0"
   }
 }

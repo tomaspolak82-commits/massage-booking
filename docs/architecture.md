@@ -95,6 +95,7 @@ Přesný tvar typu `Result` a místo jeho definice se určí s prvním modulem (
 | A-13 | Do `app/` smí jen `app/` (moduly si nesmí přes `app/` sáhnout pro Next.js). | dependency-cruiser |
 | A-14 | `src/db` nenačítá moduly ani texty. | dependency-cruiser |
 | A-15 | `src/texts` nenačítá nic. | dependency-cruiser |
+| A-16 | Jediná výjimka z A-2 a A-7: stránka stavu `app/api/health/route.ts` smí načíst `src/db/health.ts` a nic jiného z databáze. | dependency-cruiser |
 | S-1 | V `src/` jen složky `app`, `modules`, `db`, `texts`; v `texts/` jen `cs.ts`. | scripts/check-structure.mjs |
 | S-2 | Jen moduly ze seznamu. | scripts/check-structure.mjs |
 | S-3 | V modulu jen povolené soubory. | scripts/check-structure.mjs |
