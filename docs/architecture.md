@@ -72,9 +72,9 @@ Přesný tvar typu `Result` a místo jeho definice se určí s prvním modulem (
 
 ## Testy
 
-- Testy obchodních pravidel leží v `domain/` vedle pravidel a nesmí potřebovat databázi ani Next.js.
+- Testy obchodních pravidel leží v `domain/` vedle pravidel a nesmí potřebovat databázi ani Next.js: načítají jen `domain/` svého modulu a `vitest` (A-17).
 - Test smí do vnitřku jen svého modulu; jiný modul používá přes jeho `index.ts`.
-- Umístění integračních a E2E testů se určí v kroku 8 a doplní do pravidel.
+- Ostatní testy jsou v `tests/` (uzavřený seznam, S-10): `e2e/*.spec.ts` (Playwright), `integration/*.test.ts` (Vitest s databází), `architecture/*.test.ts` a `architecture/cases.ts` (trvalý test pravidel). Nic jiného tam být nesmí; pomocné soubory, fixtures nebo snímky obrazovky Playwrightu znamenají vědomé rozšíření S-10.
 
 ## Pravidla a kontroly
 
@@ -95,6 +95,7 @@ Přesný tvar typu `Result` a místo jeho definice se určí s prvním modulem (
 | A-13 | Do `app/` smí jen `app/` (moduly si nesmí přes `app/` sáhnout pro Next.js). | dependency-cruiser |
 | A-14 | `src/db` nenačítá moduly ani texty. | dependency-cruiser |
 | A-15 | `src/texts` nenačítá nic. | dependency-cruiser |
+| A-17 | Test v `domain/` načítá jen `domain/` svého modulu a `vitest`. | dependency-cruiser |
 | A-16 | Jediná výjimka z A-2 a A-7: stránka stavu `app/api/health/route.ts` smí načíst `src/db/health.ts` a nic jiného z databáze. | dependency-cruiser |
 | S-1 | V `src/` jen složky `app`, `modules`, `db`, `texts`; v `texts/` jen `cs.ts`. | scripts/check-structure.mjs |
 | S-2 | Jen moduly ze seznamu. | scripts/check-structure.mjs |
@@ -105,6 +106,8 @@ Přesný tvar typu `Result` a místo jeho definice se určí s prvním modulem (
 | S-7 | **Heuristika.** `domain/` nečte hodiny ani náhodu (`Date.now()`, `new Date()`, `Math.random()`) a nemá měnitelný stav na úrovni souboru. Nechytí jiné zdroje času a náhody (např. `performance.now()`, `crypto`). | ESLint |
 | S-8 | **Heuristika.** V modulech žádné řetězce s českou diakritikou (texty patří do `src/texts/cs.ts`). Nechytí text bez diakritiky ani anglický. | ESLint |
 | S-9 | `api.ts` obsahuje `import "server-only"`. **Heuristika:** `api.ts` a `db/repository.ts` nepřeposílají cizí soubory; nechytí funkci, která připojení vrátí jako hodnotu. | ESLint |
+| S-10 | V `tests/` jen `e2e/*.spec.ts`, `integration/*.test.ts`, `architecture/*.test.ts` a `architecture/cases.ts`. | scripts/check-structure.mjs |
+| S-11 | V modulech nejde pravidla vypnout komentářem (`eslint-disable` nemá účinek). | ESLint (`noInlineConfig`) |
 | K-1 | Žádné nepoužívané soubory, exporty a závislosti. | knip |
 
 ### Plán: nahradit heuristiky seznamy povoleného (fáze 2, s prvním modulem)
@@ -115,7 +118,7 @@ Přesný tvar typu `Result` a místo jeho definice se určí s prvním modulem (
 | S-9 (únik připojení) | Typová kontrola: `api.ts` smí vracet jen typy definované v `contracts.ts` (data, ne „schopnosti“). |
 | S-7 (čas, náhoda) | Samostatné nastavení TypeScriptu pro `domain/` jen se základní knihovnou jazyka, bez API Node.js a prohlížeče (`performance`, `crypto`, `fetch`, časovače). Proveditelnost ověřit. S-7 zůstane pro `Date` a `Math`, které jsou součástí jazyka. |
 
-Ověření pravidel: trvalý test `tests/architecture/` (součást `npm run check`, tedy i CI). Každý případ = povolená kostra + jedno záměrné porušení; test spustí stejné tři kontroly (dependency-cruiser, `check-structure`, ESLint) a ověří **přesnou** sadu pravidel, která spadla: chybějící pravidlo = kontrola zeslábla, pravidlo navíc = kontrola začala hlásit i to, co nemá. Pokrývá A-1 až A-16, S-1 až S-9 a obchvaty B-1 až B-3, B-6 až B-10; B-4 a B-5 importy ani syntaxí zachytit nejdou (viz níže). Nové pravidlo = nový případ v `tests/architecture/cases.ts`. Původní ruční zkoušky z 2026-11-06 jsou v `docs/evidence/`. K-1 (knip) test nepokrývá, jeho zkouška je jen v `docs/evidence/`.
+Ověření pravidel: trvalý test `tests/architecture/` (součást `npm run check`, tedy i CI). Každý případ = povolená kostra + jedno záměrné porušení; test spustí stejné tři kontroly (dependency-cruiser, `check-structure`, ESLint) a ověří **přesnou** sadu pravidel, která spadla: chybějící pravidlo = kontrola zeslábla, pravidlo navíc = kontrola začala hlásit i to, co nemá. Počítají se jen chyby (pravidlo přepnuté na varování neblokuje, a test proto spadne) a ke každému pravidlu i soubor, kde spadlo. Pokrývá A-1 až A-17, S-1 až S-11 a obchvaty B-1 až B-3, B-6 až B-10; B-4 a B-5 importy ani syntaxí zachytit nejdou (viz níže). Nové pravidlo = nový případ v `tests/architecture/cases.ts`. Původní ruční zkoušky z 2026-11-06 jsou v `docs/evidence/`. K-1 (knip) test nepokrývá, jeho zkouška je jen v `docs/evidence/`.
 
 Pravidla bez automatické kontroly (hlídá je review na konci fáze):
 - vlastnictví tabulek v SQL dotazech (obchvat B-4: repository modulu zapíše do cizí tabulky přes sdílené připojení),

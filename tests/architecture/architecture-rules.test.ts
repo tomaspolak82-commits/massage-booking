@@ -2,15 +2,16 @@
 // Each case is written into its own sandbox folder together with copies of the real rule files,
 // then the same three tools as `npm run check` run there: dependency-cruiser, check-structure, ESLint.
 import { execFile } from "node:child_process";
-import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, describe, test } from "vitest";
+import { afterAll, describe, test } from "vitest";
 import { BASELINE, CASES } from "./cases";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 // Inside the project so the sandboxes find node_modules; ignored by Git, ESLint and TypeScript.
-const SANDBOX = join(ROOT, ".arch-sandbox");
+// One folder per run, so parallel runs (watch mode + npm run check) never delete each other's files.
+const RUN_DIR = join(ROOT, ".arch-sandbox", `${process.pid}-${Date.now()}`);
 const RULE_FILES = [".dependency-cruiser.cjs", "tsconfig.json", "eslint.config.mjs", "scripts/check-structure.mjs"];
 const DEPCRUISE = join(ROOT, "node_modules/dependency-cruiser/bin/dependency-cruiser.mjs");
 const ESLINT = join(ROOT, "node_modules/eslint/bin/eslint.js");
@@ -27,15 +28,19 @@ function run(cwd: string, args: string[]): Promise<Run> {
 
 function prepare(dir: string, files: Record<string, string>) {
   for (const file of RULE_FILES) cpSync(join(ROOT, file), join(dir, file));
-  const all = { ...BASELINE, ...files };
-  for (const [path, content] of Object.entries(all)) {
+  for (const [path, content] of Object.entries({ ...BASELINE, ...files })) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), content);
   }
 }
 
-// Returns the rule IDs that fired. Anything the tools report without a rule ID is returned as-is,
-// so an unexpected problem (other ESLint rule, parse error, crash) fails the case instead of hiding.
+const relativePath = (dir: string, file: string) =>
+  file.replaceAll("\\", "/").replace(dir.replaceAll("\\", "/") + "/", "");
+
+// Returns "<rule ID> <file>" for every blocking violation. Only errors count: a rule downgraded
+// to a warning no longer blocks `npm run check`, so here it must look like a missing rule.
+// Anything reported without a rule ID is returned as-is, so an unexpected problem
+// (other ESLint rule, parse error, crash) fails the case instead of hiding.
 async function firedRules(dir: string): Promise<string[]> {
   const [arch, structure, lint] = await Promise.all([
     run(dir, [DEPCRUISE, "src", "--config", ".dependency-cruiser.cjs", "--output-type", "json"]),
@@ -45,22 +50,30 @@ async function firedRules(dir: string): Promise<string[]> {
   const fired: string[] = [];
 
   try {
-    const result = JSON.parse(arch.stdout) as { summary: { violations: { rule: { name: string } }[] } };
-    for (const v of result.summary.violations) fired.push(v.rule.name.match(/^A-\d+/)?.[0] ?? `depcruise:${v.rule.name}`);
+    type Violation = { from: string; rule: { name: string; severity: string } };
+    const result = JSON.parse(arch.stdout) as { summary: { violations: Violation[] } };
+    for (const v of result.summary.violations.filter((v) => v.rule.severity === "error")) {
+      fired.push(`${v.rule.name.match(/^A-\d+/)?.[0] ?? `depcruise:${v.rule.name}`} ${v.from}`);
+    }
   } catch {
     fired.push(`depcruise crashed (exit ${arch.code}): ${arch.stderr.slice(0, 500)}`);
   }
 
   if (structure.code !== 0) {
-    const ids = structure.stderr.match(/^S-\d+/gm);
-    fired.push(...(ids ?? [`check-structure crashed (exit ${structure.code}): ${structure.stderr.slice(0, 500)}`]));
+    const lines = structure.stderr.match(/^S-\d+ .*$/gm);
+    if (!lines) fired.push(`check-structure crashed (exit ${structure.code}): ${structure.stderr.slice(0, 500)}`);
+    // the offending path is the last src/... or tests/... path in the message
+    for (const line of lines ?? []) fired.push(`${line.split(" ")[0]} ${line.match(/(src|tests)\/[^\s()]*/g)?.at(-1)}`);
   }
 
   try {
-    const results = JSON.parse(lint.stdout) as { messages: { ruleId: string | null; message: string }[] }[];
-    for (const message of results.flatMap((r) => r.messages)) {
-      const id = message.ruleId === "no-restricted-syntax" ? message.message.match(/\((S-\d+)\)/)?.[1] : undefined;
-      fired.push(id ?? `eslint:${message.ruleId ?? "fatal"}: ${message.message}`);
+    type Message = { ruleId: string | null; message: string; severity: number };
+    const results = JSON.parse(lint.stdout) as { filePath: string; messages: Message[] }[];
+    for (const r of results) {
+      for (const m of r.messages.filter((m) => m.severity === 2)) {
+        const id = m.ruleId === "no-restricted-syntax" ? m.message.match(/\((S-\d+)\)/)?.[1] : undefined;
+        fired.push(`${id ?? `eslint:${m.ruleId ?? "fatal"}: ${m.message}`} ${relativePath(dir, r.filePath)}`);
+      }
     }
   } catch {
     fired.push(`eslint crashed (exit ${lint.code}): ${lint.stderr.slice(0, 500)}`);
@@ -69,15 +82,23 @@ async function firedRules(dir: string): Promise<string[]> {
   return [...new Set(fired)].sort();
 }
 
-beforeAll(() => rmSync(SANDBOX, { recursive: true, force: true }));
-afterAll(() => rmSync(SANDBOX, { recursive: true, force: true }));
+afterAll(() => {
+  // Passed cases remove their own folder; folders of failed cases stay for inspection.
+  try {
+    rmdirSync(RUN_DIR);
+    rmdirSync(dirname(RUN_DIR));
+  } catch {
+    // not empty: a failed case left its sandbox, or another run is in progress
+  }
+});
 
 describe.concurrent("architecture rules catch every known violation", () => {
   CASES.forEach((c, index) => {
     test(c.name, { timeout: 120_000 }, async ({ expect }) => {
-      const dir = join(SANDBOX, String(index).padStart(2, "0"));
+      const dir = join(RUN_DIR, String(index).padStart(2, "0"));
       prepare(dir, c.files);
       expect(await firedRules(dir)).toEqual([...c.expect].sort());
+      rmSync(dir, { recursive: true, force: true });
     });
   });
 });

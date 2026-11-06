@@ -1,52 +1,63 @@
 // Cases for the permanent architecture rule test (docs/architecture.md, rules A-*, S-*; red-team bypasses B-*).
 // Every case = the allowed BASELINE project + one intentional change.
-// `expect` is the exact set of rule IDs that must fire: missing rule = the check got weaker,
-// extra rule = the check got noisier. An empty set means the change is allowed.
-
-type Files = Record<string, string>;
+// `expect` is the exact list of "<rule ID> <file>" that must fail: a missing entry = the check got weaker,
+// an extra entry = the check got noisier. An empty list means the change is allowed.
 
 export type ArchitectureCase = {
   name: string;
-  files: Files;
+  files: Record<string, string>;
   expect: string[];
 };
 
 const SERVER_ONLY = 'import "server-only";\n';
 
+const PROBE = "src/app/api/probe/route.ts";
+const HEALTH = "src/app/api/health/route.ts";
+const B_INDEX = "src/modules/bookings/index.ts";
+const B_API = "src/modules/bookings/api.ts";
+const B_CONTRACTS = "src/modules/bookings/contracts.ts";
+const B_SLOTS = "src/modules/bookings/domain/slots.ts";
+const B_SLOTS_TEST = "src/modules/bookings/domain/slots.test.ts";
+const B_TIME = "src/modules/bookings/domain/time.ts";
+const B_REPO = "src/modules/bookings/db/repository.ts";
+const C_API = "src/modules/clients/api.ts";
+const C_CONTRACTS = "src/modules/clients/contracts.ts";
+
 // A small project that follows every rule. It also covers the allowed exceptions:
-// the health route reading src/db/health.ts (A-16) and a domain test using the clock (S-7 ignores tests).
+// the health route reading src/db/health.ts (A-16), a domain test using vitest (A-17) and the clock (S-7 ignores tests),
+// Czech text in src/texts (S-8 applies to modules only) and every allowed file in tests/ (S-10).
 export const BASELINE: Record<string, string> = {
   "src/texts/cs.ts": 'export const texts = { app: { title: "Rezervace masáží" } } as const;\n',
   "src/db/client.ts": "export const client = { query: (statement: string) => statement };\n",
   "src/db/health.ts":
     'import { client } from "./client";\nexport function checkDatabase() { return client.query("select 1"); }\n',
-  "src/app/api/health/route.ts":
+  [HEALTH]:
     'import { checkDatabase } from "@/db/health";\nexport function GET() { return Response.json({ database: checkDatabase() }); }\n',
-  "src/app/api/probe/route.ts":
+  [PROBE]:
     'import { createBooking, BOOKING_ERRORS } from "@/modules/bookings";\nimport { texts } from "@/texts/cs";\n' +
     "export function GET() { return Response.json([createBooking(new Date()), BOOKING_ERRORS, texts.app.title]); }\n",
-  "src/modules/bookings/index.ts":
-    'export { createBooking } from "./api";\nexport { BOOKING_ERRORS } from "./contracts";\n',
-  "src/modules/bookings/api.ts":
+  [B_INDEX]: 'export { createBooking } from "./api";\nexport { BOOKING_ERRORS } from "./contracts";\n',
+  [B_API]:
     SERVER_ONLY +
     'import { save } from "./db/repository";\nimport { isFree } from "./domain/slots";\nimport { listClients } from "@/modules/clients";\n' +
     "export function createBooking(now: Date) { return [save(), isFree(now), listClients()]; }\n",
-  "src/modules/bookings/contracts.ts": 'export const BOOKING_ERRORS = ["SLOT_TAKEN"] as const;\n',
-  "src/modules/bookings/domain/slots.ts":
-    'import { STEP } from "./time";\nexport const isFree = (now: Date) => now.getTime() > STEP;\n',
-  "src/modules/bookings/domain/slots.test.ts":
-    'import { isFree } from "./slots";\nexport const probe = isFree(new Date());\n',
-  "src/modules/bookings/domain/time.ts": "export const STEP = 30;\n",
+  [B_CONTRACTS]: 'export const BOOKING_ERRORS = ["SLOT_TAKEN"] as const;\n',
+  [B_SLOTS]: 'import { STEP } from "./time";\nexport const isFree = (now: Date) => now.getTime() > STEP;\n',
+  [B_SLOTS_TEST]:
+    'import { expect, test } from "vitest";\nimport { isFree } from "./slots";\n' +
+    'test("slot", () => { expect(isFree(new Date())).toBe(true); });\n',
+  [B_TIME]: "export const STEP = 30;\n",
   "src/modules/bookings/db/schema.ts": 'export const bookingsTable = "bookings";\n',
-  "src/modules/bookings/db/repository.ts":
+  [B_REPO]:
     'import { client } from "@/db/client";\nimport { bookingsTable } from "./schema";\n' +
     "export function save() { return client.query(bookingsTable); }\n",
   "src/modules/clients/index.ts": 'export { listClients } from "./api";\n',
-  "src/modules/clients/api.ts": SERVER_ONLY + "export function listClients() { return []; }\n",
+  [C_API]: SERVER_ONLY + "export function listClients() { return []; }\n",
+  "tests/e2e/health.spec.ts": "export const e2e = 1;\n",
+  "tests/integration/db-health.test.ts": "export const integration = 1;\n",
+  "tests/architecture/architecture-rules.test.ts": "export const rules = 1;\n",
+  "tests/architecture/cases.ts": "export const cases = 1;\n",
 };
-
-const PROBE_ROUTE = "src/app/api/probe/route.ts";
-const BOOKINGS_API = "src/modules/bookings/api.ts";
 
 export const CASES: ArchitectureCase[] = [
   { name: "baseline project is allowed", files: {}, expect: [] },
@@ -55,113 +66,105 @@ export const CASES: ArchitectureCase[] = [
   {
     name: "A-1 app imports module internals instead of index.ts",
     files: {
-      [PROBE_ROUTE]:
+      [PROBE]:
         'import { createBooking } from "@/modules/bookings/api";\nexport function GET() { return Response.json(createBooking(new Date())); }\n',
     },
-    expect: ["A-1"],
+    expect: [`A-1 ${PROBE}`],
   },
   {
     name: "A-2 app imports a database library",
-    files: {
-      [PROBE_ROUTE]: 'import { Pool } from "pg";\nexport function GET() { return Response.json(typeof Pool); }\n',
-    },
-    expect: ["A-2", "A-7"],
+    files: { [PROBE]: 'import { Pool } from "pg";\nexport function GET() { return Response.json(typeof Pool); }\n' },
+    expect: [`A-2 ${PROBE}`, `A-7 ${PROBE}`],
   },
   {
     name: "A-3 module imports another module's internals",
     files: {
-      "src/modules/clients/api.ts":
+      [C_API]:
         SERVER_ONLY +
         'import { BOOKING_ERRORS } from "@/modules/bookings/contracts";\nexport function listClients() { return [...BOOKING_ERRORS]; }\n',
     },
-    expect: ["A-3"],
+    expect: [`A-3 ${C_API}`],
   },
   {
     name: "A-4 domain imports the database layer",
     files: {
-      "src/modules/bookings/domain/slots.ts":
+      [B_SLOTS]:
         'import { bookingsTable } from "../db/schema";\nexport const isFree = (now: Date) => now.getTime() > bookingsTable.length;\n',
     },
-    expect: ["A-4"],
+    expect: [`A-4 ${B_SLOTS}`],
   },
   {
     name: "A-5 module depends on Next.js",
     files: {
-      [BOOKINGS_API]:
+      [B_API]:
         SERVER_ONLY +
         'import { after } from "next/server";\nexport function createBooking(now: Date) { return [now, typeof after]; }\n',
     },
-    expect: ["A-5"],
+    expect: [`A-5 ${B_API}`],
   },
   {
     name: "A-6 circular dependency",
-    files: {
-      "src/modules/bookings/domain/time.ts":
-        'import { isFree } from "./slots";\nexport const STEP = 30;\nexport const check = isFree;\n',
-    },
-    expect: ["A-6"],
+    files: { [B_TIME]: 'import { isFree } from "./slots";\nexport const STEP = 30;\nexport const check = isFree;\n' },
+    expect: [`A-6 ${B_SLOTS}`], // a cycle is reported once, at its first file
   },
   {
     name: "A-7 api.ts uses the shared connection directly",
     files: {
-      [BOOKINGS_API]:
-        SERVER_ONLY +
-        'import { client } from "@/db/client";\nexport function createBooking(now: Date) { return [now, client]; }\n',
+      [B_API]: SERVER_ONLY + 'import { client } from "@/db/client";\nexport function createBooking(now: Date) { return [now, client]; }\n',
     },
-    expect: ["A-7"],
+    expect: [`A-7 ${B_API}`],
   },
   {
     name: "A-8 index.ts re-exports domain code",
     files: {
-      "src/modules/bookings/index.ts":
+      [B_INDEX]:
         'export { createBooking } from "./api";\nexport { BOOKING_ERRORS } from "./contracts";\nexport { isFree } from "./domain/slots";\n',
     },
-    expect: ["A-8", "S-5"],
+    expect: [`A-8 ${B_INDEX}`, `S-5 ${B_INDEX}`],
   },
   {
     name: "A-9 contracts.ts imports module code",
     files: {
-      "src/modules/bookings/contracts.ts":
+      [B_CONTRACTS]:
         'import { STEP } from "./domain/time";\nexport const BOOKING_ERRORS = ["SLOT_TAKEN"] as const;\nexport const LIMIT = STEP;\n',
     },
-    expect: ["A-9"],
+    expect: [`A-9 ${B_CONTRACTS}`],
   },
   {
     name: "A-10 module reads user-facing texts",
     files: {
-      [BOOKINGS_API]:
+      [B_API]:
         SERVER_ONLY +
         'import { texts } from "@/texts/cs";\nexport function createBooking(now: Date) { return [now, texts.app.title]; }\n',
     },
-    expect: ["A-10"],
+    expect: [`A-10 ${B_API}`],
   },
   {
     name: "A-11 import that cannot be resolved",
-    files: {
-      [PROBE_ROUTE]: 'import { missing } from "./missing";\nexport function GET() { return Response.json(missing); }\n',
-    },
-    expect: ["A-11", "A-12"],
+    files: { [PROBE]: 'import { missing } from "./missing";\nexport function GET() { return Response.json(missing); }\n' },
+    expect: [`A-11 ${PROBE}`, `A-12 ${PROBE}`],
   },
   {
     name: "A-12 / B-1 bridge file outside src",
     files: {
       "bridge.ts": 'export { client } from "./src/db/client";\n',
-      [BOOKINGS_API]:
+      [B_API]:
         SERVER_ONLY +
         'import { client } from "../../../bridge";\nexport function createBooking(now: Date) { return [now, client]; }\n',
     },
-    expect: ["A-12", "A-7"], // the bridge itself reads src/db from outside a db layer
+    // the bridge itself also reads src/db from outside a db layer
+    expect: [`A-12 ${B_API}`, "A-7 bridge.ts"],
   },
   {
     name: "A-13 / B-2 module reaches Next.js through an app helper",
     files: {
       "src/app/session.ts":
         'import { cookies } from "next/headers";\nexport async function currentSession() { return (await cookies()).get("s")?.value ?? null; }\n',
-      [BOOKINGS_API]:
+      [B_API]:
         SERVER_ONLY +
         'import { currentSession } from "@/app/session";\nexport async function createBooking(now: Date) { return [now, await currentSession()]; }\n',
     },
-    expect: ["A-13"],
+    expect: [`A-13 ${B_API}`],
   },
   {
     name: "A-14 src/db imports texts",
@@ -169,7 +172,7 @@ export const CASES: ArchitectureCase[] = [
       "src/db/client.ts":
         'import { texts } from "@/texts/cs";\nexport const client = { query: (statement: string) => statement + texts.app.title };\n',
     },
-    expect: ["A-14"],
+    expect: ["A-14 src/db/client.ts"],
   },
   {
     name: "A-15 texts import something",
@@ -177,122 +180,177 @@ export const CASES: ArchitectureCase[] = [
       "src/texts/cs.ts":
         'import { sep } from "node:path";\nexport const texts = { app: { title: "Rezervace masáží" + sep } } as const;\n',
     },
-    expect: ["A-15"],
+    expect: ["A-15 src/texts/cs.ts"],
   },
   {
     name: "A-16 health route uses more of the database than health.ts",
     files: {
-      "src/app/api/health/route.ts":
+      [HEALTH]:
         'import { client } from "@/db/client";\nexport function GET() { return Response.json({ database: client.query("select 1") }); }\n',
     },
-    expect: ["A-16"],
+    expect: [`A-16 ${HEALTH}`],
+  },
+  {
+    name: "A-17 domain test needs the database",
+    files: {
+      [B_SLOTS_TEST]:
+        'import { expect, test } from "vitest";\nimport { save } from "../db/repository";\n' +
+        'test("slot", () => { expect(save()).toBe("bookings"); });\n',
+    },
+    expect: [`A-17 ${B_SLOTS_TEST}`],
   },
 
   // --- Folder and file shape (scripts/check-structure.mjs) ---
-  { name: "S-1 unknown folder in src", files: { "src/utils/format.ts": "export const format = 1;\n" }, expect: ["S-1"] },
-  { name: "S-1 file directly in src", files: { "src/helpers.ts": "export const helper = 1;\n" }, expect: ["S-1"] },
+  { name: "S-1 unknown folder in src", files: { "src/utils/format.ts": "export const format = 1;\n" }, expect: ["S-1 src/utils/"] },
+  { name: "S-1 file directly in src", files: { "src/helpers.ts": "export const helper = 1;\n" }, expect: ["S-1 src/helpers.ts"] },
   {
     name: "S-1 second texts file",
     files: { "src/texts/en.ts": 'export const texts = { app: { title: "Booking" } } as const;\n' },
-    expect: ["S-1"],
+    expect: ["S-1 src/texts/en.ts"],
   },
   {
     name: "S-2 module not on the list",
     files: { "src/modules/availability/contracts.ts": "export const AVAILABLE = 1;\n" },
-    expect: ["S-2"],
+    expect: ["S-2 src/modules/availability/"],
   },
   {
     name: "S-3 file not allowed in module",
     files: { "src/modules/bookings/helpers.ts": "export const helper = 1;\n" },
-    expect: ["S-3"],
+    expect: ["S-3 src/modules/bookings/helpers.ts"],
   },
   {
     name: "S-3 subfolder in domain",
     files: { "src/modules/bookings/domain/rules/limit.ts": "export const LIMIT = 1;\n" },
-    expect: ["S-3"],
+    expect: ["S-3 src/modules/bookings/domain/rules/limit.ts"],
+  },
+  {
+    name: "S-10 unknown folder in tests",
+    files: { "tests/helpers/login.ts": "export const login = 1;\n" },
+    expect: ["S-10 tests/helpers/login.ts"],
+  },
+  {
+    name: "S-10 file directly in tests",
+    files: { "tests/booking.test.ts": "export const booking = 1;\n" },
+    expect: ["S-10 tests/booking.test.ts"],
+  },
+  {
+    name: "S-10 wrong file suffix in integration",
+    files: { "tests/integration/slots.spec.ts": "export const slots = 1;\n" },
+    expect: ["S-10 tests/integration/slots.spec.ts"],
   },
 
   // --- Code shape inside modules (ESLint) ---
   {
     name: "S-4 export * in a module",
     files: {
-      "src/modules/clients/contracts.ts": 'export const CLIENT_ERRORS = ["CLIENT_BLOCKED"] as const;\n',
-      "src/modules/clients/api.ts":
-        SERVER_ONLY + 'export * from "./contracts";\nexport function listClients() { return []; }\n',
+      [C_CONTRACTS]: 'export const CLIENT_ERRORS = ["CLIENT_BLOCKED"] as const;\n',
+      [C_API]: SERVER_ONLY + 'export * from "./contracts";\nexport function listClients() { return []; }\n',
     },
-    expect: ["S-4"],
+    expect: [`S-4 ${C_API}`],
   },
   {
     name: "S-4 dynamic import() in a module",
     files: {
-      "src/modules/clients/contracts.ts": 'export const CLIENT_ERRORS = ["CLIENT_BLOCKED"] as const;\n',
-      "src/modules/clients/api.ts":
-        SERVER_ONLY + 'export async function listClients() { return (await import("./contracts")).CLIENT_ERRORS; }\n',
+      [C_CONTRACTS]: 'export const CLIENT_ERRORS = ["CLIENT_BLOCKED"] as const;\n',
+      [C_API]: SERVER_ONLY + 'export async function listClients() { return (await import("./contracts")).CLIENT_ERRORS; }\n',
     },
-    expect: ["S-4"],
+    expect: [`S-4 ${C_API}`],
   },
   {
     name: "S-5 / B-8 logic in index.ts",
     files: {
-      "src/modules/bookings/index.ts":
+      [B_INDEX]:
         'export { createBooking } from "./api";\nexport { BOOKING_ERRORS } from "./contracts";\nexport function isOpen(now: Date) { return now.getHours() < 18; }\n',
     },
-    expect: ["S-5"],
+    expect: [`S-5 ${B_INDEX}`],
   },
   {
-    name: "S-6 / B-7 logic in contracts.ts",
-    files: {
-      "src/modules/bookings/contracts.ts":
-        'export const BOOKING_ERRORS = ["SLOT_TAKEN"] as const;\nexport function approveBooking(score: number) { return score > 0.5; }\n',
-    },
-    expect: ["S-6"],
+    name: "S-6 / B-7 function declaration in contracts.ts",
+    files: { [B_CONTRACTS]: 'export const BOOKING_ERRORS = ["SLOT_TAKEN"] as const;\nexport function approve(score: number) { return score > 0.5; }\n' },
+    expect: [`S-6 ${B_CONTRACTS}`],
   },
   {
-    name: "S-7 / B-9 domain reads the clock",
-    files: {
-      "src/modules/bookings/domain/slots.ts":
-        'import { STEP } from "./time";\nexport const isFree = () => Date.now() > STEP;\n',
-    },
-    expect: ["S-7"],
+    name: "S-6 arrow function in contracts.ts",
+    files: { [B_CONTRACTS]: 'export const BOOKING_ERRORS = ["SLOT_TAKEN"] as const;\nexport const approve = (score: number) => score > 0.5;\n' },
+    expect: [`S-6 ${B_CONTRACTS}`],
+  },
+  {
+    name: "S-6 function expression in contracts.ts",
+    files: { [B_CONTRACTS]: 'export const BOOKING_ERRORS = ["SLOT_TAKEN"] as const;\nexport const approve = function (score: number) { return score > 0.5; };\n' },
+    expect: [`S-6 ${B_CONTRACTS}`],
+  },
+  {
+    name: "S-6 class in contracts.ts",
+    files: { [B_CONTRACTS]: 'export const BOOKING_ERRORS = ["SLOT_TAKEN"] as const;\nexport class Approval { score = 0; }\n' },
+    expect: [`S-6 ${B_CONTRACTS}`],
+  },
+  {
+    name: "S-7 / B-9 domain reads the clock with Date.now()",
+    files: { [B_SLOTS]: 'import { STEP } from "./time";\nexport const isFree = () => Date.now() > STEP;\n' },
+    expect: [`S-7 ${B_SLOTS}`],
+  },
+  {
+    name: "S-7 domain reads the clock with new Date()",
+    files: { [B_SLOTS]: 'import { STEP } from "./time";\nexport const isFree = () => new Date().getTime() > STEP;\n' },
+    expect: [`S-7 ${B_SLOTS}`],
   },
   {
     name: "S-7 / B-9 domain uses randomness",
-    files: {
-      "src/modules/bookings/domain/slots.ts":
-        'import { STEP } from "./time";\nexport const isFree = (now: Date) => now.getTime() > STEP * Math.random();\n',
-    },
-    expect: ["S-7"],
+    files: { [B_SLOTS]: 'import { STEP } from "./time";\nexport const isFree = (now: Date) => now.getTime() > STEP * Math.random();\n' },
+    expect: [`S-7 ${B_SLOTS}`],
   },
   {
-    name: "S-7 / B-9 domain keeps mutable state",
+    name: "S-7 / B-9 domain keeps mutable state (let)",
     files: {
-      "src/modules/bookings/domain/slots.ts":
+      [B_SLOTS]:
         'import { STEP } from "./time";\nlet attempts = 0;\nexport const isFree = (now: Date) => { attempts += 1; return now.getTime() > STEP + attempts; };\n',
     },
-    expect: ["S-7"],
+    expect: [`S-7 ${B_SLOTS}`],
   },
   {
-    name: "S-8 / B-10 Czech text in a module",
+    name: "S-7 domain keeps mutable state (var)",
     files: {
-      [BOOKINGS_API]:
-        SERVER_ONLY + 'export function createBooking(now: Date) { throw new Error("Termín je obsazený: " + now.toISOString()); }\n',
+      [B_SLOTS]:
+        'import { STEP } from "./time";\nvar attempts = 0;\nexport const isFree = (now: Date) => { attempts += 1; return now.getTime() > STEP + attempts; };\n',
     },
-    expect: ["S-8"],
+    expect: [`S-7 ${B_SLOTS}`, `eslint:no-var: Unexpected var, use let or const instead. ${B_SLOTS}`],
+  },
+  {
+    name: "S-8 / B-10 Czech text in a string",
+    files: {
+      [B_API]: SERVER_ONLY + 'export function createBooking(now: Date) { throw new Error("Termín je obsazený: " + now.toISOString()); }\n',
+    },
+    expect: [`S-8 ${B_API}`],
+  },
+  {
+    name: "S-8 Czech text in a template string",
+    files: {
+      [B_API]: SERVER_ONLY + "export function createBooking(now: Date) { throw new Error(`Termín ${now.toISOString()} je obsazený`); }\n",
+    },
+    expect: [`S-8 ${B_API}`],
   },
   {
     name: "S-9 / B-6 api.ts without server-only",
-    files: { "src/modules/clients/api.ts": "export function listClients() { return []; }\n" },
-    expect: ["S-9"],
+    files: { [C_API]: "export function listClients() { return []; }\n" },
+    expect: [`S-9 ${C_API}`],
   },
   {
     name: "S-9 / B-3 connection re-exported through repository and api",
     files: {
-      "src/modules/bookings/db/repository.ts": 'export { client } from "@/db/client";\n',
-      [BOOKINGS_API]:
-        SERVER_ONLY +
-        'export { client as createBooking } from "./db/repository";\n',
+      [B_REPO]: 'export { client } from "@/db/client";\n',
+      [B_API]: SERVER_ONLY + 'export { client as createBooking } from "./db/repository";\n',
     },
-    expect: ["S-9"],
+    expect: [`S-9 ${B_API}`, `S-9 ${B_REPO}`],
+  },
+  {
+    name: "S-11 eslint-disable comment cannot switch architecture rules off",
+    files: {
+      [C_API]:
+        "/* eslint-disable no-restricted-syntax */\nexport function listClients() { return []; }\n",
+      [B_REPO]:
+        '// eslint-disable-next-line no-restricted-syntax\nexport { client } from "@/db/client";\nexport function save() { return 1; }\n',
+    },
+    expect: [`S-9 ${C_API}`, `S-9 ${B_REPO}`],
   },
   // B-4 (writing into another module's table via the shared connection) and B-5 (domain receiving
   // a function that writes to the database) cannot be seen by import or syntax rules; review covers them

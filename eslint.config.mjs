@@ -51,6 +51,8 @@ const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
   restrict(["src/modules/**/*.ts"], []),
+  // S-11: eslint-disable comments must not switch the rules above off inside modules.
+  { files: ["src/modules/**/*.ts"], linterOptions: { noInlineConfig: true } },
   restrict(["src/modules/*/index.ts"], [INDEX_ONLY_REEXPORTS]),
   restrict(["src/modules/*/contracts.ts"], [CONTRACTS_NO_LOGIC]),
   restrict(["src/modules/*/domain/**/*.ts"], DOMAIN_DETERMINISTIC, ["src/modules/*/domain/**/*.test.ts"]),

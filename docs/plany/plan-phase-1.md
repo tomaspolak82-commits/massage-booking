@@ -6,7 +6,7 @@ Stav: návrh k odsouhlasení · 2026-11-06 · Diagram: [plan-phase-1.html](plan-
 
 - Hotovo: kroky 1–9. Commity 7dd0e66, 1f42b34, ff16d9b; CI běh 42236937838 zelený (včetně PostgreSQL 18 a Playwright API testu bez prohlížečů).
 - Další v pořadí:
-  1. ~~Trvalý test pravidel architektury~~ hotovo 2026-11-06: `tests/architecture/` (33 případů, přesná sada pravidel, ~70 s). Otevřené: hlídání struktury složky `tests/` (seznam povoleného) – čeká na Tomášovo rozhodnutí.
+  1. ~~Trvalý test pravidel architektury~~ hotovo 2026-11-06: `tests/architecture/` (46 případů: pravidlo + soubor, jen chyby, ~75 s). Po nezávislé recenzi subagentem doplněno S-10 (struktura `tests/`), S-11 (zákaz `eslint-disable` v modulech) a A-17 (test v `domain/` bez databáze); 7 záměrných oslabení pravidel test chytil.
   2. Krok 10: účty Vercel a Neon (předem vysvětlit přístupové údaje), Neon PostgreSQL 18 Frankfurt, Vercel region Frankfurt (ověřit), proměnné jen v nastavení hostingu.
   3. Kroky 11–13 podle tabulky níže.
 - Lokálně: PostgreSQL služba `postgresql-x64-18` (ruční start), `.env.local` s `DATABASE_URL` a `TEST_DATABASE_URL` vytvořil Tomáš.

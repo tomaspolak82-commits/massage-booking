@@ -1,9 +1,18 @@
-// Structure rules S-1..S-3, see docs/architecture.md. Exits with code 1 on any violation.
-import { readdirSync, statSync } from "node:fs";
+// Structure rules S-1..S-3 and S-10, see docs/architecture.md. Exits with code 1 on any violation.
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
 const ROOT = process.cwd();
 const SRC = join(ROOT, "src");
+const TESTS = join(ROOT, "tests");
+
+// S-10: closed list of files in tests/ (unit tests live next to the rules in src/modules/*/domain/)
+const TESTS_FILE_PATTERNS = [
+  /^e2e\/[a-z0-9-]+\.spec\.ts$/,
+  /^integration\/[a-z0-9-]+\.test\.ts$/,
+  /^architecture\/[a-z0-9-]+\.test\.ts$/,
+  /^architecture\/cases\.ts$/,
+];
 
 // S-1: closed list of top-level folders in src/
 const ALLOWED_TOP = ["app", "modules", "db", "texts"];
@@ -45,6 +54,15 @@ for (const file of walk(SRC)) {
     }
   } else if (top === "texts" && !(rest.length === 1 && TEXTS_FILES.includes(rest[0]))) {
     violations.push(`S-1 only ${TEXTS_FILES.join(", ")} allowed in src/texts/: src/${rel}`);
+  }
+}
+
+if (existsSync(TESTS)) {
+  for (const file of walk(TESTS)) {
+    const rel = relative(TESTS, file).split(sep).join("/");
+    if (!TESTS_FILE_PATTERNS.some((p) => p.test(rel))) {
+      violations.push(`S-10 file not allowed in tests/: tests/${rel} (allowed: e2e/*.spec.ts, integration/*.test.ts, architecture/*.test.ts, architecture/cases.ts)`);
+    }
   }
 }
 

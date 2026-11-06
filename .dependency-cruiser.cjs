@@ -44,6 +44,13 @@ module.exports = {
       to: { pathNot: "^src/modules/$1/domain/" },
     },
     {
+      name: "A-17-domain-tests-import-own-domain-and-vitest-only",
+      comment: "tests of business rules need neither the database nor Next.js: own domain code and vitest only (allow-list)",
+      severity: "error",
+      from: { path: "^src/modules/([^/]+)/domain/.+\\.test\\.ts$" },
+      to: { pathNot: ["^src/modules/$1/domain/", "(^|/)node_modules/vitest/"] },
+    },
+    {
       name: "A-5-modules-do-not-depend-on-framework",
       comment: "modules must not depend on Next.js or React",
       severity: "error",
