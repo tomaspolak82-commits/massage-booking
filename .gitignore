@@ -1,0 +1,9 @@
+# Secrets (keep only the example file)
+.env*
+!.env.example
+
+# Dependencies
+node_modules/
+
+# Next.js build output
+.next/
