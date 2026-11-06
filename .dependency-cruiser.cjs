@@ -1,5 +1,5 @@
 // Architecture rules, see docs/architecture.md (rules A-*). Folder and file shape: scripts/check-structure.mjs (rules S-*).
-const DB_LIBS = "(^|/)node_modules/(drizzle-orm|drizzle-kit|pg|postgres|@neondatabase)/";
+const DB_LIBS = "(^|/)node_modules/(drizzle-orm|drizzle-kit|pg|postgres|@neondatabase|@vercel/functions/db-connections)/";
 const FRAMEWORK_LIBS = "(^|/)node_modules/(next|react|react-dom|@next)/";
 
 /** @type {import('dependency-cruiser').IConfiguration} */

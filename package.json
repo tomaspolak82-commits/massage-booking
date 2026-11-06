@@ -18,6 +18,7 @@
     "check:build-output": "node scripts/check-build-output.mjs"
   },
   "dependencies": {
+    "@vercel/functions": "^3.11.0",
     "drizzle-orm": "^0.45.4",
     "next": "16.4.5",
     "pg": "^8.23.1",

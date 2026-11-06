@@ -80,6 +80,14 @@ export const CASES: ArchitectureCase[] = [
     expect: [`A-2 ${PROBE}`, `A-7 ${PROBE}`],
   },
   {
+    name: "A-2 app imports the Vercel database pool helper",
+    files: {
+      [PROBE]:
+        'import { attachDatabasePool } from "@vercel/functions/db-connections";\nexport function GET() { return Response.json(typeof attachDatabasePool); }\n',
+    },
+    expect: [`A-2 ${PROBE}`, `A-7 ${PROBE}`],
+  },
+  {
     name: "A-3 module imports another module's internals",
     files: {
       [C_API]:

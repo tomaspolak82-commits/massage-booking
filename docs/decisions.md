@@ -17,6 +17,7 @@
 | eslint-plugin-boundaries | 7.4.2 | alternativa ke kontrole architektury |
 | knip | 6.44.1 | plugin pro Next.js podle knip.dev |
 | altcha | 3.5.0 | až ve fázi 5 |
+| @vercel/functions | 3.11.0 | jen `attachDatabasePool` (import `@vercel/functions/db-connections`); vydáno 2026-11-05, přidáno 2026-11-06; táhne s sebou 17 nepřímých balíčků (`@vercel/oidc`, `execa` aj.), žádný s hlášenou zranitelností (`npm audit`) |
 
 ## Ověřená fakta
 
@@ -44,6 +45,9 @@
 | 2026-11-06 | Ve fázi 1 hlavní účet databáze; **ve fázi 2 povinně** omezený účet pro aplikaci (založený přes SQL, jen práva k vlastním tabulkám) | účty z konzole Neonu mají práva správce `neon_superuser` (neon.com/docs/manage/roles); tabulky vzniknou až ve fázi 2 |
 | 2026-11-06 | Funkce Vercelu ve Frankfurtu (`vercel.json`, `fra1`) | výchozí region je `iad1` v USA (vercel.com/docs/functions/configuring-functions/region); databáze je ve Frankfurtu |
 | 2026-11-06 | `DATABASE_URL` na Vercelu s `sslmode=verify-full` | `pg` 2.14.1 dnes bere `require` jako plné ověření serveru, ale sám hlásí, že v příští hlavní verzi se `require` oslabí (výstup `pg-connection-string` 2026-11-06) |
+| 2026-11-06 | Na Vercelu připojovací řetězec Neonu **přes pooler** (`-pooler`), bez `channel_binding=require` | podle Neonu doporučeno pro funkce na serveru (neon.com/docs/connect/choose-connection); limit na kopii aplikace celkový počet spojení neomezí, počet kopií řídí Vercel. Zvažováno přímé spojení s malým limitem (Tomáš: stejné prostředí jako lokálně a v CI); zamítnuto, rozdíl proti lokálu pokryje test proti veřejné adrese (krok 11, ve fázi 2 souběžné rezervace). `pg` parametr `channel_binding` z řetězce nečte (`pg/lib/client.js`, jen volba `enableChannelBinding`). Codex souhlasí |
+| 2026-11-06 | Pool: `max: 2` na kopii, `connectionTimeoutMillis: 10_000`, posluchač `error` (log jen druh a kód chyby), `attachDatabasePool` | bez posluchače by výpadek nečinného spojení (uspání Neonu) shodil proces (`pg-pool/index.js:62`); bez limitu čekání požadavek visí; `attachDatabasePool` na Vercelu podrží funkci, než `pg` zavře nečinná spojení (10 s), mimo Vercel nic nedělá (`@vercel/functions/db-connections/index.js`). Nálezy z druhého názoru Codexu, ověřeno ve zdrojích; testy `tests/integration/db-pool.test.ts` |
+| 2026-11-06 | **Fáze 2:** migrace (Drizzle Kit) přímým spojením, ne přes pooler | Neon: PgBouncer v transaction mode nepodporuje vše, co migrace potřebují (neon.com/docs/connect/choose-connection); `drizzle.config.ts` dnes bere stejnou `DATABASE_URL` jako aplikace |
 | 2026-11-06 | Ochrana proti úniku ve dvou vrstvách: zdrojový kód (P-1 až P-3, P-5) a výsledek sestavení + pohled zvenku (P-4) | nezávislá recenze subagentem obešla první verzi kontrol (jiný zápis `process`, stránka mimo `/`, `next.config.mjs`, zdrojové mapy s jiným názvem); každá díra má teď případ v trvalém testu |
 | 2026-11-06 | Dvoufázové přihlášení k Vercelu a Neonu teď nezapínat | rozhodnutí Tomáše: priorita je, aby zvenku nic citlivého nebylo vidět (pravidla P-1 až P-4); 2FA lze zapnout kdykoli. Riziko: převzetí účtu je nejběžnější cesta k tajným údajům |
 | 2026-11-06 | Zálohy: pro ukázku se vymyšlená data nezálohují | zvažováno; při skutečných datech pravidelný automatický export databáze (spec.md, kap. 15) |
