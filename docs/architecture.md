@@ -115,7 +115,7 @@ Přesný tvar typu `Result` a místo jeho definice se určí s prvním modulem (
 | S-9 (únik připojení) | Typová kontrola: `api.ts` smí vracet jen typy definované v `contracts.ts` (data, ne „schopnosti“). |
 | S-7 (čas, náhoda) | Samostatné nastavení TypeScriptu pro `domain/` jen se základní knihovnou jazyka, bez API Node.js a prohlížeče (`performance`, `crypto`, `fetch`, časovače). Proveditelnost ověřit. S-7 zůstane pro `Date` a `Math`, které jsou součástí jazyka. |
 
-Ověření pravidel: `docs/evidence/` (zkušební porušení, povolený modul a obchvaty B-1 až B-10 z red-team review Codexu, 2026-11-06). V kroku 9 se tyto zkoušky stanou trvalým testem v CI.
+Ověření pravidel: trvalý test `tests/architecture/` (součást `npm run check`, tedy i CI). Každý případ = povolená kostra + jedno záměrné porušení; test spustí stejné tři kontroly (dependency-cruiser, `check-structure`, ESLint) a ověří **přesnou** sadu pravidel, která spadla: chybějící pravidlo = kontrola zeslábla, pravidlo navíc = kontrola začala hlásit i to, co nemá. Pokrývá A-1 až A-16, S-1 až S-9 a obchvaty B-1 až B-3, B-6 až B-10; B-4 a B-5 importy ani syntaxí zachytit nejdou (viz níže). Nové pravidlo = nový případ v `tests/architecture/cases.ts`. Původní ruční zkoušky z 2026-11-06 jsou v `docs/evidence/`. K-1 (knip) test nepokrývá, jeho zkouška je jen v `docs/evidence/`.
 
 Pravidla bez automatické kontroly (hlídá je review na konci fáze):
 - vlastnictví tabulek v SQL dotazech (obchvat B-4: repository modulu zapíše do cizí tabulky přes sdílené připojení),

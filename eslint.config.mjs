@@ -63,6 +63,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Sandboxes of tests/architecture (intentional violations, exist only during the test run):
+    ".arch-sandbox/**",
   ]),
 ]);
 

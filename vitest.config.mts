@@ -19,7 +19,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["src/**/*.test.ts", "tests/integration/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "tests/integration/**/*.test.ts", "tests/architecture/**/*.test.ts"],
     // Tests always use the test database, never the development one (spec R-20).
     env: { DATABASE_URL: process.env.TEST_DATABASE_URL ?? "" },
   },

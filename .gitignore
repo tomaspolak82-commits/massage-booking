@@ -12,6 +12,7 @@
 
 # testing
 /coverage
+/.arch-sandbox/
 /test-results/
 /playwright-report/
 
