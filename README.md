@@ -6,8 +6,26 @@ Data jsou jen vymyšlená.
 
 ## Stav
 
-2026-11-06: specifikace hotová, kód zatím žádný.
+2026-11-06: fáze 1 (příprava) rozpracovaná – kostra Next.js hotová, funkce aplikace zatím žádné.
+
+## Spuštění (Windows, PowerShell)
+
+Požadavky: Node.js 24, PostgreSQL 18 (lokálně, služba `postgresql-x64-18`).
+
+```powershell
+npm ci            # install dependencies from package-lock.json
+npm run dev       # development server on http://localhost:3000
+npm run typecheck # TypeScript check
+npm run lint      # ESLint
+npm run build     # production build
+npm run check:architecture # import rules A-* (docs/architecture.md)
+npm run check:structure    # folder and module shape S-1..S-3 (docs/architecture.md)
+npm run check:unused       # unused files, exports and dependencies (knip)
+```
 
 ## Dokumentace
 
 - [Specifikace](docs/spec.md)
+- [Architektura](docs/architecture.md)
+- [Technická rozhodnutí a ověřená fakta](docs/decisions.md)
+- [Plán fáze 1](docs/plany/plan-phase-1.md) · [diagram](docs/plany/plan-phase-1.html)
