@@ -12,8 +12,10 @@
     "check:structure": "node scripts/check-structure.mjs",
     "check:unused": "knip",
     "test:unit": "vitest run",
-    "check": "npm run typecheck && npm run lint && npm run check:architecture && npm run check:structure && npm run check:unused && npm run test:unit",
-    "test:e2e": "playwright test"
+    "check": "npm run typecheck && npm run lint && npm run check:architecture && npm run check:structure && npm run check:public && npm run check:unused && npm run test:unit",
+    "test:e2e": "playwright test",
+    "check:public": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-public-config.mjs",
+    "check:build-output": "node scripts/check-build-output.mjs"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",

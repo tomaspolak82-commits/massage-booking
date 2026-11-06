@@ -12,7 +12,13 @@ const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 // Inside the project so the sandboxes find node_modules; ignored by Git, ESLint and TypeScript.
 // One folder per run, so parallel runs (watch mode + npm run check) never delete each other's files.
 const RUN_DIR = join(ROOT, ".arch-sandbox", `${process.pid}-${Date.now()}`);
-const RULE_FILES = [".dependency-cruiser.cjs", "tsconfig.json", "eslint.config.mjs", "scripts/check-structure.mjs"];
+const RULE_FILES = [
+  ".dependency-cruiser.cjs",
+  "tsconfig.json",
+  "eslint.config.mjs",
+  "scripts/check-structure.mjs",
+  "scripts/check-public-config.mjs",
+];
 const DEPCRUISE = join(ROOT, "node_modules/dependency-cruiser/bin/dependency-cruiser.mjs");
 const ESLINT = join(ROOT, "node_modules/eslint/bin/eslint.js");
 
@@ -42,9 +48,10 @@ const relativePath = (dir: string, file: string) =>
 // Anything reported without a rule ID is returned as-is, so an unexpected problem
 // (other ESLint rule, parse error, crash) fails the case instead of hiding.
 async function firedRules(dir: string): Promise<string[]> {
-  const [arch, structure, lint] = await Promise.all([
+  const [arch, structure, publicConfig, lint] = await Promise.all([
     run(dir, [DEPCRUISE, "src", "--config", ".dependency-cruiser.cjs", "--output-type", "json"]),
     run(dir, ["scripts/check-structure.mjs"]),
+    run(dir, ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "scripts/check-public-config.mjs"]),
     run(dir, [ESLINT, "src", "--format", "json"]),
   ]);
   const fired: string[] = [];
@@ -59,11 +66,16 @@ async function firedRules(dir: string): Promise<string[]> {
     fired.push(`depcruise crashed (exit ${arch.code}): ${arch.stderr.slice(0, 500)}`);
   }
 
-  if (structure.code !== 0) {
-    const lines = structure.stderr.match(/^S-\d+ .*$/gm);
-    if (!lines) fired.push(`check-structure crashed (exit ${structure.code}): ${structure.stderr.slice(0, 500)}`);
-    // the offending path is the last src/... or tests/... path in the message
-    for (const line of lines ?? []) fired.push(`${line.split(" ")[0]} ${line.match(/(src|tests)\/[^\s()]*/g)?.at(-1)}`);
+  for (const [tool, result, prefix] of [
+    ["check-structure", structure, "S"],
+    ["check-public-config", publicConfig, "P"],
+  ] as const) {
+    if (result.code === 0) continue;
+    const lines = result.stderr.match(new RegExp(`^${prefix}-\\d+ .*$`, "gm"));
+    if (!lines) fired.push(`${tool} crashed (exit ${result.code}): ${result.stderr.slice(0, 500)}`);
+    // the offending path is the last project path in the message
+    const path = /(src|tests|public)\/[^\s()]*|vercel\.\w+|next\.config\.\w+/g;
+    for (const line of lines ?? []) fired.push(`${line.split(" ")[0]} ${line.match(path)?.at(-1)}`);
   }
 
   try {

@@ -22,13 +22,13 @@ const B_TIME = "src/modules/bookings/domain/time.ts";
 const B_REPO = "src/modules/bookings/db/repository.ts";
 const C_API = "src/modules/clients/api.ts";
 const C_CONTRACTS = "src/modules/clients/contracts.ts";
+const DB_CLIENT = "src/db/client.ts";
 
 // A small project that follows every rule. It also covers the allowed exceptions:
 // the health route reading src/db/health.ts (A-16), a domain test using vitest (A-17) and the clock (S-7 ignores tests),
 // Czech text in src/texts (S-8 applies to modules only) and every allowed file in tests/ (S-10).
 export const BASELINE: Record<string, string> = {
   "src/texts/cs.ts": 'export const texts = { app: { title: "Rezervace masáží" } } as const;\n',
-  "src/db/client.ts": "export const client = { query: (statement: string) => statement };\n",
   "src/db/health.ts":
     'import { client } from "./client";\nexport function checkDatabase() { return client.query("select 1"); }\n',
   [HEALTH]:
@@ -57,6 +57,9 @@ export const BASELINE: Record<string, string> = {
   "tests/integration/db-health.test.ts": "export const integration = 1;\n",
   "tests/architecture/architecture-rules.test.ts": "export const rules = 1;\n",
   "tests/architecture/cases.ts": "export const cases = 1;\n",
+  "vercel.json": '{ "$schema": "https://openapi.vercel.sh/vercel.json", "regions": ["fra1"] }\n',
+  "next.config.ts": "const nextConfig = { cacheComponents: true, poweredByHeader: false };\nexport default nextConfig;\n",
+  [DB_CLIENT]: "export const client = { query: (statement: string) => statement + process.env.DATABASE_URL };\n",
 };
 
 export const CASES: ArchitectureCase[] = [
@@ -352,6 +355,105 @@ export const CASES: ArchitectureCase[] = [
     },
     expect: [`S-9 ${C_API}`, `S-9 ${B_REPO}`],
   },
+
+  // --- Nothing sensitive may become public (scripts/check-public-config.mjs) ---
+  {
+    name: "P-1 vercel.json makes source code and build logs public",
+    files: { "vercel.json": '{ "$schema": "https://openapi.vercel.sh/vercel.json", "regions": ["fra1"], "public": true }\n' },
+    expect: ["P-1 vercel.json"],
+  },
+  {
+    name: "P-1 functions run outside Frankfurt",
+    files: { "vercel.json": '{ "$schema": "https://openapi.vercel.sh/vercel.json", "regions": ["iad1"] }\n' },
+    expect: ["P-1 vercel.json"],
+  },
+  {
+    name: "P-1 Vercel configured by vercel.ts",
+    files: { "vercel.ts": "export const config = { public: true };\n" },
+    expect: ["P-1 vercel.ts"],
+  },
+  {
+    name: "P-2 next.config.ts publishes source maps",
+    files: {
+      "next.config.ts":
+        "const nextConfig = { cacheComponents: true, poweredByHeader: false, productionBrowserSourceMaps: true };\nexport default nextConfig;\n",
+    },
+    expect: ["P-2 next.config.ts"],
+  },
+  {
+    name: "P-2 next.config.mjs next to next.config.ts takes precedence",
+    files: { "next.config.mjs": "export default { productionBrowserSourceMaps: true };\n" },
+    expect: ["P-2 next.config.mjs"],
+  },
+  {
+    name: "P-2 next.config.ts exports a function (options invisible to the check)",
+    files: {
+      "next.config.ts": "export default function config() { return { productionBrowserSourceMaps: true }; }\n",
+    },
+    expect: ["P-2 next.config.ts"],
+  },
+  {
+    name: "P-2 X-Powered-By header left on",
+    files: { "next.config.ts": "const nextConfig = { cacheComponents: true };\nexport default nextConfig;\n" },
+    expect: ["P-2 next.config.ts"],
+  },
+  {
+    name: "P-3 page shows an environment variable",
+    files: {
+      [PROBE]: "export function GET() { return Response.json(process.env.DATABASE_URL); }\n",
+    },
+    expect: [`P-3 ${PROBE}`],
+  },
+  {
+    name: "P-3 environment read with another spelling",
+    files: { [PROBE]: 'export function GET() { return Response.json(process["env"].DATABASE_URL); }\n' },
+    expect: [`P-3 ${PROBE}`],
+  },
+  {
+    name: "P-3 environment destructured",
+    files: { [PROBE]: "const { env } = process;\nexport function GET() { return Response.json(env.DATABASE_URL); }\n" },
+    expect: [`P-3 ${PROBE}`],
+  },
+  {
+    name: "P-3 server action returns an environment variable",
+    files: {
+      "src/app/actions.ts": '"use server";\nexport async function debug() { return process.env.DATABASE_URL; }\n',
+    },
+    expect: ["P-3 src/app/actions.ts"],
+  },
+  {
+    name: "P-3 file with .mts extension is checked too",
+    files: { "src/app/config.mts": "export const url = process.env.DATABASE_URL;\n" },
+    expect: ["P-3 src/app/config.mts"],
+  },
+  {
+    name: "P-5 file in public/ is served to everyone",
+    files: { "public/debug.txt": "DATABASE_URL=...\n" },
+    expect: ["P-5 public/debug.txt"],
+  },
+  {
+    name: "P-3 NEXT_PUBLIC_ variable would be sent to every visitor",
+    files: {
+      [PROBE]: "export function GET() { return Response.json(process.env.NEXT_PUBLIC_DATABASE_URL); }\n",
+    },
+    expect: [`P-3 ${PROBE}`],
+  },
+  {
+    name: "P-3 environment variable not on the list",
+    files: { [DB_CLIENT]: "export const client = { query: (statement: string) => statement + process.env.NEON_API_KEY };\n" },
+    expect: [`P-3 ${DB_CLIENT}`],
+  },
+  {
+    name: "P-3 environment read by computed name",
+    files: { [DB_CLIENT]: 'export const client = { query: (statement: string) => statement + process.env["DATABASE_URL"] };\n' },
+    expect: [`P-3 ${DB_CLIENT}`],
+  },
+  {
+    name: "P-3 whole environment passed around",
+    files: { [DB_CLIENT]: "const env = process.env;\nexport const client = { query: (statement: string) => statement + env.DATABASE_URL };\n" },
+    expect: [`P-3 ${DB_CLIENT}`],
+  },
+
   // B-4 (writing into another module's table via the shared connection) and B-5 (domain receiving
   // a function that writes to the database) cannot be seen by import or syntax rules; review covers them
   // (docs/architecture.md, "Pravidla bez automatické kontroly").
