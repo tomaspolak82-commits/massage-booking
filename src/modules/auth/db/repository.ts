@@ -38,6 +38,8 @@ export async function findPasswordHash(): Promise<string | undefined> {
 // Created only if the password checked at login is still the stored one; the session remembers which
 // password version it belongs to. Returns undefined when the password changed in the meantime.
 export async function insertSession(tokenHash: string, checkedPasswordHash: string): Promise<Date | undefined> {
+  // Expired sessions are useless; removing them at each login keeps the table small.
+  await getDb().delete(sessions).where(lt(sessions.expiresAt, sql`now()`));
   const { rows } = await getDb().execute(sql`
     insert into ${sessions} (token_hash, expires_at, password_set_at)
     select ${tokenHash}, ${sessionEnd()}, ${owner.updatedAt} from ${owner}

@@ -91,6 +91,17 @@ describe("owner password", () => {
     }
   });
 
+  test("Z-1/AK5 expired sessions are deleted at the next login, valid ones stay", async () => {
+    const kept = await signIn();
+    await getDb().execute(sql`insert into sessions (token_hash, expires_at, password_set_at)
+      values ('expired-session', now() - interval '1 minute', now())`);
+
+    await signIn();
+
+    expect(await rows(sql`select 1 from sessions where token_hash = 'expired-session'`)).toEqual([]);
+    expect((await requireOwner(kept)).ok).toBe(true);
+  });
+
   test("Z-1/AK1 a password the script accepts also logs in (length counted in characters, not UTF-16 units)", async () => {
     const emoji = "😀".repeat(129);
     expect(passwordProblem(emoji)).toBeUndefined();
