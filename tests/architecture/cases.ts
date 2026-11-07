@@ -423,6 +423,11 @@ export const CASES: ArchitectureCase[] = [
     expect: [`P-3 ${PROBE}`],
   },
   {
+    name: "P-3 environment reached through globalThis without the word process",
+    files: { [PROBE]: 'export function GET() { return Response.json(globalThis["pro" + "cess"].env.DATABASE_URL); }\n' },
+    expect: [`P-3 ${PROBE}`],
+  },
+  {
     name: "P-3 server action returns an environment variable",
     files: {
       "src/app/actions.ts": '"use server";\nexport async function debug() { return process.env.DATABASE_URL; }\n',

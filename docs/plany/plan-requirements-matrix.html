@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plán – matice požadavků</title>
+<style>
+  :root {
+    --bg: #ffffff; --ink: #1a1a1a; --muted: #595959; --line: #b0b0b0;
+    --work-bg: #ececec; --work-bd: #8a8a7e;
+    --check-bg: #d3f1ee; --check-bd: #259d92;
+    --wait-bg: #ffe1c4; --wait-bd: #cc7830;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 16px; background: var(--bg); color: var(--ink);
+         font: 18px/1.5 system-ui, "Segoe UI", Arial, sans-serif; }
+  main { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 28px; padding: 0; list-style: none; }
+  .legend li { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+  .sw { width: 22px; height: 22px; border-radius: 6px; border: 2px solid; }
+  .phase { display: grid; grid-template-columns: 260px 1fr; gap: 20px; align-items: start; }
+  .box { border: 2px solid; border-radius: 10px; padding: 12px 14px; font-weight: 700; }
+  .box small { display: block; font-weight: 700; margin-top: 4px; }
+  .work  { background: var(--work-bg);  border-color: var(--work-bd); }
+  .check { background: var(--check-bg); border-color: var(--check-bd); }
+  .wait  { background: var(--wait-bg);  border-color: var(--wait-bd); }
+  .desc { margin: 0; padding: 8px 0 0 18px; color: var(--muted); }
+  .arrow { width: 260px; text-align: center; color: var(--line); font-size: 26px; line-height: 1; padding: 6px 0; }
+  @media (max-width: 640px) {
+    .phase { grid-template-columns: 1fr; gap: 6px; }
+    .desc { padding-top: 0; }
+    .arrow { width: 100%; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">Název plánu</h1>
+  <p class="sub" id="subtitle">Krátký popis cíle plánu.</p>
+  <ul class="legend">
+    <li><span class="sw work" style="border-color:var(--work-bd)"></span>Moje práce (Claude)</li>
+    <li><span class="sw check" style="border-color:var(--check-bd)"></span>Ověřování (testy, build, zdroje)</li>
+    <li><span class="sw wait" style="border-color:var(--wait-bd)"></span>Čeká na tebe</li>
+  </ul>
+  <div id="phases"></div>
+</main>
+<script>
+  // Fill in only this list for each new plan. type: "work" | "check" | "wait"
+  const plan = {
+    "title": "Matice požadavků a konec fáze 1",
+    "subtitle": "Každý požadavek má číslo, každý test na číslo odkazuje a skript hlídá mezery. Pak schválení fáze 1.",
+    "phases": [
+      {
+        "name": "Opravy z review Codexem",
+        "type": "work",
+        "lines": [
+          "Kontrola tajných údajů chytí i obchvat přes globalThis",
+          "Popis kontrol úniku odpovídá skutečnosti",
+          "Test skriptů vyžaduje odpověď 200",
+          "Žádné opakování padlých testů",
+          "Pojistka testovací databáze před spuštěním testů",
+          "CI jen se čtením kódu",
+          "Pravidlo: test se kvůli chybě aplikace nemění"
+        ]
+      },
+      {
+        "name": "Ověření oprav",
+        "type": "check",
+        "lines": [
+          "Kontrolní příkaz: 69 testů prošlo",
+          "Build a sken sestavení bez nálezu",
+          "Playwright: 2 prošly, 1 jen pro Vercel",
+          "Pojistka zkoušená se špatnou databází: zastavila"
+        ]
+      },
+      {
+        "name": "Commit a push oprav",
+        "type": "wait",
+        "lines": [
+          "Commit udělám sám",
+          "Push až na tvoje „push“",
+          "Pak zelené CI"
+        ]
+      },
+      {
+        "name": "Vzory čísel a kritérií",
+        "type": "work",
+        "lines": [
+          "Kapitola 6 s čísly F-1 až F-6",
+          "R-05 rozepsané na akceptační kritéria s hranicemi (17:59, 18:00, 90./91. den)",
+          "Obsah specifikace se nemění, jen dostane čísla"
+        ]
+      },
+      {
+        "name": "Schválení vzorů",
+        "type": "wait",
+        "lines": [
+          "Formát čísel a kritérií",
+          "Bez schválení nepokračuji"
+        ]
+      },
+      {
+        "name": "Očíslování zbytku specifikace",
+        "type": "work",
+        "lines": [
+          "Kapitoly 7, 9, 10, 13 (M-, L-, Z-, N-)",
+          "Kritéria pro R-01 až R-04 a R-16 (fáze 3)",
+          "Ostatní R- kritéria až v jejich fázi"
+        ]
+      },
+      {
+        "name": "Kontrola beze změny obsahu",
+        "type": "check",
+        "lines": [
+          "Rozdíl ve specifikaci obsahuje jen čísla a nové řádky kritérií",
+          "Nezávislá kontrola subagentem: chybí nějaký požadavek?"
+        ]
+      },
+      {
+        "name": "Skript matice",
+        "type": "work",
+        "lines": [
+          "Čte čísla jen z tabulek specifikace a architektury",
+          "Najde čísla v názvech testů",
+          "Vypíše matici: požadavek, fáze, testy",
+          "Padá na neznámém čísle",
+          "Padá na požadavku hotové fáze bez testu",
+          "Zařadí se do kontrolního příkazu a CI"
+        ]
+      },
+      {
+        "name": "Zkouška skriptu",
+        "type": "check",
+        "lines": [
+          "Test s neexistujícím číslem: musí spadnout",
+          "Hotová fáze bez testu: musí spadnout",
+          "Dnešní stav: musí projít",
+          "Zkoušky jako trvalý test, ne jen jednou"
+        ]
+      },
+      {
+        "name": "Commit, push a CI",
+        "type": "wait",
+        "lines": [
+          "Commit udělám sám",
+          "Push až na tvoje „push“",
+          "Zelené CI"
+        ]
+      },
+      {
+        "name": "Krok 13: schválení fáze 1",
+        "type": "wait",
+        "lines": [
+          "Shrnutí a důkazy ke každé podmínce hotovo, když",
+          "Otevřené body (pooler na Vercelu)",
+          "Tvoje OK"
+        ]
+      }
+    ]
+  };
+
+  document.getElementById("title").textContent = plan.title;
+  document.getElementById("subtitle").textContent = plan.subtitle;
+  document.title = plan.title;
+  const root = document.getElementById("phases");
+  plan.phases.forEach((p, i) => {
+    if (i > 0) {
+      const a = document.createElement("div");
+      a.className = "arrow"; a.textContent = "↓"; a.setAttribute("aria-hidden", "true");
+      root.appendChild(a);
+    }
+    const row = document.createElement("section");
+    row.className = "phase";
+    const box = document.createElement("div");
+    box.className = "box " + p.type;
+    box.textContent = (i + 1) + ". " + p.name;
+    if (p.type === "wait") {
+      const s = document.createElement("small"); s.textContent = "Čeká na tebe"; box.appendChild(s);
+    }
+    const ul = document.createElement("ul");
+    ul.className = "desc";
+    p.lines.forEach(t => { const li = document.createElement("li"); li.textContent = t; ul.appendChild(li); });
+    row.append(box, ul);
+    root.appendChild(row);
+  });
+</script>
+</body>
+</html>

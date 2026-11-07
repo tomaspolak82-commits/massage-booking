@@ -44,7 +44,10 @@ test("pages, API answers and scripts sent to the browser contain no connection d
 
   expect(scripts.size, "home page loads scripts").toBeGreaterThan(0);
   for (const url of scripts) {
-    const body = await (await request.get(url)).text();
+    const script = await request.get(url);
+    // An error page instead of the script would pass the secret check without checking anything
+    expect(script.status(), url).toBe(200);
+    const body = await script.text();
     expectNoSecrets(url, body);
     // Production builds must not publish source maps (rules P-2, P-4). The map name can differ
     // from the script name (Turbopack), so follow the sourceMappingURL comment when there is one.

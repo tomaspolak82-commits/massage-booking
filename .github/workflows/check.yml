@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+# The workflow only reads the code; state it here instead of relying on repository settings.
+permissions:
+  contents: read
+
 jobs:
   check:
     runs-on: ubuntu-latest

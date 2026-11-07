@@ -45,8 +45,9 @@ if (typeof nextConfig !== "object" || nextConfig === null || Array.isArray(nextC
 }
 
 // P-3: only src/db/client.ts reads the environment, and only process.env.DATABASE_URL.
-// Everywhere else in src/ the identifier `process` is not allowed at all, so no other spelling
-// (process["env"], const { env } = process, server actions, props) can carry a secret to a page.
+// Everywhere else in src/ the identifiers `process`, `globalThis` and `global` are not allowed at all,
+// which catches the usual spellings (process["env"], const { env } = process, globalThis["pro" + "cess"]).
+// Heuristic, not proof: a deliberate trick (e.g. eval) can still get around a text check; review covers that.
 // NEXT_PUBLIC_* would be copied into the JavaScript sent to every visitor.
 const ENV_READER = "src/db/client.ts";
 const ENV_NAMES = ["DATABASE_URL"];
@@ -61,6 +62,7 @@ for (const file of walk(join(ROOT, "src")).filter((f) => /\.[cm]?[jt]sx?$/.test(
   const code = readFileSync(file, "utf8");
   if (/NEXT_PUBLIC_/.test(code)) violations.push(`P-3 NEXT_PUBLIC_ variables are not allowed: ${rel}`);
   if (/import\.meta\.env/.test(code)) violations.push(`P-3 import.meta.env is not allowed: ${rel}`);
+  if (/\b(globalThis|global)\b/.test(code)) violations.push(`P-3 globalThis and global are not allowed: ${rel}`);
   if (rel !== ENV_READER) {
     if (/\bprocess\b/.test(code)) violations.push(`P-3 only ${ENV_READER} may use process: ${rel}`);
     continue;

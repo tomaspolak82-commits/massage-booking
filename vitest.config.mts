@@ -8,6 +8,13 @@ try {
   // no .env.local – rely on environment variables
 }
 
+// Tests always use the test database, never the development or deployed one (spec R-20).
+// Stop before any test runs, not in a test that may run after others have already connected.
+const testDatabaseUrl = process.env.TEST_DATABASE_URL ?? "";
+if (testDatabaseUrl && !/_test$/.test(new URL(testDatabaseUrl).pathname)) {
+  throw new Error("TEST_DATABASE_URL must point to a database whose name ends with _test (spec R-20).");
+}
+
 export default defineConfig({
   resolve: {
     alias: {
@@ -20,7 +27,6 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.ts", "tests/integration/**/*.test.ts", "tests/architecture/**/*.test.ts"],
-    // Tests always use the test database, never the development one (spec R-20).
-    env: { DATABASE_URL: process.env.TEST_DATABASE_URL ?? "" },
+    env: { DATABASE_URL: testDatabaseUrl },
   },
 });
