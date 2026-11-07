@@ -1,8 +1,30 @@
 import "server-only";
 import type { Tx } from "@/db/transaction";
-import { ok, type Result } from "@/shared/result";
-import type { AvailabilitySettings, Block, DayHours } from "./contracts";
-import { findBlocks, findRules, findSchedule } from "./db/repository";
+import { recordChange } from "@/modules/audit";
+import { requireOwner } from "@/modules/auth";
+import { fail, ok, type Result } from "@/shared/result";
+import {
+  type AvailabilitySettings,
+  type Block,
+  ContactInput,
+  type DayHours,
+  type OwnerSettings,
+  RulesInput,
+  ScheduleInput,
+  type SettingsError,
+} from "./contracts";
+import {
+  findBlocks,
+  findContactPhone,
+  findRules,
+  findSchedule,
+  lockSettingsWrites,
+  updateContactPhone,
+  updateDay,
+  updateRules,
+  withTransaction,
+} from "./db/repository";
+import { opensBeforeCloses } from "./domain/schedule";
 
 const hhmm = (value: string | null) => value?.slice(0, 5) ?? null;
 
@@ -23,4 +45,96 @@ export async function getAvailabilitySettings(tx: Tx): Promise<Result<Availabili
 // Blocks overlapping [from, to), read inside the caller's transaction (spec R-01).
 export async function listBlocks(tx: Tx, from: Date, to: Date): Promise<Result<Block[], never>> {
   return ok(await findBlocks(tx, from, to));
+}
+
+// Phone number for clients (spec F-6/AK2, M-8/AK4). The migration inserts the single row.
+export async function getContactPhone(): Promise<Result<string, never>> {
+  const phone = await findContactPhone();
+  if (!phone) throw new Error("contact row is missing");
+  return ok(phone);
+}
+
+// --- The owner's settings page (spec M-8). Every save checks the login on the server (Z-2), takes the
+// availability lock and writes audit entries with the changed values in the same transaction (L-1/AK4).
+
+export async function getOwnerSettings(sessionToken: string | undefined): Promise<Result<OwnerSettings, "NOT_LOGGED_IN">> {
+  const owner = await requireOwner(sessionToken);
+  if (!owner.ok) return fail(owner.error);
+  return withTransaction(async (tx) => {
+    const settings = await getAvailabilitySettings(tx);
+    const phone = await findContactPhone(tx);
+    if (!settings.ok || !phone) throw new Error("settings rows are missing");
+    return ok({ ...settings.data, contactPhone: phone });
+  });
+}
+
+const dayValue = (day: DayHours) => ({ hours: day ? `${day.opensAt}-${day.closesAt}` : "closed" });
+
+// All seven days at once, so the schedule is never saved half changed. One audit entry per changed day.
+export async function saveSchedule(sessionToken: string | undefined, input: unknown): Promise<Result<null, SettingsError>> {
+  const owner = await requireOwner(sessionToken);
+  if (!owner.ok) return fail(owner.error);
+  const parsed = ScheduleInput.safeParse(input);
+  if (!parsed.success) return fail("INVALID_INPUT");
+  if (!opensBeforeCloses(parsed.data)) return fail("CLOSES_BEFORE_OPENS");
+
+  return withTransaction(async (tx) => {
+    await lockSettingsWrites(tx);
+    const current = await getAvailabilitySettings(tx);
+    if (!current.ok) return current;
+    for (const [index, day] of parsed.data.entries()) {
+      const next: DayHours = day.closed ? null : { opensAt: day.opensAt, closesAt: day.closesAt };
+      const weekday = index + 1;
+      await updateDay(tx, weekday, next?.opensAt ?? null, next?.closesAt ?? null);
+      await recordChange(tx, {
+        action: "schedule.updated",
+        actor: "owner",
+        entityId: String(weekday),
+        before: dayValue(current.data.schedule[index]),
+        after: dayValue(next),
+      });
+    }
+    return ok(null);
+  });
+}
+
+const ruleValues = (rules: AvailabilitySettings["rules"]): Record<string, string> =>
+  Object.fromEntries(Object.entries(rules).map(([key, value]) => [key, String(value)]));
+
+export async function saveRules(sessionToken: string | undefined, input: unknown): Promise<Result<null, SettingsError>> {
+  const owner = await requireOwner(sessionToken);
+  if (!owner.ok) return fail(owner.error);
+  const parsed = RulesInput.safeParse(input);
+  if (!parsed.success) return fail("INVALID_INPUT");
+
+  return withTransaction(async (tx) => {
+    await lockSettingsWrites(tx);
+    const current = await getAvailabilitySettings(tx);
+    if (!current.ok) return current;
+    await updateRules(tx, parsed.data);
+    await recordChange(tx, {
+      action: "rules.updated",
+      actor: "owner",
+      entityId: "booking_rules",
+      before: ruleValues(current.data.rules),
+      after: ruleValues(parsed.data),
+    });
+    return ok(null);
+  });
+}
+
+export async function saveContact(sessionToken: string | undefined, input: unknown): Promise<Result<null, SettingsError>> {
+  const owner = await requireOwner(sessionToken);
+  if (!owner.ok) return fail(owner.error);
+  const parsed = ContactInput.safeParse(input);
+  if (!parsed.success) return fail("INVALID_INPUT");
+
+  return withTransaction(async (tx) => {
+    await lockSettingsWrites(tx);
+    const before = await findContactPhone(tx);
+    if (!before) throw new Error("contact row is missing");
+    await updateContactPhone(tx, parsed.data.phone);
+    await recordChange(tx, { action: "contact.updated", actor: "owner", entityId: "contact", before: { phone: before }, after: { phone: parsed.data.phone } });
+    return ok(null);
+  });
 }

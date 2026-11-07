@@ -39,6 +39,7 @@ describe("restricted application role massage_runtime", () => {
     ["create and delete a session", "with s as (insert into sessions (token_hash, expires_at, password_set_at) values ('role-test', now(), now()) returning token_hash) delete from sessions where token_hash in (select token_hash from s)"],
     ["record and clean login attempts", "with a as (insert into login_attempts (client_key) values ('role-test') returning id) update login_attempts set succeeded = true where id in (select id from a)"],
     ["read the schedule, rules and blocks", "select * from weekly_schedule, booking_rules, blocks"],
+    ["change the schedule, rules and contact", "with a as (update weekly_schedule set opens_at = opens_at returning 1), b as (update booking_rules set cutoff_hour = 12 returning 1) update contact set phone = phone"],
     ["add, change and delete an unused service", `with s as (insert into services (name, description, duration_minutes, price_czk)
       values ('Role test', 'Role test.', 30, 100) returning id), u as (update services set price_czk = 200 where id in (select id from s) returning id)
       delete from services where id in (select id from u)`],
@@ -54,8 +55,9 @@ describe("restricted application role massage_runtime", () => {
     ["rewrite the audit log", "update audit_log set actor = 'owner'"],
     ["delete from the audit log", "delete from audit_log"],
     ["empty the audit log", "truncate audit_log"],
-    ["change the schedule", "update weekly_schedule set opens_at = opens_at"],
-    ["change the booking rules", "update booking_rules set cutoff_hour = 12"],
+    ["add a schedule row", "insert into weekly_schedule (weekday) values (8)"],
+    ["delete the booking rules", "delete from booking_rules"],
+    ["delete the contact", "delete from contact"],
     ["add a block", "insert into blocks (starts_at, ends_at) values (now(), now() + interval '1 hour')"],
     ["change the owner password", "update owner set password_hash = 'x'"],
     ["read the migration history", "select * from drizzle.__drizzle_migrations"],

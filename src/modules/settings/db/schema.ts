@@ -1,8 +1,8 @@
 import { sql } from "drizzle-orm";
-import { check, integer, pgTable, smallint, time, timestamp, uuid } from "drizzle-orm/pg-core";
+import { check, integer, pgTable, smallint, text, time, timestamp, uuid } from "drizzle-orm/pg-core";
 
 // Owned by the settings module (docs/architecture.md: schedule, blocks, parameters).
-// Edited in the app from phase 4 (schedule, rules) and phase 6 (blocks); until then the values come from migrations.
+// Edited in the app: schedule, rules and contact from phase 4, blocks from phase 6. Defaults come from migrations.
 
 // Working hours for each day of the week (ISO: 1 = Monday … 7 = Sunday), Prague wall-clock time.
 // Both times empty = closed that day. Times on a 5-minute step without seconds, 0:00–24:00 (spec M-8/AK2).
@@ -45,6 +45,20 @@ export const bookingRules = pgTable(
     check("booking_rules_interval_allowed", sql`${table.slotIntervalMinutes} in (10, 15, 20, 30, 60)`),
     check("booking_rules_cutoff_hour", sql`${table.cutoffHour} between 0 and 23`),
     check("booking_rules_max_days_range", sql`${table.maxDaysAhead} between 1 and 365`),
+  ],
+);
+
+// Phone number clients call to cancel or change a booking (spec ch. 8, F-6/AK2); a single row.
+// Czech format: optional +420, then nine digits, spaces allowed between groups (spec M-8/AK4).
+export const contact = pgTable(
+  "contact",
+  {
+    id: smallint("id").primaryKey().default(1),
+    phone: text("phone").notNull(),
+  },
+  (table) => [
+    check("contact_single_row", sql`${table.id} = 1`),
+    check("contact_phone_format", sql`${table.phone} ~ '^([+]420 ?)?[1-9][0-9]{2} ?[0-9]{3} ?[0-9]{3}$'`),
   ],
 );
 

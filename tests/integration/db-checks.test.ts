@@ -77,6 +77,23 @@ describe("M-8/AK3 the database refuses booking rules outside their ranges", () =
   });
 });
 
+describe("M-8/AK4 the database refuses a contact phone that is not a Czech number", () => {
+  test.each([
+    ["+420 777 888 999", "ok"],
+    ["777888999", "ok"],
+    ["+421 777 888 999", "contact_phone_format"],
+    ["077 888 999", "contact_phone_format"],
+    ["777 888 99", "contact_phone_format"],
+    [" 777 888 999", "contact_phone_format"],
+  ])("M-8/AK4 phone %j -> %s", async (phone, expected) => {
+    expect(await outcome("update contact set phone = $1 where id = 1", [phone])).toBe(expected);
+  });
+
+  test("there is exactly one contact row", async () => {
+    expect(await outcome("insert into contact (id, phone) values (2, '777888999')")).toBe("contact_single_row");
+  });
+});
+
 describe("M-7/AK2 the database refuses services outside their ranges", () => {
   const update = (column: string, value: unknown) => outcome(`update services set ${column} = $1 where id = $2`, [value, SERVICE_ID]);
 

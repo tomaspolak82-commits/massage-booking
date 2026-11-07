@@ -14,4 +14,6 @@ GRANT SELECT ON owner TO massage_runtime;
 GRANT SELECT, INSERT, DELETE ON sessions TO massage_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON login_attempts TO massage_runtime;
 GRANT USAGE ON SEQUENCE audit_log_id_seq, login_attempts_id_seq TO massage_runtime;
-GRANT SELECT ON weekly_schedule, booking_rules, blocks TO massage_runtime;
+-- Schedule, rules and contact have a fixed number of rows: the app only changes them (spec M-8).
+GRANT SELECT, UPDATE ON weekly_schedule, booking_rules, contact TO massage_runtime;
+GRANT SELECT ON blocks TO massage_runtime;
