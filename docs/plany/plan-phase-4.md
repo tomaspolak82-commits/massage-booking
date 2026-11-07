@@ -7,7 +7,7 @@ Diagram: [plan-phase-4.html](plan-phase-4.html)
 - Fáze 3 uzavřena a pushnutá (`main` = `origin/main`). Plán fáze 4 napsán (commit `8ba1075`, jen lokálně).
 - Tomáš odpověděl (2026-11-07): 36 souhlas, uzávěrka v hodině 0 musí být na obrazovce vysvětlená; 37 souhlas; 38 souhlas a navíc „aby šla i smazat“ (otázka 41); 39 souhlas; 40 souhlas s odkladem, pokud to později nebude předělávka („děláme úpravy, ne záplaty“).
 - Druhý názor Codexu k plánu hotový (odpověď ve scratchpadu `codex-2026-11-07-phase4-plan`, mimo repozitář), nálezy ověřené v kódu a promítnuté níže.
-- Další: odpověď na otázku 41, pak zapsat kritéria do spec.md (krok 1 dokončit). Nic z kódu fáze 4 zatím nevzniklo.
+- 41 souhlas (2026-11-07). Krok 1 hotový: kritéria, R-13 do fáze 4, nové znění R-15 a M-7, M-10 (upozornění, fáze 6) a rozhodnutí zapsány do spec.md; `check:requirements --phase 4` vypisuje 8 požadavků bez testu (seznam práce), bez `--phase 4` projde.
 - Otázky Tomášovi číslovat od 42.
 
 ## Cíl
