@@ -1,1 +1,1 @@
-export { getActiveService, listActiveServices } from "./api";
+export { createService, deleteService, getActiveService, listActiveServices, listAllServices, setServiceActive, updateService } from "./api";

@@ -39,6 +39,9 @@ describe("restricted application role massage_runtime", () => {
     ["create and delete a session", "with s as (insert into sessions (token_hash, expires_at, password_set_at) values ('role-test', now(), now()) returning token_hash) delete from sessions where token_hash in (select token_hash from s)"],
     ["record and clean login attempts", "with a as (insert into login_attempts (client_key) values ('role-test') returning id) update login_attempts set succeeded = true where id in (select id from a)"],
     ["read the schedule, rules and blocks", "select * from weekly_schedule, booking_rules, blocks"],
+    ["add, change and delete an unused service", `with s as (insert into services (name, description, duration_minutes, price_czk)
+      values ('Role test', 'Role test.', 30, 100) returning id), u as (update services set price_czk = 200 where id in (select id from s) returning id)
+      delete from services where id in (select id from u)`],
     ["delete old login attempts", "delete from login_attempts where attempted_at < now() - interval '1 year'"],
   ])("may %s", async (_, statement) => {
     await expect(asRuntime(statement)).resolves.toBeDefined();
@@ -47,7 +50,6 @@ describe("restricted application role massage_runtime", () => {
   test.each([
     ["change the schema", "create table intruder (id int)"],
     ["drop a table", "drop table bookings"],
-    ["change a service", "update services set price_czk = 1"],
     ["delete a booking", "delete from bookings"],
     ["rewrite the audit log", "update audit_log set actor = 'owner'"],
     ["delete from the audit log", "delete from audit_log"],
@@ -60,5 +62,25 @@ describe("restricted application role massage_runtime", () => {
   ])("may not %s", async (_, statement) => {
     // 42501 = insufficient_privilege: refused for lack of rights, not for any other reason
     await expect(asRuntime(statement)).rejects.toMatchObject({ code: "42501" });
+  });
+
+  test("R-15/AK2 a service with any booking, also a cancelled one, cannot be deleted even directly in the database", async () => {
+    for (const status of ["pending", "confirmed", "cancelled"]) {
+      const statement = `with s as (insert into services (name, description, duration_minutes, price_czk)
+          values ('Role test', 'Role test.', 60, 100) returning id),
+        b as (insert into bookings (service_id, service_name, service_duration_minutes, service_price_czk, starts_at, ends_at,
+          customer_name, customer_phone, status, form_token)
+          select id, 'Role test', 60, 100, '2031-03-03 09:00+01', '2031-03-03 10:00+01', 'Role Test', '777000111', '${status}', gen_random_uuid() from s)
+        select id from s`;
+      await client.query("begin");
+      try {
+        await client.query("set local role massage_runtime");
+        const { rows } = await client.query(statement);
+        // 23503 = foreign_key_violation: the booking keeps the service, not missing rights
+        await expect(client.query("delete from services where id = $1", [rows[0].id])).rejects.toMatchObject({ code: "23503" });
+      } finally {
+        await client.query("rollback");
+      }
+    }
   });
 });

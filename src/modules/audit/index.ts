@@ -1,1 +1,1 @@
-export { recordAudit } from "./api";
+export { recordAudit, recordChange } from "./api";

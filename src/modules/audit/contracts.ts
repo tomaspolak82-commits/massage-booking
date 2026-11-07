@@ -1,5 +1,15 @@
 // Audit log entries (spec L-1). Stored as codes and values; the Czech wording is made by src/app (M-9, phase 6).
-type AuditAction = "booking.created" | "booking.confirmed";
+type AuditAction =
+  | "booking.created"
+  | "booking.confirmed"
+  | "service.created"
+  | "service.updated"
+  | "service.deactivated"
+  | "service.activated"
+  | "service.deleted"
+  | "schedule.updated"
+  | "rules.updated"
+  | "contact.updated";
 type AuditActor = "client" | "owner";
 
 export type AuditEntry = {

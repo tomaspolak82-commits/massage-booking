@@ -6,7 +6,8 @@ REVOKE ALL ON ALL TABLES IN SCHEMA public FROM massage_runtime;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM massage_runtime;
 GRANT USAGE ON SCHEMA public TO massage_runtime;
 
-GRANT SELECT ON services TO massage_runtime;
+-- Services can be deleted only while no booking points to them (foreign key, spec R-15).
+GRANT SELECT, INSERT, UPDATE, DELETE ON services TO massage_runtime;
 GRANT SELECT, INSERT, UPDATE ON bookings TO massage_runtime;
 GRANT SELECT, INSERT ON audit_log TO massage_runtime;
 GRANT SELECT ON owner TO massage_runtime;
