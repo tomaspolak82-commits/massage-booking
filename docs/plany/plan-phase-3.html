@@ -109,13 +109,13 @@
         "Vložené chyby: posunutá hranice, vypnutý zámek, vypnutá pojistka.",
         "Každou vloženou chybu musí chytit test; výsledek zapsat."
       ] },
-      { name: "Databáze na internetu", type: "wait", lines: [
+      { name: "Databáze na internetu (hotovo)", type: "check", lines: [
         "Spustíš npm run db:setup-deployed (žádné nové heslo).",
         "Skript nejdřív ověří, že se staré rezervace nepřekrývají.",
         "Pak přidá tabulky, výchozí hodnoty a práva.",
         "Hotovo, když skript skončí ✔."
       ] },
-      { name: "Push a nasazení", type: "wait", lines: [
+      { name: "Push a nasazení (hotovo)", type: "check", lines: [
         "Napíšeš „push“.",
         "CI na GitHubu musí být zelené.",
         "Vercel nasadí novou verzi."
