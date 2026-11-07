@@ -38,6 +38,7 @@ describe("restricted application role massage_runtime", () => {
     ["read the owner password hash", "select password_hash from owner"],
     ["create and delete a session", "with s as (insert into sessions (token_hash, expires_at, password_set_at) values ('role-test', now(), now()) returning token_hash) delete from sessions where token_hash in (select token_hash from s)"],
     ["record and clean login attempts", "with a as (insert into login_attempts (client_key) values ('role-test') returning id) update login_attempts set succeeded = true where id in (select id from a)"],
+    ["read the schedule, rules and blocks", "select * from weekly_schedule, booking_rules, blocks"],
     ["delete old login attempts", "delete from login_attempts where attempted_at < now() - interval '1 year'"],
   ])("may %s", async (_, statement) => {
     await expect(asRuntime(statement)).resolves.toBeDefined();
@@ -51,6 +52,9 @@ describe("restricted application role massage_runtime", () => {
     ["rewrite the audit log", "update audit_log set actor = 'owner'"],
     ["delete from the audit log", "delete from audit_log"],
     ["empty the audit log", "truncate audit_log"],
+    ["change the schedule", "update weekly_schedule set opens_at = opens_at"],
+    ["change the booking rules", "update booking_rules set cutoff_hour = 12"],
+    ["add a block", "insert into blocks (starts_at, ends_at) values (now(), now() + interval '1 hour')"],
     ["change the owner password", "update owner set password_hash = 'x'"],
     ["read the migration history", "select * from drizzle.__drizzle_migrations"],
   ])("may not %s", async (_, statement) => {

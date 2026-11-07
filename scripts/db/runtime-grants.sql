@@ -13,3 +13,4 @@ GRANT SELECT ON owner TO massage_runtime;
 GRANT SELECT, INSERT, DELETE ON sessions TO massage_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON login_attempts TO massage_runtime;
 GRANT USAGE ON SEQUENCE audit_log_id_seq, login_attempts_id_seq TO massage_runtime;
+GRANT SELECT ON weekly_schedule, booking_rules, blocks TO massage_runtime;
