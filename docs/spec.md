@@ -112,11 +112,15 @@ Každé pravidlo má číslo. Testy se na čísla odkazují.
 | ID | Krok | Fáze |
 |---|---|---|
 | F-1 | Výběr služby (název, popis, délka, cena). | 2 |
+| F-1/AK1 | Úvodní stránka ukáže aktivní službu: název, popis, délku a cenu. Cena a délka rezervace se berou z databáze, ne z formuláře. | 2 |
 | F-2 | Výběr místa (u nás / u klienta). | 5 |
 | F-3 | Výběr dne. Zobrazí se jen volné časy jako velká tlačítka; obsazené se nezobrazují. | 3 |
 | F-4 | Formulář: jméno, telefon, adresa (jen u klienta), poznámka (třeba „budou dvě osoby“). | 5 |
 | F-5 | Odeslání. Ověření ALTCHA proběhne samo („Ověřujeme…“). | 5 |
 | F-6 | Potvrzení na obrazovce: shrnutí, „Rezervace čeká na potvrzení, ozveme se vám telefonicky“, kontakt pro zrušení. | 2 |
+| F-6/AK1 | Po odeslání se rezervace uloží ve stavu `čeká na potvrzení`. | 2 |
+| F-6/AK2 | Obrazovka potvrzení ukáže shrnutí (služba, den, čas, jméno, telefon), větu „Rezervace čeká na potvrzení, ozveme se vám telefonicky“ a kontaktní telefon pro zrušení. | 2 |
+| F-6/AK3 | Dvojí odeslání téhož formuláře (dvojklik, opakované odeslání) uloží jedinou rezervaci. | 2 |
 
 ## 7. Správa (majitelka)
 
@@ -130,6 +134,7 @@ Každé pravidlo má číslo. Testy se na čísla odkazují.
 | M-3/AK1 | Majitelka potvrdí čekající rezervaci: stav se změní na `potvrzená` a potvrzení se zapíše do auditního logu. | 2 |
 | M-3/AK2 | Majitelka zruší rezervaci z detailu; její čas se znovu nabízí. | 6 |
 | M-3/AK3 | Majitelka upraví rezervaci z detailu; úprava se zapíše do auditního logu. | 6 |
+| M-3/AK4 | Dvě současná potvrzení téže rezervace zapíšou jediné potvrzení a jediný auditní záznam. | 2 |
 | M-4 | Ruční zápis rezervace (R-07). | 6 |
 | M-5 | Blokování hodin a celých dnů (R-14). | 6 |
 | M-6 | Kartotéka: seznam klientů, karta s kontakty, historie rezervací, soukromé poznámky k masážím (co se masírovalo, na co si dát pozor). Při potvrzení přiřadí rezervaci k existujícímu klientovi, nebo založí nového. | 7 |
@@ -156,7 +161,11 @@ Každá změna nastavení se zapíše do auditního logu.
 | ID | Požadavek | Fáze |
 |---|---|---|
 | L-1 | **Auditní log** (pro majitelku): kdo, kdy, co, stav před a po, česky a srozumitelně („Změněna pracovní doba ve středu: 9–17 → 10–18“). Zaznamenává rezervace, klienty, služby, rozvrh, blokace a nastavení. Zápis vzniká až po úspěšném uložení. Obsah soukromých poznámek nekopíruje, jen „poznámka změněna“. | 2 |
+| L-1/AK1 | Vytvoření rezervace zapíše auditní záznam (kdo, kdy, co) ve stejné transakci. | 2 |
+| L-1/AK2 | Potvrzení zapíše záznam se stavem před a po („čeká na potvrzení → potvrzená“) a s tím, že to byla majitelka. | 2 |
+| L-1/AK3 | Když se změna neuloží, auditní záznam nevznikne; když selže zápis auditu, neuloží se ani změna. | 2 |
 | L-2 | **Technický log** (pro správce): chyby a pády serveru, bez osobních údajů. | 2 |
+| L-2/AK1 | Do technického logu jdou jen povolená pole (kód události, operace, náhodné ID); jméno, telefon, heslo, token ani adresa databáze nastražené v chybě se v logu neobjeví. | 2 |
 | L-3 | **Uložení:** auditní log je tabulka v databázi s indexem podle data a typu záznamu, ne soubor. Prohlíží se po stránkách s filtrem (období, typ, rezervace, klient); nikdy se nenačítá celý. Stejně se v něm hledá i s AI: dotazem na období a typ. Technický log ukládá hosting s dobou uchování (např. 30 dní, ověří se u zvoleného hostingu). | 6 |
 
 ## 10. Bezpečnost a ochrana dat
@@ -164,8 +173,16 @@ Každá změna nastavení se zapíše do auditního logu.
 | ID | Požadavek | Fáze |
 |---|---|---|
 | Z-1 | Přihlášení majitelky: heslo uložené jen jako otisk (hash), zabezpečená session, omezení pokusů. | 2 |
+| Z-1/AK1 | Heslo je v databázi jen jako otisk scrypt se solí (parametry OWASP); stejné heslo dá pokaždé jiný otisk. Heslo kratší než 12 nebo delší než 256 znaků se nepřijme. | 2 |
+| Z-1/AK2 | Špatné heslo neprojde. | 2 |
+| Z-1/AK3 | Po 5 neúspěšných pokusech během 15 minut z jedné IP adresy se další pokusy z ní 15 minut odmítají i se správným heslem; po 20 neúspěšných pokusech na účet během 15 minut se odmítá každý pokus. Ani souběžné pokusy limit nepřekročí. | 2 |
+| Z-1/AK4 | Cookie přihlášení `__Host-session` je HttpOnly, Secure a SameSite=Lax; v databázi je jen otisk jejího obsahu. | 2 |
+| Z-1/AK5 | Přihlášení vyprší po 12 hodinách (bez prodlužování); po odhlášení přestane platit hned. | 2 |
+| Z-1/AK6 | Změna hesla zruší všechna přihlášení. | 2 |
 | Z-2 | Každá operace správy ověřuje přihlášení na serveru. | 2 |
+| Z-2/AK1 | Operace správy (seznam, potvrzení) bez platného přihlášení vrátí chybu a nic nezmění; ověřuje server, ne skryté tlačítko. | 2 |
 | Z-3 | Ochrana formulářů proti podvrženým požadavkům z cizích webů. | 2 |
+| Z-3/AK1 | Odeslání, které mění data (rezervace, přihlášení, odhlášení, potvrzení), s hlavičkou Origin cizího webu, s Origin `null` nebo úplně bez Origin server odmítne a nic nezmění. | 2 |
 | Z-4 | Žádné hesla ani klíče v repozitáři. | 1 |
 
 Klient nedostane cizí údaje: viz R-12.
@@ -259,3 +276,4 @@ Potom: testovací strategie, testy a experiment s vloženými chybami (samostatn
 | 2026-11-07 | Interval začátků se počítá od začátku pracovní doby daného dne (R-03/AK2). |
 | 2026-11-07 | Chodící kostra: majitelka vidí seznam a potvrdí rezervaci (M-2/AK1, M-3/AK1 ve fázi 2), zbytek správy ve fázi 6. |
 | 2026-11-07 | Z-4 hlídá gitleaks (pevná verze) v testu, lokálně i v CI. |
+| 2026-11-07 | Fáze 2: přihlášení vlastní v databázi (scrypt, session 12 h, limit pokusů na IP i na účet), povinná hlavička Origin, výběr času bez kontroly obsazenosti, jediná služba migrací. Shoda s Codexem ve dvou kolech; Tomáš rozhodnutí svěřil (plan-phase-2.md). |

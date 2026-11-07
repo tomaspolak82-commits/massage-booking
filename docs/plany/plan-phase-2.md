@@ -1,11 +1,11 @@
 # Plán fáze 2: Chodící kostra
 
-Stav: návrh k odsouhlasení · 2026-11-07 · Diagram: [plan-phase-2.html](plan-phase-2.html) · Specifikace: [../spec.md](../spec.md), kapitola 14
+Stav: rozhodnutí uzavřena 2026-11-07 (Tomáš je svěřil Claude + Codex) · 2026-11-07 · Diagram: [plan-phase-2.html](plan-phase-2.html) · Specifikace: [../spec.md](../spec.md), kapitola 14
 
 ## Kde navázat (stav 2026-11-07)
 
 - Fáze 1 uzavřena (Tomáš 2026-11-07, „Uzavřené fáze: 1.“).
-- Tento plán čeká na Tomášova rozhodnutí 25–33 (níže) a na schválení kritérií. Do té doby se nepíše kód.
+- Rozhodnutí 25–34 uzavřena 2026-11-07: Tomáš je svěřil Claudovi a Codexu („dojděte k nejlepšímu závěru“), dvě kola druhého názoru, shoda. Kritéria zapsána ve spec.md. Další: krok 2 (dokumentace).
 
 ## Cíl
 
@@ -15,38 +15,25 @@ Tenká, ale celá cesta: klient vybere jedinou službu a čas, rezervace se ulo�
 
 R-19 patička, F-1 výběr služby, F-6 potvrzení na obrazovce, M-2/AK1 seznam rezervací, M-3/AK1 potvrzení, L-1 auditní log, L-2 technický log, Z-1 přihlášení, Z-2 ověření přihlášení na serveru, Z-3 ochrana formulářů, N-4 jen čeština.
 
-## Návrh kritérií (do spec.md až po Tomášově OK)
+## Kritéria
 
-| ID | Kritérium | Fáze |
-|---|---|---|
-| F-1/AK1 | Úvodní stránka ukáže aktivní službu: název, popis, délku a cenu. | 2 |
-| F-6/AK1 | Po odeslání se rezervace uloží ve stavu `čeká na potvrzení`. | 2 |
-| F-6/AK2 | Obrazovka potvrzení ukáže shrnutí (služba, den, čas, jméno, telefon), větu „Rezervace čeká na potvrzení, ozveme se vám telefonicky“ a kontaktní telefon pro zrušení. | 2 |
-| L-1/AK1 | Vytvoření rezervace zapíše auditní záznam (kdo, kdy, co) ve stejné transakci. | 2 |
-| L-1/AK2 | Potvrzení zapíše záznam se stavem před a po („čeká na potvrzení → potvrzená“) a s tím, že to byla majitelka. | 2 |
-| L-1/AK3 | Když se změna neuloží, auditní záznam nevznikne; když selže zápis auditu, neuloží se ani změna. | 2 |
-| L-2/AK1 | Neočekávaná chyba při ukládání se zapíše do technického logu bez jména a telefonu klienta. | 2 |
-| Z-1/AK1 | Heslo je v databázi jen jako otisk se solí; stejné heslo dá pokaždé jiný otisk. | 2 |
-| Z-1/AK2 | Špatné heslo neprojde. | 2 |
-| Z-1/AK3 | Po 5 neúspěšných pokusech během 15 minut se přihlášení na 15 minut zablokuje, i pro správné heslo. | 2 |
-| Z-1/AK4 | Cookie přihlášení je HttpOnly, Secure a SameSite=Lax; v databázi je jen otisk jejího obsahu. | 2 |
-| Z-1/AK5 | Přihlášení vyprší po 12 hodinách; po odhlášení přestane platit hned. | 2 |
-| Z-2/AK1 | Operace správy (seznam, potvrzení) bez platného přihlášení vrátí chybu a nic nezmění; ověřuje server, ne skryté tlačítko. | 2 |
-| Z-3/AK1 | Odeslání formuláře z cizího webu (hlavička Origin jiné domény) server odmítne. | 2 |
+Jsou ve spec.md (řádky `…/AKn` s fází 2): F-1/AK1, F-6/AK1–3, M-2/AK1, M-3/AK1 a AK4, L-1/AK1–3, L-2/AK1, Z-1/AK1–6, Z-2/AK1, Z-3/AK1. Další kritéria L-1 (služby, rozvrh, blokace, klienti, poznámky) přibudou ve fázích, kdy tyto funkce vzniknou.
 
-Další kritéria L-1 (služby, rozvrh, blokace, klienti, poznámky) přibudou ve fázích, kdy tyto funkce vzniknou, s jejich číslem fáze.
+## Rozhodnutí (2026-11-07, Claude + Codex ve dvou kolech)
 
-## Rozhodnutí pro Tomáše
+Tomáš: „těmto tématům nerozumím, proto dojděte k nejlepšímu závěru s Codexem“. Odpovědi Codexu: scratchpad `codex-2026-11-07-phase2-decisions` a `…-r2` (mimo repozitář).
 
-25. **Otisk hesla:** návrh scrypt vestavěný v Node.js (žádná nová knihovna, OWASP ho uvádí jako přijatelný; parametry ověřím v OWASP před psaním kódu). Alternativa argon2: první volba OWASP, ale knihovna s nativním kódem (překlad pro Windows i Vercel).
-26. **Přihlášení (session):** návrh vlastní, uložená v databázi: náhodný token v cookie, v databázi jen jeho otisk, platnost 12 h, odhlášení. Jeden účet, žádná registrace, takže knihovna typu Auth.js by přinesla víc kódu, než ušetří. Čísla 5 pokusů / 15 minut / 12 hodin jsou návrh.
-27. **Formuláře:** serverové akce Next.js. Next.js sám porovná hlavičku Origin s adresou webu a cizí odmítne (ověřeno v dokumentaci a zdrojovém kódu Next.js přes Context7). Požadavek úplně bez Origin ale pustí s varováním; přihlašovací cookie SameSite=Lax ho stejně neprovází z cizího webu. Návrh: spolehnout se na to a ověřit testem Z-3/AK1.
-28. **Výběr času ve fázi 2:** návrh: zítřek až +14 dní, časy po 30 minutách 9:00–16:30, bez kontroly obsazenosti (to je R-01 ve fázi 3, která tento výběr nahradí). Na nasazené ukázce tak jdou dvě rezervace na stejný čas; data jsou vymyšlená.
-29. **Jediná služba:** vložit migrací (vymyšlený název, popis, 60 min, cena). Úpravy služeb jsou až fáze 4 (M-7).
-30. **Omezený databázový účet** (rozhodnuto 2026-11-06 jako povinný pro fázi 2): připravím SQL, Tomáš ho spustí v Neon SQL Editoru. Vznikne nový tajný údaj: heslo účtu `massage_app`, uložené jen ve Vercelu (Secret) a v Neonu. Při úniku: kdo ho má, čte a mění data rezervací, ale nemůže měnit tabulky ani jiné účty. Řešení úniku: v Neonu změnit heslo a přepsat proměnnou ve Vercelu. Do té doby aplikace běží pod hlavním účtem.
-31. **Migrace na Neonu:** návrh: spouští Tomáš ze svého počítače jedním příkazem, s hlavním účtem přímým spojením (bez pooleru, rozhodnuto 2026-11-06) zadaným jen pro ten příkaz. Heslo hlavního účtu tak nebude v GitHubu. Alternativa: migrace v GitHub Actions (nový tajný údaj v GitHubu, automatické).
-32. **Heslo majitelky:** skript `npm run owner:set-password`, který Tomáš spustí proti Neonu. Heslo píše do skrytého vstupu v terminálu, uloží se jen otisk. Heslo do chatu nikdy.
-33. **Playwright s prohlížečem:** první testy obrazovky (cesta klienta, přihlášení, potvrzení). Instalace Chromia lokálně i v CI (v CI asi o minutu delší běh, odhad). Testy, které zapisují, běží jen proti lokálnímu serveru s testovací databází (R-20); proti veřejné adrese jen čtou.
+1. **Otisk hesla:** scrypt z `node:crypto`, N=2^17, r=8, p=1 (minimum OWASP, ověřeno v Password Storage Cheat Sheet), `maxmem` 192 MiB (bez něj Node 24 hlásí `ERR_CRYPTO_INVALID_SCRYPT_PARAMS`, ověřeno), sůl 16 B, výstup 32 B, uloženo i s parametry, porovnání `timingSafeEqual`, asynchronně. Jeden výpočet ~320 ms (notebook). Heslo 12–256 znaků, nic se neořezává.
+2. **Přihlášení:** vlastní v databázi. Token 32 náhodných bajtů, v DB jen SHA-256. Cookie `__Host-session` (Secure, HttpOnly, SameSite=Lax, Path=/). Platnost 12 h bez prodlužování (Codex souhlasí, 8 h byl jen návrh). Odhlášení maže session, změna hesla maže všechny.
+3. **Limit pokusů** v PostgreSQL: 5 neúspěchů / 15 min z jedné IP, 20 / 15 min na účet. Pokus se **zapíše dřív**, než se počítá scrypt, a započítává se i rozpracovaný (jinak souběžné pokusy limit obejdou – Codex 2. kolo, vysoká). Transakce nedrží během scryptu. IP: `x-forwarded-for` od Vercelu (Vercel hlavičku přepisuje a nepřeposílá cizí IP, ověřeno v dokumentaci Vercelu přes Context7). Lokálně a v CI pevný testovací identifikátor. Záznamy starší 15 min se mažou.
+4. **Ochrana formulářů:** vestavěná kontrola Next.js + vlastní ve všech akcích, které mění data: Origin musí existovat a jeho host se musí shodovat s adresou webu; `null` nebo chybějící Origin se odmítne. Adresa webu: shoda s hlavičkou Host (stejné porovnání jako Next.js), bez nové proměnné prostředí, takže P-3 zůstává beze změny. Codex doporučil spíš pevně zapsaný původ; zvolil jsem Host, protože lokální testy běží na jiné adrese a podvrhnout Host v prohlížeči oběti nejde. Ověří to test Z-3/AK1 a review v kroku 12.
+5. **Výběr času:** zítra až +14 dní, 9:00–16:30 po 30 min, bez kontroly obsazenosti, text „požadovaný termín, potvrdíme telefonicky“. Ukládá se okamžik v UTC z času Europe/Prague. Dvojí odeslání: skryté jednorázové ID formuláře s unikátním omezením.
+6. **Služba:** jedna, datovou migrací se stabilním ID; cena a délka vždy z databáze.
+7. **Omezený účet `massage_app`:** bez práv měnit schéma; services SELECT, bookings SELECT/INSERT/UPDATE, audit SELECT/INSERT, tabulky přihlášení podle potřeby. Práva v samostatném verzovaném SQL skriptu, ne v migracích (role vzniká v každém prostředí jinak); nová tabulka = práva ve stejném commitu. **CI:** po migracích založí omezenou roli tímto skriptem, integrační testy běží pod ní a test ověří, že změna schématu, změna služby a přepis auditu selžou. Nový tajný údaj (heslo role na Neonu): uložen jen ve Vercelu (Secret) a v Neonu; při úniku čtení a změny rezervací, ne schématu; náprava: nové heslo v Neonu a přepsání proměnné. Než ho Tomáš vytvoří, znovu to vysvětlím.
+8. **Migrace na Neon:** ručně z Tomášova počítače, přímé spojení, hlavní účet jen pro ten příkaz.
+9. **Heslo majitelky:** `npm run owner:set-password` lokálně, skryté dvojí zadání, otisk lokálně, v DB omezení „jen jedna majitelka“, změna v transakci zruší přihlášení.
+10. **Testy obrazovek:** Playwright s Chromiem. Zapisující testy jen lokálně a v CI proti testovací DB, jeden po druhém; pojistka před nimi odmítne veřejnou adresu aplikace i databázi bez `_test` (jako R-20 ve Vitestu). Proti internetu jen GET bez přihlášení.
+11. **Technický log:** `console.error` přes malý obal s povolenými poli (kód události, operace, náhodné ID); text chyb databáze se do logu nepředává.
 
 ## Hotovo, když (kontroluje skript, ne dojem)
 
@@ -54,7 +41,7 @@ Další kritéria L-1 (služby, rozvrh, blokace, klienti, poznámky) přibudou v
 2. `npm run check:requirements -- --phase 2` projde: každý požadavek a kritérium fáze 2 má procházející test.
 3. Playwright projde celou cestu (klient → uložení → přihlášení → potvrzení → audit) proti lokálnímu serveru v CI.
 4. Na veřejné adrese projdou testy jen pro čtení (služba, patička, správa bez přihlášení nic neukáže) a Tomáš ručně udělá jednu rezervaci a potvrdí ji.
-5. Aplikace na Vercelu se připojuje omezeným účtem (ověří SQL dotaz na práva účtu).
+5. Aplikace na Vercelu se připojuje omezeným účtem (ověří SQL dotaz na práva účtu); v CI běží integrační testy pod stejně omezenou rolí a test ověří, co role nesmí.
 6. Nová pravidla architektury (Result, předání transakce, technický log) jsou v architecture.md a v trvalém testu.
 7. Codex review bez otevřeného nálezu vysoké závažnosti.
 8. Tomášovo OK.
@@ -63,7 +50,7 @@ Další kritéria L-1 (služby, rozvrh, blokace, klienti, poznámky) přibudou v
 
 | # | Krok | Typ | Co se děje | Hotovo, když |
 |---|---|---|---|---|
-| 1 | Rozhodnutí a kritéria | čeká na Tomáše | Odpovědi 25–33, kritéria do spec.md. | Zapsáno ve spec.md a decisions.md |
+| 1 | Rozhodnutí a kritéria | hotovo | Claude + Codex (2 kola), kritéria ve spec.md. | Zapsáno ve spec.md a v tomto plánu |
 | 2 | Dokumentace | ověření | Context7: serverové akce, cookies, Drizzle transakce a migrace; OWASP parametry scrypt; nejnovější verze, pokud přibude knihovna. | Fakta v decisions.md |
 | 3 | Společné základy | moje práce | Typ `Result`, předání transakce mezi moduly, technický log bez osobních údajů. Doplnit architecture.md, pravidla a trvalý test. | Trvalý test chytí porušení |
 | 4 | Modul služeb | moje práce | Tabulka, migrace s jednou službou, `listActive`. | Test F-1/AK1 |
