@@ -38,6 +38,13 @@ TEST_DATABASE_URL=postgres://massage_app:<heslo>@localhost:5432/massage_booking_
 
 Databáze a uživatel aplikace se zakládají skriptem `scripts/db/setup-local.sql` (návod je v jeho hlavičce).
 
+Omezená role aplikace pro testy (jednou, jako uživatel postgres; psql se zeptá na heslo):
+
+```powershell
+& "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U postgres -d massage_booking_test -f scripts/db/runtime-role-test.sql
+npm run db:migrate:test   # sets the privileges of massage_runtime
+```
+
 ## Dokumentace
 
 - [Specifikace](docs/spec.md)

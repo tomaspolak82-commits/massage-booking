@@ -47,6 +47,11 @@ jobs:
           echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Restricted application role massage_runtime (CI-only password, scripts/db/runtime-role-test.sql)
+        run: >-
+          node -e "const pg = require('pg'); const fs = require('fs');
+          const c = new pg.Client(process.env.TEST_DATABASE_URL);
+          c.connect().then(() => c.query(fs.readFileSync('scripts/db/runtime-role-test.sql', 'utf8'))).then(() => c.end());"
       - name: Checks (types, lint, architecture, structure, unused code, unit + integration tests)
         run: npm run check
       - name: Build
@@ -55,5 +60,8 @@ jobs:
         run: npm run check:build-output
       - name: Install Chromium for Playwright
         run: npx playwright install --with-deps chromium
-      - name: E2E (Playwright with Chromium, local app on the test database)
+      - name: E2E (Playwright with Chromium, local app on the test database as the restricted role)
         run: npm run test:e2e
+        env:
+          # The app under test connects as massage_runtime, like the deployed app; the tests set up data as massage_app.
+          E2E_APP_DATABASE_URL: postgres://massage_runtime:local_test_only_runtime@localhost:5432/massage_booking_test

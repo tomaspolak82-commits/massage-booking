@@ -1,0 +1,15 @@
+-- Privileges of the application role massage_runtime (docs/plany/plan-phase-2.md, decision 7).
+-- Applied by scripts/db/migrate.mjs after every migration, when the role exists. Idempotent.
+-- A new table means new lines here in the same commit; without them the app cannot use the table.
+-- No privilege to change the schema; the audit log can only be added to and read.
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM massage_runtime;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM massage_runtime;
+GRANT USAGE ON SCHEMA public TO massage_runtime;
+
+GRANT SELECT ON services TO massage_runtime;
+GRANT SELECT, INSERT, UPDATE ON bookings TO massage_runtime;
+GRANT SELECT, INSERT ON audit_log TO massage_runtime;
+GRANT SELECT ON owner TO massage_runtime;
+GRANT SELECT, INSERT, DELETE ON sessions TO massage_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON login_attempts TO massage_runtime;
+GRANT USAGE ON SEQUENCE audit_log_id_seq, login_attempts_id_seq TO massage_runtime;

@@ -14,6 +14,10 @@ const testDatabaseUrl = process.env.TEST_DATABASE_URL ?? "";
 if (!process.env.BASE_URL && !/_test$/.test(testDatabaseUrl ? new URL(testDatabaseUrl).pathname : "")) {
   throw new Error("Local E2E tests need TEST_DATABASE_URL pointing to a database whose name ends with _test (spec R-20).");
 }
+const appDatabaseUrl = process.env.E2E_APP_DATABASE_URL ?? testDatabaseUrl;
+if (!process.env.BASE_URL && !new URL(appDatabaseUrl).pathname.endsWith("_test")) {
+  throw new Error("E2E_APP_DATABASE_URL must point to a database whose name ends with _test (spec R-20).");
+}
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -32,6 +36,7 @@ export default defineConfig({
         reuseExistingServer: false,
         timeout: 180_000,
         // The app under test uses the test database, never the development or deployed one (R-20).
-        env: { DATABASE_URL: testDatabaseUrl },
+        // CI sets E2E_APP_DATABASE_URL so the app runs as the restricted role massage_runtime, like on Vercel.
+        env: { DATABASE_URL: appDatabaseUrl },
       },
 });

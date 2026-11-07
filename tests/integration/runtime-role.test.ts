@@ -1,0 +1,60 @@
+import pg from "pg";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+
+// The deployed app connects as massage_runtime (plan phase 2, decision 7). Here the test switches to that role
+// inside a transaction that is always rolled back, and checks what it may and may not do.
+// Needs the role in the test database server: scripts/db/runtime-role-test.sql (README; CI does it itself).
+const SERVICE_ID = "6f1d2c3a-8b4e-4c5d-9a7f-2e3b4c5d6e7f";
+const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+
+beforeAll(async () => {
+  await client.connect();
+  const { rows } = await client.query("select pg_has_role(current_user, 'massage_runtime', 'member') as member from pg_roles where rolname = 'massage_runtime'");
+  if (rows[0]?.member !== true) {
+    throw new Error("role massage_runtime is missing or not granted to the test user: run scripts/db/runtime-role-test.sql (see README)");
+  }
+});
+afterAll(() => client.end());
+
+async function asRuntime(statement: string) {
+  await client.query("begin");
+  try {
+    await client.query("set local role massage_runtime");
+    return await client.query(statement);
+  } finally {
+    await client.query("rollback");
+  }
+}
+
+const booking = `insert into bookings (service_id, starts_at, ends_at, customer_name, customer_phone, form_token)
+  values ('${SERVICE_ID}', now() + interval '1 day', now() + interval '1 day 1 hour', 'Role Test', '777000111', gen_random_uuid())`;
+
+describe("restricted application role massage_runtime", () => {
+  test.each([
+    ["read services", "select * from services"],
+    ["create a booking", booking],
+    ["confirm a booking", "update bookings set status = 'confirmed' where id is null"],
+    ["write and read the audit log", "insert into audit_log (action, actor, entity_id) values ('booking.created', 'client', 'x') returning id"],
+    ["read the owner password hash", "select password_hash from owner"],
+    ["create and delete a session", "with s as (insert into sessions (token_hash, expires_at) values ('role-test', now()) returning token_hash) delete from sessions where token_hash in (select token_hash from s)"],
+    ["record and clean login attempts", "with a as (insert into login_attempts (client_key) values ('role-test') returning id) update login_attempts set succeeded = true where id in (select id from a)"],
+    ["delete old login attempts", "delete from login_attempts where attempted_at < now() - interval '1 year'"],
+  ])("may %s", async (_, statement) => {
+    await expect(asRuntime(statement)).resolves.toBeDefined();
+  });
+
+  test.each([
+    ["change the schema", "create table intruder (id int)"],
+    ["drop a table", "drop table bookings"],
+    ["change a service", "update services set price_czk = 1"],
+    ["delete a booking", "delete from bookings"],
+    ["rewrite the audit log", "update audit_log set actor = 'owner'"],
+    ["delete from the audit log", "delete from audit_log"],
+    ["empty the audit log", "truncate audit_log"],
+    ["change the owner password", "update owner set password_hash = 'x'"],
+    ["read the migration history", "select * from drizzle.__drizzle_migrations"],
+  ])("may not %s", async (_, statement) => {
+    // 42501 = insufficient_privilege: refused for lack of rights, not for any other reason
+    await expect(asRuntime(statement)).rejects.toMatchObject({ code: "42501" });
+  });
+});
