@@ -25,6 +25,7 @@ npm run check              # everything above + tests + requirements matrix (als
 npm run db:migrate         # apply migrations to DATABASE_URL (local development database)
 npm run db:migrate:test    # apply migrations to TEST_DATABASE_URL (runs before every npm run test:unit)
 npm run owner:set-password # set the owner password in DATABASE_URL (hidden input, signs out all sessions)
+npm run db:setup-deployed  # deployed (Neon) database: migrations, role massage_runtime, privileges, owner password (hidden input)
 ```
 
 ## Proměnné prostředí

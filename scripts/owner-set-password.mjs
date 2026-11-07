@@ -54,7 +54,7 @@ export async function setOwnerPassword(pool, password) {
 }
 
 // Reads one line without echoing it to the terminal.
-function askHidden(question) {
+export function askHidden(question) {
   return new Promise((resolve) => {
     const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
     rl._writeToOutput = (text) => {

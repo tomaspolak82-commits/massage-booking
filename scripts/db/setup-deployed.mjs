@@ -1,0 +1,111 @@
+// Sets up the deployed (Neon) database in one run, from the owner's computer (plan phase 2, step 10):
+//   npm run db:setup-deployed                          first run: migrations, role massage_runtime, privileges, owner password
+//   npm run db:setup-deployed -- --new-runtime-password  also gives massage_runtime a new password (after a leak)
+//   npm run db:setup-deployed -- --owner-password        also sets a new owner password
+// Later runs only apply new migrations and privileges.
+// The admin connection string is typed into hidden input, so it never lands in the PowerShell history.
+// It must be the DIRECT endpoint (no -pooler; migrations need it) with sslmode=verify-full.
+import { randomInt } from "node:crypto";
+import { pathToFileURL } from "node:url";
+import pg from "pg";
+import { askHidden, passwordProblem, setOwnerPassword } from "../owner-set-password.mjs";
+import { migrateDatabase, RUNTIME_ROLE } from "./migrate.mjs";
+
+// Returns a problem description, or undefined when the address is a direct, verified Neon admin connection.
+export function adminUrlProblem(text) {
+  let url;
+  try {
+    url = new URL(text.trim());
+  } catch {
+    return "this is not a connection string (postgresql://…)";
+  }
+  if (!["postgres:", "postgresql:"].includes(url.protocol)) return "the address must start with postgresql://";
+  if (url.hostname.includes("-pooler")) return "use the direct connection (Connection pooling off): the host must not contain -pooler";
+  if (url.searchParams.get("sslmode") !== "verify-full") return "set sslmode=verify-full (and remove channel_binding)";
+  if (url.pathname.slice(1).endsWith("_test")) return "this is a test database, not the deployed one";
+  if (!url.password) return "the address has no password";
+  return undefined;
+}
+
+// Connection string for the app on Vercel: same database through the pooler, as massage_runtime.
+export function runtimeUrl(adminUrl, password) {
+  const url = new URL(adminUrl.trim());
+  const [endpoint, ...rest] = url.hostname.split(".");
+  const pooled = new URL(`postgresql://${RUNTIME_ROLE}@${[`${endpoint}-pooler`, ...rest].join(".")}${url.pathname}`);
+  pooled.password = password;
+  pooled.searchParams.set("sslmode", "verify-full");
+  return pooled.toString();
+}
+
+// Neon requires about 60 bits of entropy with lower and upper case letters, digits and symbols.
+// 32 characters from 70 symbols give about 196 bits; no quotes or characters that need escaping in SQL or URLs.
+const LOWER = "abcdefghijkmnopqrstuvwxyz";
+const UPPER = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+const DIGITS = "23456789";
+const SYMBOLS = "!*-_.~";
+export function generatePassword(length = 32) {
+  const all = LOWER + UPPER + DIGITS + SYMBOLS;
+  for (;;) {
+    const password = Array.from({ length }, () => all[randomInt(all.length)]).join("");
+    const classes = [LOWER, UPPER, DIGITS, SYMBOLS].every((set) => [...password].some((c) => set.includes(c)));
+    if (classes && !/(.)\1\1/.test(password)) return password;
+  }
+}
+
+async function main() {
+  console.log("Deployed database setup. Paste the admin connection string (input is hidden).");
+  const adminUrl = (await askHidden("Admin connection string: ")).trim();
+  const problem = adminUrlProblem(adminUrl);
+  if (problem) {
+    console.error(`x ${problem}; nothing changed`);
+    process.exit(1);
+  }
+  const databaseName = new URL(adminUrl).pathname.slice(1);
+
+  const pool = new pg.Pool({ connectionString: adminUrl, max: 1 });
+  let newRuntimePassword;
+  try {
+    const { rows } = await pool.query("select 1 from pg_roles where rolname = $1", [RUNTIME_ROLE]);
+    if (rows.length === 0 || process.argv.includes("--new-runtime-password")) {
+      newRuntimePassword = generatePassword();
+      // Neon accepts role passwords only in plain text (no pre-hashed passwords); the connection is TLS verify-full.
+      const verb = rows.length === 0 ? "create" : "alter";
+      await pool.query(`${verb} role ${RUNTIME_ROLE} with login password '${newRuntimePassword}'`);
+      await pool.query(`grant connect on database "${databaseName.replaceAll('"', "")}" to ${RUNTIME_ROLE}`);
+      console.log(`✔ role ${RUNTIME_ROLE} ${verb === "create" ? "created" : "has a new password"}`);
+    } else {
+      console.log(`- role ${RUNTIME_ROLE} exists, password unchanged`);
+    }
+  } finally {
+    await pool.end();
+  }
+
+  await migrateDatabase(adminUrl);
+
+  const ownerPool = new pg.Pool({ connectionString: adminUrl, max: 1 });
+  try {
+    const { rows } = await ownerPool.query("select 1 from owner");
+    if (rows.length === 0 || process.argv.includes("--owner-password")) {
+      const password = await askHidden("New owner password (12-256 characters): ");
+      const ownerProblem = passwordProblem(password);
+      if (ownerProblem) throw new Error(ownerProblem);
+      if ((await askHidden("Repeat owner password: ")) !== password) throw new Error("passwords do not match");
+      await setOwnerPassword(ownerPool, password);
+      console.log("✔ owner password set; all sessions signed out");
+    } else {
+      console.log("- owner password exists, unchanged");
+    }
+  } finally {
+    await ownerPool.end();
+  }
+
+  if (newRuntimePassword) {
+    console.log("\nCopy this value into Vercel → Settings → Environment Variables → DATABASE_URL (Production, Secret).");
+    console.log("It is shown only now. After copying, close this window (it stays in the window, not in any file):\n");
+    console.log(runtimeUrl(adminUrl, newRuntimePassword));
+    console.log("");
+  }
+  console.log(`✔ database ${databaseName} is set up`);
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) await main();
