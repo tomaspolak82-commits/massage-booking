@@ -4,8 +4,11 @@ Diagram: [plan-phase-4.html](plan-phase-4.html)
 
 ## Kde navázat (stav 2026-11-07)
 
-- Fáze 3 uzavřena a pushnutá (`main` = `origin/main`). Plán fáze 4 napsán, čeká na odpovědi 36–40 a na druhý názor Codexu k T1–T9 (krok 1). Nic z kódu fáze 4 zatím nevzniklo.
-- Otázky Tomášovi číslovat od 41.
+- Fáze 3 uzavřena a pushnutá (`main` = `origin/main`). Plán fáze 4 napsán (commit `8ba1075`, jen lokálně).
+- Tomáš odpověděl (2026-11-07): 36 souhlas, uzávěrka v hodině 0 musí být na obrazovce vysvětlená; 37 souhlas; 38 souhlas a navíc „aby šla i smazat“ (otázka 41); 39 souhlas; 40 souhlas s odkladem, pokud to později nebude předělávka („děláme úpravy, ne záplaty“).
+- Druhý názor Codexu k plánu hotový (odpověď ve scratchpadu `codex-2026-11-07-phase4-plan`, mimo repozitář), nálezy ověřené v kódu a promítnuté níže.
+- Další: odpověď na otázku 41, pak zapsat kritéria do spec.md (krok 1 dokončit). Nic z kódu fáze 4 zatím nevzniklo.
+- Otázky Tomášovi číslovat od 42.
 
 ## Cíl
 
@@ -38,6 +41,16 @@ M-7 číselník služeb, M-8 rozvrh a nastavení (kap. 8), R-15 služba se nema�
 39. **Kontaktní telefon a limit na telefon.** Kapitola 8 je počítá mezi nastavení. Kontaktní telefon je teď pevný text v cs.ts (rozhodnutí 2026-11-06: texty upravují vývojáři). **Návrh:** kontaktní telefon přesunout do nastavení v databázi ve fázi 4 (je to údaj, ne text, a majitelka ho může chtít změnit); limit na telefon přidat až s pravidlem R-06 ve fázi 5, aby nevznikalo nastavení, které nic nedělá (spec, kap. 2: nic dopředu).
 40. **Změna rozvrhu nebo služby přes existující rezervace.** Příklad: ve středu je rezervace 16:00–17:00 a Káťa zkrátí středu na 9:00–15:00. Podle R-13 rezervace zůstává beze změny. Má aplikace upozornit? **Návrh:** ve fázi 4 ne, rezervace zůstane a Káťa ji uvidí v přehledu. Upozornění se seznamem dotčených rezervací (obdoba R-14 u blokací) zapsat do spec jako návrh do fáze 6.
 
+41. **Smazání služby.** Spec R-15 dnes říká „Službu nelze smazat, jen deaktivovat“. Smazání služby, která už má rezervace, by rozbilo jejich historii. **Návrh:** smazat jde jen služba, na kterou neexistuje žádná rezervace v žádném stavu (ani zrušená), typicky omylem založená. Službu s rezervacemi jde jen deaktivovat. Hlídá to databáze (cizí klíč rezervace → služba odmítne smazání), aplikace odmítnutí převede na hlášku „Službu už někdo rezervoval, můžete ji jen vypnout“. Rezervace se nikdy nemažou (aplikace na to nemá právo), takže „žádná rezervace v databázi“ znamená „nikdy nebyla rezervovaná“. Změna R-15 ve spec.
+
+### Odpovědi Tomáše (2026-11-07)
+
+- 36 souhlas. Uzávěrka: na obrazovce nastavení bude u hodiny věta s příkladem spočítaným z právě zvolené hodnoty, např. „Rezervaci na středu lze poslat nejpozději v úterý do 18:00“, u hodiny 0 „…nejpozději v pondělí do 24:00“. Kritérium M-8/AK5.
+- 37 souhlas: snímek služby (R-13) ve fázi 4; krok se přesouvá před úpravy služeb (nález Codexu, viz T8).
+- 38 souhlas: znovu aktivovat. Smazání viz otázka 41.
+- 39 souhlas.
+- 40 odklad do fáze 6 bez předělávky: upozornění patří do modulu `bookings` (vlastní rezervace a už smí číst `settings`). Ve fázi 6 přibude jeho operace „které rezervace by navrhovaný rozvrh vyřadil“ a stránka nastavení ji zavolá před uložením. Uložení rozvrhu z fáze 4 (operace v `settings`) zůstane, jak je; `settings` nesmí volat `bookings` (kruh). Codex došel ke stejnému závěru. Zapsat do spec jako návrh do fáze 6.
+
 ### Kritéria k doplnění do spec.md (otázka 36)
 
 | ID | Kritérium | Fáze |
@@ -45,20 +58,23 @@ M-7 číselník služeb, M-8 rozvrh a nastavení (kap. 8), R-15 služba se nema�
 | M-7/AK1 | Majitelka přidá službu (název, popis, délka, cena); nová služba se hned nabízí klientům. | 4 |
 | M-7/AK2 | Úprava služby se hned projeví v nabídce. Délka 15 a 240 min projde, 10, 245 a 17 min ne; cena 0 a 20 000 Kč projde, −1 a 20 001 ne; prázdný název ne. | 4 |
 | M-7/AK3 | Úpravy služeb a nastavení smí jen přihlášená majitelka; bez přihlášení nebo s cizím Origin server vrátí chybu a nic nezmění. | 4 |
-| R-15/AK1 | Deaktivovaná služba se klientům nenabídne a odeslání na ni neprojde ani ze starého formuláře; existující rezervace na ni zůstanou. | 4 |
-| R-15/AK2 | Službu nejde smazat ani přímo v databázi pod účtem aplikace. | 4 |
+| M-7/AK4 | Deaktivovanou službu jde znovu aktivovat; pak se zase nabízí. | 4 |
+| R-15/AK1 | Deaktivovaná služba se klientům nenabídne a odeslání na ni neprojde ani ze stránky načtené před deaktivací; existující rezervace na ni zůstanou. | 4 |
+| R-15/AK2 | (podle otázky 41) Službu s jakoukoli rezervací (i zrušenou) nejde smazat, ani přímo v databázi pod účtem aplikace; službu bez rezervací smazat jde. | 4 |
+| R-15/AK3 | Opakované odeslání formuláře (F-6/AK3) vrátí původní rezervaci i poté, co majitelka službu mezitím deaktivovala nebo upravila. | 4 |
 | M-8/AK1 | Změna pracovní doby dne (např. středa 10:00–18:00) se hned projeví v nabídce; zavření dne nabídku toho dne vyprázdní. | 4 |
-| M-8/AK2 | Den s vyplněným jen jedním časem nebo se začátkem, který není před koncem, se neuloží; databáze ho odmítne i mimo aplikaci. | 4 |
-| M-8/AK3 | Pauza u nás 0 a 60 min projde, 61 a −1 ne; interval mimo nabídku neprojde; nejzazší termín 1 a 365 projde, 0 a 366 ne. | 4 |
-| M-8/AK4 | (podle otázky 39) Změna kontaktního telefonu se projeví na obrazovce potvrzení rezervace; neplatný formát se neuloží. | 4 |
-| L-1/AK4 | Změna služby, rozvrhu a pravidel zapíše auditní záznam se stavem před a po, jen se změněnými hodnotami, ve stejné transakci; uložení beze změny nezapíše nic. | 4 |
-| R-13/AK1 | (podle otázky 37) Rezervace si při vzniku uloží název, délku a cenu služby; pozdější úprava služby je nezmění. | 4 |
+| M-8/AK2 | Den s vyplněným jen jedním časem, se začátkem, který není před koncem, s časem mimo krok 5 minut nebo se sekundami se neuloží; databáze ho odmítne i mimo aplikaci. 0:00–24:00 projde. | 4 |
+| M-8/AK3 | Pauza u nás 0 a 60 min projde, 61 a −1 ne; interval mimo nabídku neprojde; nejzazší termín 1 a 365 projde, 0 a 366 ne. Totéž odmítne i databáze. | 4 |
+| M-8/AK4 | Změna kontaktního telefonu se projeví na obrazovce potvrzení rezervace; neplatný formát se neuloží. | 4 |
+| M-8/AK5 | U uzávěrky obrazovka nastavení ukáže větu s příkladem pro zvolenou hodinu („Rezervaci na středu lze poslat nejpozději v úterý do 18:00“; u hodiny 0 „v pondělí do 24:00“). | 4 |
+| L-1/AK4 | Změna služby (včetně aktivace, deaktivace a smazání), rozvrhu, pravidel a kontaktu zapíše auditní záznam se stavem před a po, jen se změněnými hodnotami, ve stejné transakci; uložení beze změny nezapíše nic; když selže zápis auditu, změna se neuloží. | 4 |
+| R-13/AK1 | Rezervace si při vzniku uloží název, délku a cenu služby; pozdější úprava služby je nezmění v přehledu majitelky ani na potvrzení. | 4 |
 
 Stávající kritéria fáze 4 zůstávají: R-02/AK5, R-03/AK3, R-05/AK5.
 
 ## Technická rozhodnutí (Claude; druhý názor Codexu v kroku 1)
 
-- **T1 Služby (M-7, R-15):** v modulu `services` operace přidat, upravit, deaktivovat (a podle otázky 38 aktivovat). Kontrola vstupu Zod schématem v `contracts.ts`, kódy chyb (`SERVICE_INVALID`, `SERVICE_NOT_FOUND`). Smazání neexistuje v kódu ani v právech: role `massage_runtime` dostane k `services` jen `INSERT, UPDATE`, ne `DELETE` (R-15/AK2 ověří test pod rolí aplikace).
+- **T1 Služby (M-7, R-15):** v modulu `services` operace přidat, upravit, deaktivovat (a podle otázky 38 aktivovat). Kontrola vstupu Zod schématem v `contracts.ts`, kódy chyb (`SERVICE_INVALID`, `SERVICE_NOT_FOUND`). Role `massage_runtime` dostane k `services` `INSERT, UPDATE` a podle otázky 41 i `DELETE` (viz T10; R-15/AK2 ověří test pod rolí aplikace).
 - **T2 Nastavení (M-8):** v modulu `settings` operace „uložit rozvrh“ (všech 7 dnů najednou) a „uložit pravidla“. Role dostane `UPDATE` na `weekly_schedule` a `booking_rules`, ne `INSERT` ani `DELETE` (počet řádků se nemění). Rozvrh se ukládá celý, aby nevznikl stav s půlkou změn.
 - **T3 Dvě vrstvy kontroly:** rozsahy z otázky 36 hlídá Zod (srozumitelná chyba ve formuláři) i kontrola v databázi (pojistka mimo aplikaci, stejně jako překryv v R-01/AK6). Nová migrace 0006 zpřísní kontroly služeb a pravidel a nahradí kontrolu rozvrhu tvarem „oba časy prázdné, nebo oba vyplněné a začátek před koncem“ (odložená oprava z fáze 3).
 - **T4 Data na Neonu před migrací 0006:** `npm run db:setup-deployed` nejdřív spočítá řádky, které by novým kontrolám nevyhověly, a při nálezu skončí bez změny (stejný postup jako kontrola překryvů ve fázi 3). Testovací databáze s porušujícím řádkem ověří, že migrace selže celá.
@@ -67,16 +83,32 @@ Stávající kritéria fáze 4 zůstávají: R-02/AK5, R-03/AK3, R-05/AK5.
 - **T7 Obrazovky:** `/sprava/sluzby` (seznam všech služeb včetně neaktivních, formulář nové služby, úprava, deaktivace) a `/sprava/nastaveni` (7 řádků rozvrhu se zaškrtávátkem „zavřeno“, pravidla; interval jako výběr ze seznamu). Formuláře fungují bez JavaScriptu (serverové akce), každá akce ověří přihlášení na serveru (Z-2) a Origin (Z-3). Odkazy ze `/sprava`. Texty v cs.ts, vzhled až ve fázi 8.
 - **T8 Snímek služby (podle otázky 37):** sloupce `service_name`, `service_duration_minutes`, `service_price_czk` v `bookings`, migrace doplní stávajícím rezervacím hodnoty z jejich služby, přehled majitelky a potvrzení čtou snímek. Žádná nová kolona navíc (spec, kap. 2).
 - **T9 Kontaktní telefon (podle otázky 39):** sloupec `contact_phone` v tabulce `booking_rules` by míchal pravidla rezervací s kontaktem, proto nová jednořádková tabulka `contact` (vlastník `settings`, role jen `SELECT, UPDATE`). Formát stejný jako u telefonu klienta (R-08 je ve fázi 5; kontrola formátu se napíše teď a fáze 5 ji použije).
-- **Testy, které mění společná nastavení:** rozvrh a pravidla jsou jeden řádek pro celou aplikaci. Testy, které je mění, budou v jednom souboru, poběží za sebou a po sobě vrátí výchozí hodnoty; ostatní testy dostanou výchozí hodnoty (dnes pravidla mění jen `availability.test.ts`, ten se k tomu připojí).
+- **Testy, které mění společná nastavení:** rozvrh a pravidla jsou jeden řádek pro celou aplikaci.
+
+### Doplněno po druhém názoru Codexu (2026-11-07, ověřeno v kódu)
+
+- **T8 opraveno (vysoká):** v `createBooking` (`src/modules/bookings/api.ts:83–91`) se dnes nejdřív hledá aktivní služba a teprve potom již uložená rezervace podle `formToken`. Po deaktivaci služby by opakované odeslání vrátilo chybu místo uložené rezervace; po přejmenování by shrnutí ukázalo nový název. Oprava: pod zámkem nejdřív hledat rezervaci podle `formToken` a vrátit její snímek, aktivní službu ověřovat jen u nové rezervace. Kritérium R-15/AK3.
+- **T8 pořadí (vysoká):** snímek musí vzniknout dřív, než jde službu upravit, jinak migrace doplní starým rezervacím už upravený název a cenu. Krok „Snímek služby“ je proto před krokem „Služby“. Migrace doplní snímek z dosavadní služby (zatím ji nikdo neupravoval, jen migrace) a sloupce budou povinné. Délku ve snímku migrace porovná s `konec − začátek` rezervace; rozdíl znamená, že něco nesedí, a migrace skončí chybou místo tichého doplnění.
+- **Nasazení (vysoká):** po migraci na Neonu a před nasazením nového kódu by stará verze na Vercelu nevyplnila povinné sloupce snímku a rezervace by selhala. Pro ukázku přijímám krátké okno: `db:setup-deployed` a hned push, Tomáš během něj nerezervuje. Zapsáno do kroku 9.
+- **T5 opraveno (střední):** zámek je dnes funkce `lockBookingWrites` v repository modulu `bookings`. Kdyby ji volaly `services` a `settings`, vznikl by kruh (bookings už na nich závisí, A-6). Zámek se přesune do `src/db/transaction.ts` jako infrastruktura (není to dotaz na tabulku) a každý modul ho zavolá ze svého `db/repository.ts`. Pořadí v každé operaci: zámek → načtení → kontrola → změna a audit → konec transakce, izolace READ COMMITTED. Úprava textu architecture.md (Data a transakce). Testy obou směrů: rezervace souběžně s deaktivací služby, se změnou délky a se změnou rozvrhu.
+- **T3 zpřesněno (střední):** kontrola času v rozvrhu i ve formuláři: krok 5 minut, bez sekund; název bez okrajových mezer (prázdný po oříznutí neprojde); délka textu ve znacích stejně v Zod i v databázi (`char_length`). Jedna tabulka testovacích případů pro obě vrstvy (aplikace i přímé SQL). Kritérium M-8/AK2.
+- **T6 doplněno (střední):** událost `contact.updated` a `service.deleted`; hodnoty před a po zůstávají jako text (čísla převedená na text, zavřený den jako `closed`), jak to dnes umí `AuditEntry`. Test i pro selhání zápisu auditu (L-1/AK4).
+- **T10 Smazání služby (podle otázky 41):** operace v `services`, bez předběžného dotazu do `bookings`; rozhoduje cizí klíč (výchozí chování odmítne smazání, žádné kaskádové mazání). Chybu cizího klíče (kód 23503) převede `services` na `SERVICE_IN_USE`. Role dostane k `services` právo `DELETE`. Testy: služba bez rezervací, s čekající, potvrzenou a zrušenou rezervací, souběh s vytvořením rezervace (zámek T5).
+- **T9 zpřesněno (nízká):** kontaktní telefon v českém formátu: nepovinné `+420`, pak 9 číslic, mezery povolené. Tabulka `contact` s jedním řádkem (kontrola `id = 1`, výchozí hodnota v migraci); chybějící řádek = rozbitá databáze, stejně jako u pravidel.
+- **Testy a společná nastavení (střední, ověřeno):** Vitest pouští testovací soubory souběžně (v `vitest.config.mts` není `fileParallelism: false`), takže soubor, který mění pravidla, může rozhodit jiný soubor, který je zrovna čte. To platí už dnes pro `availability.test.ts`. Testy měnící nastavení poběží zvlášť, po ostatních (samostatný běh Vitestu, nebo vlastní testovací databáze). Volbu udělám v kroku 2 podle dokumentace Vitestu a ověřím ji pěti opakovanými běhy.
+- **„Hned“ v nabídce (střední, částečně):** v `src/` dnes není `use cache` (ověřeno hledáním), klientská stránka se počítá při každém požadavku. „Hned“ znamená: další načtení stránky ukáže změnu a odeslání ze stránky načtené před změnou kontroluje server podle nových pravidel (R-15/AK1, M-8/AK1). Test dvou otevřených stránek je v Playwrightu.
+- **Opraveno ve znění (nízká):** „vložená chyba do každé kontroly“ → vypíšu všechny provedené vložené chyby; riziko „rozvrh přes noc“ přeformulováno na rozvrh od 0:00 (např. 0:00–4:00 v den přechodu času).
+- **Shoda:** T1, T2, dvě vrstvy kontrol (T3), společný zámek (T5) a samostatná tabulka kontaktu (T9) jsou přiměřené; upozornění z otázky 40 patří do `bookings` a fázi 4 neovlivní.
+- **Odmítnuto:** „mazat zatím nepovolit“ (rozhoduje Tomáš, otázka 41; Codexovu výhradu „FK nepozná, že rezervace kdysi byla“ řeší to, že aplikace rezervace mazat nesmí, ověřeno v `scripts/db/runtime-grants.sql:10`).
 
 ## Hotovo, když (kontroluje skript, ne dojem)
 
 1. `npm run check` zelený lokálně i v CI, uzavřené fáze 1–3 dál procházejí.
 2. `npm run check:requirements -- --phase 4` projde: každý požadavek a kritérium fáze 4 má procházející test.
-3. Integrační testy pod rolí aplikace: smazání služby odmítnuto, neplatný rozvrh a pravidla mimo rozsah odmítnuty databází i mimo aplikaci.
+3. Integrační testy pod rolí aplikace: smazání služby s rezervacemi odmítnuto, neplatný rozvrh a pravidla mimo rozsah odmítnuty databází i mimo aplikaci.
 4. Integrační testy změn nastavení přes nabídku i odeslání: R-02/AK5, R-03/AK3, R-05/AK5, M-8/AK1, R-15/AK1.
 5. Playwright lokálně: majitelka přidá službu, změní pracovní dobu dne a deaktivuje službu; klientská stránka změnu hned ukáže.
-6. Vložená chyba do každé nové kontroly (rozsah, audit, zámek, právo DELETE) nějaký test chytí; ověřím na vzorku a zapíšu.
+6. Vložené chyby (rozsah o 1, audit vypnutý, zámek vypnutý, opakované odeslání až po kontrole služby, snímek čtený ze služby) nějaký test chytí; vypíšu všechny provedené a výsledek zapíšu.
 7. Na veřejné adrese projdou testy jen pro čtení a Tomáš ručně ověří změnu nastavení v nabídce.
 
 ## Kroky
@@ -86,12 +118,12 @@ Stávající kritéria fáze 4 zůstávají: R-02/AK5, R-03/AK3, R-05/AK5.
 | 1 | Rozhodnutí a kritéria | čeká na Tomáše | Odpovědi 36–40, kritéria do spec.md, druhý názor Codexu k T1–T9. | Kritéria ve spec.md, rozhodnutí v tomto plánu |
 | 2 | Dokumentace | ověřování | Context7: Next.js (serverové akce s formulářem, obnovení stránky po změně při `cacheComponents`), Drizzle (update, vlastní migrace), Zod (čísla, výčty, časy), PostgreSQL (změna kontroly, čas 24:00 v typu `time`). | Fakta v decisions.md |
 | 3 | Oprava kontroly rozvrhu a migrace | práce | Migrace 0006 (rozvrh, rozsahy), kontrola starých dat v `db:setup-deployed`, test „selže celá“. | Test odmítnutí i mimo aplikaci, lokální commit |
-| 4 | Služby | práce | Přidat, upravit, deaktivovat (aktivovat), práva bez DELETE, audit, zámek. | Integrační testy M-7, R-15, L-1/AK4; commit |
-| 5 | Nastavení | práce | Uložit rozvrh a pravidla (kontaktní telefon), práva UPDATE, audit, zámek. | Integrační testy M-8, R-02/AK5, R-03/AK3, R-05/AK5; commit |
-| 6 | Snímek služby | práce | Podle otázky 37: sloupce v rezervaci, migrace s doplněním, čtení ze snímku. | Test R-13/AK1; commit |
+| 4 | Snímek služby a zámek | práce | Sloupce snímku v rezervaci, migrace s doplněním a kontrolou délky, opakované odeslání nejdřív podle `formToken`, zámek přesunout do `src/db`. | Testy R-13/AK1, R-15/AK3 (část bez deaktivace); commit |
+| 5 | Služby | práce | Přidat, upravit, deaktivovat, aktivovat, smazat nepoužitou (otázka 41), práva, audit, zámek. | Integrační testy M-7, R-15, L-1/AK4; commit |
+| 6 | Nastavení | práce | Uložit rozvrh, pravidla a kontaktní telefon, práva UPDATE, audit, zámek, testy nastavení zvlášť. | Integrační testy M-8, R-02/AK5, R-03/AK3, R-05/AK5; commit |
 | 7 | Obrazovky správy | práce | `/sprava/sluzby`, `/sprava/nastaveni`, odkazy, texty v cs.ts. | Build projde; commit |
 | 8 | Testy a kontrola | ověřování | Playwright lokálně, `--phase 4`, vložené chyby na vzorku. | Vše zelené, vložené chyby chycené |
-| 9 | Databáze na internetu | čeká na Tomáše | `npm run db:setup-deployed` (kontrola dat, migrace 0006–0007, práva). | Skript skončí ✔ |
+| 9 | Databáze na internetu | čeká na Tomáše | `npm run db:setup-deployed` (kontrola dat, migrace, práva) a hned potom push: do nasazení nového kódu rezervace na webu nefunguje (snímek služby), Tomáš mezitím nerezervuje. | Skript skončí ✔ |
 | 10 | Push a nasazení | čeká na Tomáše | Push na „push“, CI, Vercel. | CI zelené, Vercel nasadil |
 | 11 | Ověření na internetu | čeká na Tomáše | Testy jen pro čtení; Tomáš změní pracovní dobu dne, ověří nabídku a vrátí ji. | Testy projdou, Tomáš potvrdí |
 | 12 | Review Codexem | ověřování | Rozsahy a hranice, práva, audit, souběh, odchylky od spec, nadbytečný kód. | Žádný otevřený nález vysoké závažnosti |
@@ -103,10 +135,10 @@ Lokální commit po každém kroku 3–7 se zelenou kontrolou. Push až po kroku
 
 ## Rizika
 
-- Testy mění společná nastavení: test, který zapomene vrátit výchozí hodnoty, rozbije jiné testy náhodně podle pořadí. Proto jeden soubor, běh za sebou, vrácení v `afterEach` a kontrola výchozích hodnot na začátku ostatních souborů.
+- Testy mění společná nastavení a Vitest pouští soubory souběžně: rozbijí jiné testy náhodně. Proto testy nastavení zvlášť (viz doplnění po Codexu) a vrácení výchozích hodnot po každém testu.
 - Migrace 0006 selže, pokud data na Neonu nevyhoví novým kontrolám (např. služba z fáze 2 s cenou mimo rozsah). Proto kontrola předem (T4).
-- Majitelka si může nastavit pracovní dobu přes noční hodiny, takže poprvé půjde narazit na hodinu přechodu času (2:00–3:00). Ochrana z fáze 3 (R-16/AK4) to pokrývá, při rozvrhu přes noc ji ověří test.
-- Úprava služby bez snímku (pokud otázka 37 dopadne „ne“) přepíše historii v přehledu majitelky až do fáze 5.
+- Majitelka si může nastavit pracovní dobu přes noční hodiny, takže poprvé půjde narazit na hodinu přechodu času (2:00–3:00). Ochrana z fáze 3 (R-16/AK4) to pokrývá, ověří ji test s rozvrhem 0:00–4:00 v den přechodu.
+- Krátký výpadek rezervací mezi migrací na Neonu a nasazením kódu (snímek služby). Přijato pro ukázku, krok 9.
 
 ## Čas (jen pro nás)
 

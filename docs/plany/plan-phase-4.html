@@ -53,13 +53,12 @@
     subtitle: "Majitelka si sama spravuje služby, rozvrh a pravidla rezervací. Každá změna se hned projeví v nabídce a zapíše do auditního logu. Databáze odmítne neplatný rozvrh i mimo aplikaci.",
     phases: [
       { name: "Rozhodnutí a kritéria", type: "wait", lines: [
-        "Otázka 36: kritéria a rozsahy (délka a cena služby, pauzy, interval, uzávěrka, nejzazší termín).",
-        "Otázka 37: snímek názvu a ceny služby v rezervaci už teď.",
-        "Otázka 38: znovu aktivovat deaktivovanou službu.",
-        "Otázka 39: kontaktní telefon do nastavení, limit na telefon až ve fázi 5.",
-        "Otázka 40: změna rozvrhu přes existující rezervace (návrh: zatím bez upozornění).",
-        "Druhý názor Codexu na technická rozhodnutí T1–T9.",
-        "Zapsat kritéria do spec.md a rozhodnutí do plánu."
+        "Otázky 36–40 zodpovězené (souhlas).",
+        "Druhý názor Codexu hotový, nálezy ověřené a v plánu.",
+        "Otázka 41: smazat jen službu bez rezervací – čeká na odpověď.",
+        "Uzávěrka: na obrazovce věta s příkladem („v úterý do 18:00“).",
+        "Upozornění na rezervace mimo nový rozvrh až ve fázi 6, bez předělávky.",
+        "Zapsat kritéria do spec.md."
       ] },
       { name: "Dokumentace", type: "check", lines: [
         "Next.js: formuláře se serverovou akcí, obnovení stránky po uložení.",
@@ -77,10 +76,18 @@
         "Test: s porušujícími daty migrace selže celá.",
         "Lokální commit."
       ] },
+      { name: "Snímek služby a zámek", type: "work", lines: [
+        "Rezervace si uloží název, délku a cenu služby (tvoje OK k otázce 37).",
+        "Musí být dřív, než půjde službu upravit, jinak by staré rezervace dostaly nový název.",
+        "Migrace doplní snímek stávajícím rezervacím a zkontroluje délku.",
+        "Opakované odeslání vrátí původní rezervaci i po změně služby (nález Codexu).",
+        "Zámek proti souběhu přesunout tam, kde ho smí použít všechny moduly.",
+        "Test: úprava služby starou rezervaci nezmění; commit."
+      ] },
       { name: "Služby", type: "work", lines: [
-        "Přidat, upravit, deaktivovat (a znovu aktivovat podle otázky 38).",
+        "Přidat, upravit, deaktivovat, znovu aktivovat.",
+        "Smazat jen službu bez rezervací (podle otázky 41), hlídá databáze.",
         "Kontrola vstupu: název, popis, délka, cena v rozsahu.",
-        "Smazat nejde ani v databázi (aplikace nemá právo mazat).",
         "Deaktivovaná služba se nenabízí a odeslání na ni neprojde.",
         "Auditní záznam se stavem před a po ve stejné transakci.",
         "Stejný zámek jako rezervace (žádná rezervace na právě vypnutou službu).",
@@ -89,18 +96,12 @@
       { name: "Nastavení", type: "work", lines: [
         "Uložit rozvrh všech 7 dnů najednou.",
         "Uložit pravidla: pauzy, interval, uzávěrka, nejzazší termín.",
-        "Kontaktní telefon podle otázky 39.",
+        "Kontaktní telefon (český formát).",
+        "U uzávěrky věta s příkladem pro zvolenou hodinu.",
         "Auditní záznam jen se změněnými hodnotami.",
         "Testy: změna intervalu na 15 min, uzávěrky na 12:00, termínu na 30 dní, pauzy 0 a 60.",
-        "Testy měnící nastavení v jednom souboru, po sobě vrátí výchozí hodnoty.",
+        "Testy měnící nastavení poběží zvlášť, ne souběžně s ostatními.",
         "Lokální commit."
-      ] },
-      { name: "Snímek služby v rezervaci", type: "work", lines: [
-        "Jen když na otázku 37 odpovíš ano.",
-        "Rezervace si uloží název, délku a cenu služby.",
-        "Migrace doplní stávajícím rezervacím hodnoty z jejich služby.",
-        "Přehled majitelky a potvrzení čtou uložené hodnoty.",
-        "Test: úprava služby starou rezervaci nezmění; commit."
       ] },
       { name: "Obrazovky správy", type: "work", lines: [
         "Stránka Služby: seznam včetně neaktivních, nová, úprava, deaktivace.",
@@ -121,6 +122,7 @@
         "Spustíš npm run db:setup-deployed (žádné nové heslo).",
         "Skript nejdřív ověří, že stará data vyhoví novým kontrolám.",
         "Pak migrace a nová práva pro účet aplikace.",
+        "Hned potom push: do nasazení rezervace na webu nefunguje, nerezervuj.",
         "Hotovo, když skript skončí ✔."
       ] },
       { name: "Push a nasazení", type: "wait", lines: [
