@@ -4,7 +4,7 @@ Diagram: [plan-phase-3.html](plan-phase-3.html)
 
 ## Kde navázat (stav 2026-11-07)
 
-- Fáze 2 uzavřena 2026-11-07. Plán fáze 3 napsán. Tomáš odpověděl (2026-11-07): 32 uzávěrka v neděli večer je v pořádku (kalendářní den); 33 pauza kolem blokace se neřeší. Druhý názor Codexu na T1–T8 hotový a zapsaný níže. Další: OK k otázce 34 (kritéria do spec.md), pak krok 2.
+- Fáze 2 uzavřena 2026-11-07. Plán fáze 3 napsán. Tomáš odpověděl (2026-11-07): 32 uzávěrka v neděli večer je v pořádku (kalendářní den); 33 pauza kolem blokace se neřeší. Druhý názor Codexu na T1–T8 hotový a zapsaný níže. 34 ano: kritéria zapsána do spec.md. Krok 1 hotový. Další: krok 2 (dokumentace).
 - Ověřeno před plánem (2026-11-07): Neon podporuje `btree_gist` (dokumentace Neonu, seznam rozšíření, přes Context7), ale není potřeba: vyloučení překryvu nad `tstzrange` s podmínkou `status <> 'cancelled'` funguje bez něj (lokální PostgreSQL, pokus v transakci vrácené zpět: sousední rezervace 9–10 a 10–11 projdou, zrušená nepřekáží, překryv o minutu skončí chybou 23P01).
 - Otázky Tomášovi číslovat od 35.
 
@@ -18,17 +18,7 @@ R-01 obsazený čas a překryv, R-02 mezery, R-03 interval začátků, R-04 prac
 
 ## Kritéria
 
-Jsou ve spec.md: R-01/AK1–8, R-02/AK1–4, R-03/AK1–2, R-04/AK1–3, R-05/AK1–4 a AK6, R-16/AK1–3. Chybí kritérium pro F-3 a hranice, které při kontrole spec ve fázi 1 našel subagent. Návrh (krok 1, do spec.md po Tomášově OK):
-
-- F-3/AK1: Výběr dne ukáže dny od zítřka do nejzazšího termínu; po výběru dne se ukážou jen volné časy jako tlačítka, obsazené ani nedostupné se nezobrazí.
-- R-01/AK9: Zrušená rezervace neobsazuje čas ani mezeru R-02 (po zrušení se znovu nabízí i čas, který blokovala pauza).
-- R-02/AK5: Pauza u nás nastavená na 15 min: masáž 9:00–10:00 u nás a další u nás od 10:00 neprojde, od 10:30 projde (s intervalem 30).
-- R-02/AK6: Mezi masáží a blokací se pauza nevyžaduje (otázka 33).
-- R-03/AK3: Rezervace, která končí mimo mřížku (např. 10:00–10:45), neposune mřížku: další nabízený začátek je nejbližší čas mřížky po skončení a pauze.
-- R-04/AK4: Služba delší než pracovní doba dne nenabídne žádný čas; celodenní blokace taky ne.
-- R-05/AK7: Uzávěrka se počítá podle kalendářního dne, i přes víkend a zavřené dny (otázka 32).
-- R-05/AK8: Je-li den „dnes + 90“ zavřený, nenabídne se nic a den 91 se nenabídne ani tak.
-- R-16/AK4: V den přechodu na letní (2026-03-29) a zimní čas (2026-10-25) se nabízí stejná mřížka v pražském čase jako v jiné dny.
+Všechna ve spec.md (schváleno Tomášem 2026-11-07, otázka 34): R-01/AK1–9, R-02/AK1–4 a AK6–7, R-03/AK1–2 a AK4, R-04/AK1–4, R-05/AK1–4 a AK6–8, R-16/AK1–4, F-3/AK1. Nová kritéria dostala čísla za kritérii fáze 4, která už ve spec byla (R-02/AK5, R-03/AK3, R-05/AK5).
 
 Rozsahy nastavení (pauza u nás, interval) patří k obrazovce nastavení ve fázi 4, ne sem.
 
@@ -69,7 +59,7 @@ Rozsahy nastavení (pauza u nás, interval) patří k obrazovce nastavení ve f�
 
 | # | Krok | Typ | Co se děje | Hotovo, když |
 |---|---|---|---|---|
-| 1 | Rozhodnutí a kritéria | čeká na Tomáše | Odpovědi 32–34, kritéria do spec.md, Codex k T1–T8. | Kritéria ve spec.md, rozhodnutí v tomto plánu |
+| 1 | Rozhodnutí a kritéria | hotovo | Odpovědi 32–34, kritéria do spec.md, Codex k T1–T8. | Kritéria ve spec.md, rozhodnutí v tomto plánu |
 | 2 | Dokumentace | ověření | Context7: Drizzle (vlastní migrace, tabulky), PostgreSQL (vyloučení překryvu, zámky `pg_advisory_xact_lock`), Next.js (`searchParams` s `cacheComponents`). | Fakta v decisions.md |
 | 3 | Modul nastavení | moje práce | Tabulky rozvrhu, pravidel a blokací, migrace s výchozími hodnotami, čtení přes `api.ts` s předanou transakcí, práva role `massage_runtime`. | Integrační test čtení, test práv |
 | 4 | Pravidla dostupnosti | moje práce | Čistá funkce volných časů (R-01 až R-05, R-16), testy hranic v doméně. | Doménové testy všech kritérií |

@@ -67,20 +67,25 @@ Každé pravidlo má číslo. Testy se na čísla odkazují.
 | R-01/AK6 | Překrývající se zápis dvou rezervací odmítne i databáze, když ho aplikace nezastaví (zápis obcházející aplikační kontrolu skončí chybou). | 3 |
 | R-01/AK7 | Dvě současná odeslání na stejný čas: uloží se právě jedno. | 3 |
 | R-01/AK8 | Dvě současná odeslání na sousední časy, které spolu porušují mezeru R-02: uloží se právě jedno. | 3 |
+| R-01/AK9 | Zrušená rezervace neobsazuje čas ani mezeru R-02: po zrušení se znovu nabízí i čas, který blokovala její pauza. | 3 |
 | R-02 | Mezi dvěma po sobě jdoucími masážemi musí být mezera. Když je aspoň jedna z nich u klienta, mezera je aspoň „pauza na přesun“ (nastavitelná 0–60 min, výchozí 30). Když jsou obě u nás, mezera je aspoň „pauza u nás“ (výchozí 0). Před první a po poslední masáži dne se mezera nevyžaduje. | 3 |
 | R-02/AK1 | Obě masáže u nás, pauza u nás 0: masáž 9:00–10:00 a další od 10:00 projdou. | 3 |
 | R-02/AK2 | Aspoň jedna masáž u klienta, pauza na přesun 30: mezera 29 minut neprojde, 30 minut projde. | 3 |
 | R-02/AK3 | Pauza na přesun platí v obou směrech: u klienta → u nás i u nás → u klienta. | 3 |
 | R-02/AK4 | Masáž u klienta hned na začátku a hned na konci pracovní doby projde (před první a po poslední masáži dne se mezera nevyžaduje). | 3 |
 | R-02/AK5 | Pauzu na přesun lze nastavit na 0 i 60 minut; 61 minut a záporná hodnota se neuloží. | 4 |
+| R-02/AK6 | Pauza u nás 15 min, interval 30: po masáži u nás 9:00–10:00 se další masáž u nás od 10:00 nenabídne a neprojde, od 10:30 projde. | 3 |
+| R-02/AK7 | Mezi masáží a blokací se pauza nevyžaduje: masáž u klienta končící ve 12:00 projde i před blokací od 12:00 (Tomáš 2026-11-07). | 3 |
 | R-03 | Masáž může začínat jen v časech podle intervalu začátků (výchozí 30 min: 9:00, 9:30, 10:00…). | 3 |
 | R-03/AK1 | S intervalem 30 min se nabízí 9:00 a 9:30; 9:15 se nenabízí a odeslání na 9:15 neprojde. | 3 |
 | R-03/AK2 | Interval se počítá od začátku pracovní doby daného dne: při začátku v 9:15 se nabízí 9:15, 9:45… | 3 |
 | R-03/AK3 | Po změně intervalu na 15 min se nabízí i 9:15. | 4 |
+| R-03/AK4 | Rezervace končící mimo mřížku neposune mřížku: po rezervaci 10:00–10:45 (pauza 0) je další nabízený začátek 11:00. | 3 |
 | R-04 | Celá služba musí ležet v pracovní době daného dne. | 3 |
 | R-04/AK1 | Služba 60 min, pracovní doba 9:00–17:00: začátek 16:00 projde, 16:30 neprojde. | 3 |
 | R-04/AK2 | Začátek přesně v 9:00 projde; čas před začátkem pracovní doby se nenabízí a odeslání na něj neprojde. | 3 |
 | R-04/AK3 | Zavřený den nenabízí žádný čas. | 3 |
+| R-04/AK4 | Služba delší než pracovní doba dne ani den s celodenní blokací nenabídne žádný čas. | 3 |
 | R-05 | Klient rezervuje nejpozději den předem do 18:00 (hodina nastavitelná) a nejdál 90 dní dopředu (nastavitelné). | 3 |
 | R-05/AK1 | Rezervace na zítřek odeslaná dnes v 17:59 projde. | 3 |
 | R-05/AK2 | Rezervace na zítřek odeslaná dnes v 18:00 neprojde. | 3 |
@@ -88,6 +93,8 @@ Každé pravidlo má číslo. Testy se na čísla odkazují.
 | R-05/AK4 | Rezervace na den „dnes + 90 dní“ projde, na „dnes + 91 dní“ neprojde. | 3 |
 | R-05/AK5 | Po změně uzávěrky na 12:00 projde odeslání v 11:59 a neprojde v 12:00; po změně nejzazšího termínu na 30 dní projde 30. den a neprojde 31. | 4 |
 | R-05/AK6 | Všechny hranice se počítají v čase Europe/Prague, i v den přechodu na letní a zimní čas (R-16). | 3 |
+| R-05/AK7 | Uzávěrka se počítá podle kalendářního dne, i přes víkend a zavřené dny: rezervace na pondělí odeslaná v neděli v 17:59 projde, v 18:00 neprojde (Tomáš 2026-11-07). | 3 |
+| R-05/AK8 | Je-li den „dnes + 90 dní“ zavřený, nenabídne se žádný čas; den „dnes + 91 dní“ se nenabídne ani tak. | 3 |
 | R-06 | Na jeden telefon smí být přes web nejvýš 2 budoucí rezervace ve stavu `čeká` nebo `potvrzená` (nastavitelné). Platí i při dvou současných odesláních. | 5 |
 | R-07 | Majitelka smí při ručním zápisu porušit R-03 až R-06; aplikace ji upozorní. R-01 (překryv) porušit nesmí. | 6 |
 | R-08 | Telefon jen český, kontrolovaný formát. U chyby hláška s kontaktem na majitelku. | 5 |
@@ -102,6 +109,7 @@ Každé pravidlo má číslo. Testy se na čísla odkazují.
 | R-16/AK1 | Rezervace na 10:00 pražského času se uloží jako 9:00 UTC v zimě a 8:00 UTC v létě a zobrazí se zpět jako 10:00. | 3 |
 | R-16/AK2 | Rezervace v den přechodu na letní čas (poslední neděle v březnu) i na zimní čas (poslední neděle v říjnu) se zobrazí v čase, který klient zvolil. | 3 |
 | R-16/AK3 | Rezervace vytvořená v zimě na letní termín (a naopak) se zobrazí v původně zvoleném pražském čase. | 3 |
+| R-16/AK4 | Ve dnech přechodu (2026-03-29, 2026-10-25) se nabízí stejná mřížka v pražském čase jako v jiné dny; čas, který v Praze neexistuje nebo se opakuje, se nenabízí. | 3 |
 | R-17 | Nepotvrzená rezervace se nikdy neruší automaticky. | 6 |
 | R-18 | Ochrana proti robotům: ALTCHA (bez externí služby) a omezení počtu odeslání na serveru. Senior nesmí řešit žádnou hádanku. | 5 |
 | R-19 | Patička každé stránky: „Ukázkový projekt – rezervace nejsou skutečné.“ | 2 |
@@ -115,6 +123,7 @@ Každé pravidlo má číslo. Testy se na čísla odkazují.
 | F-1/AK1 | Úvodní stránka ukáže aktivní službu: název, popis, délku a cenu. Cena a délka rezervace se berou z databáze, ne z formuláře. | 2 |
 | F-2 | Výběr místa (u nás / u klienta). | 5 |
 | F-3 | Výběr dne. Zobrazí se jen volné časy jako velká tlačítka; obsazené se nezobrazují. | 3 |
+| F-3/AK1 | Klient vybere službu a den (od zítřka do nejzazšího termínu); zobrazí se jen volné časy pro tuto službu jako tlačítka, obsazené ani nedostupné se nezobrazí. | 3 |
 | F-4 | Formulář: jméno, telefon, adresa (jen u klienta), poznámka (třeba „budou dvě osoby“). | 5 |
 | F-5 | Odeslání. Ověření ALTCHA proběhne samo („Ověřujeme…“). | 5 |
 | F-6 | Potvrzení na obrazovce: shrnutí, „Rezervace čeká na potvrzení, ozveme se vám telefonicky“, kontakt pro zrušení. | 2 |
