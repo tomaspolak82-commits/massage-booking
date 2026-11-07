@@ -15,6 +15,7 @@
 /.arch-sandbox/
 /test-results/
 /playwright-report/
+/.reports/
 
 # next.js
 /.next/

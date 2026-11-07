@@ -6,7 +6,7 @@ describe("checkDatabase", () => {
     vi.unstubAllEnvs();
   });
 
-  it("runs only against a test database (spec R-20)", () => {
+  it("R-20 runs only against a test database", () => {
     expect(new URL(process.env.DATABASE_URL ?? "").pathname).toMatch(/_test$/);
   });
 

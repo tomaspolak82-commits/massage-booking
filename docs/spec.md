@@ -49,49 +49,88 @@ Pro rozšíření se nic nepřipravuje dopředu (žádná prázdná pole, tabulk
 
 Každé pravidlo má číslo. Testy se na čísla odkazují.
 
-| ID | Pravidlo |
-|---|---|
-| R-01 | Obsazený čas tvoří rezervace ve stavu `čeká na potvrzení` i `potvrzená` a blokace. Zrušená rezervace termín uvolní. Rezervace a blokace se nesmí překrývat; překryv hlídá i databáze, ne jen aplikace. Mezery mezi masážemi viz R-02 (hlídá aplikace v rámci jedné transakce, aby nepropustila ani dvě současná odeslání). |
-| R-02 | Mezi dvěma po sobě jdoucími masážemi musí být mezera. Když je aspoň jedna z nich u klienta, mezera je aspoň „pauza na přesun“ (nastavitelná 0–60 min, výchozí 30). Když jsou obě u nás, mezera je aspoň „pauza u nás“ (výchozí 0). Před první a po poslední masáži dne se mezera nevyžaduje. |
-| R-03 | Masáž může začínat jen v časech podle intervalu začátků (výchozí 30 min: 9:00, 9:30, 10:00…). |
-| R-04 | Celá služba musí ležet v pracovní době daného dne. |
-| R-05 | Klient rezervuje nejpozději den předem do 18:00 (hodina nastavitelná) a nejdál 90 dní dopředu (nastavitelné). |
-| R-06 | Na jeden telefon smí být přes web nejvýš 2 budoucí rezervace ve stavu `čeká` nebo `potvrzená` (nastavitelné). Platí i při dvou současných odesláních. |
-| R-07 | Majitelka smí při ručním zápisu porušit R-03 až R-06; aplikace ji upozorní. R-01 (překryv) porušit nesmí. |
-| R-08 | Telefon jen český, kontrolovaný formát. U chyby hláška s kontaktem na majitelku. |
-| R-09 | Adresa je povinná jen u místa „u klienta“. Jméno a telefon vždy, poznámka nepovinně. |
-| R-10 | Klient přes web nic neruší ani nemění. Zrušení po telefonu nebo SMS majitelce, provede ho majitelka. |
-| R-11 | Hláška „Rezervace přijata“ se ukáže, až když databáze potvrdí uložení. Při chybě srozumitelná hláška a kontakt. Opakované odeslání (dvojklik, opakování po výpadku) nevytvoří druhou rezervaci. |
-| R-12 | Klientská část nikdy nedostane údaje o cizích rezervacích ani blokacích, ani skryté v kódu stránky. Dostane jen volné časy. Den bez volného času zobrazí jen „V tento den není volný termín“, bez důvodu a bez údajů. |
-| R-13 | Rezervace si při vzniku uloží název, délku a cenu služby. Pozdější změna služby nebo rozvrhu existující rezervace nemění. |
-| R-14 | (Jen správa.) Blokace přes existující rezervace: aplikace upozorní majitelku a vypíše dotčené rezervace (jméno, čas, telefon). Nic sama neruší. |
-| R-15 | Službu nelze smazat, jen deaktivovat. Neaktivní služba se klientům nenabízí. |
-| R-16 | Časy se ukládají v jednotném světovém čase (UTC) a zobrazují v čase Europe/Prague. Přechod na letní a zimní čas nesmí posunout žádnou rezervaci. |
-| R-17 | Nepotvrzená rezervace se nikdy neruší automaticky. |
-| R-18 | Ochrana proti robotům: ALTCHA (bez externí služby) a omezení počtu odeslání na serveru. Senior nesmí řešit žádnou hádanku. |
-| R-19 | Patička každé stránky: „Ukázkový projekt – rezervace nejsou skutečné.“ |
-| R-20 | Testy nikdy nezapisují do databáze nasazené ukázky. Testy proti veřejné adrese jen čtou. |
+**Čísla a testy (platí pro všechny tabulky požadavků v této specifikaci):**
+- Předpony: R- pravidla (kap. 5), F- klientská část (kap. 6), M- správa (kap. 7), L- logy (kap. 9), Z- zabezpečení (kap. 10), N- nefunkční požadavky (kap. 13).
+- Akceptační kritérium (AK) je řádek s číslem `R-05/AK2` hned pod svým požadavkem. Popisuje jeden ověřitelný případ, hlavně hranice. Kritéria se doplňují nejpozději na začátku fáze, do které požadavek patří.
+- Sloupec **Fáze** říká, ve které fázi (kap. 14) musí mít požadavek test. Je jediným zdrojem tohoto přiřazení. Kritérium patří do fáze ve svém vlastním řádku (např. kritérium o změně nastavení až do fáze 4).
+- Test odkazuje číslem na začátku svého názvu: `test("R-05/AK2 rejects a booking for tomorrow sent at 18:00", …)`. Jeden test smí uvést víc čísel. Požadavek s kritérii je pokrytý, až když má test každé jeho kritérium.
+- Matici požadavků vypisuje a hlídá `npm run check:requirements` (součást `npm run check`).
+
+| ID | Pravidlo | Fáze |
+|---|---|---|
+| R-01 | Obsazený čas tvoří rezervace ve stavu `čeká na potvrzení` i `potvrzená` a blokace. Zrušená rezervace termín uvolní. Rezervace a blokace se nesmí překrývat; překryv hlídá i databáze, ne jen aplikace. Mezery mezi masážemi viz R-02 (hlídá aplikace v rámci jedné transakce, aby nepropustila ani dvě současná odeslání). | 3 |
+| R-01/AK1 | Rezervace ve stavu `čeká na potvrzení` obsadí svůj čas: jinému klientovi se nenabídne a odeslání na něj neprojde. | 3 |
+| R-01/AK2 | Potvrzená rezervace obsadí čas stejně jako čekající. | 3 |
+| R-01/AK3 | Blokace obsadí čas stejně jako rezervace. | 3 |
+| R-01/AK4 | Po zrušení rezervace se její čas znovu nabízí. | 3 |
+| R-01/AK5 | Rezervace končící v 10:00 a další začínající v 10:00 se nepřekrývají (při pauze 0 projdou obě); překryv o 1 minutu neprojde. | 3 |
+| R-01/AK6 | Překrývající se zápis odmítne i databáze, když ho aplikace nezastaví (zápis obcházející aplikační kontrolu skončí chybou). | 3 |
+| R-01/AK7 | Dvě současná odeslání na stejný čas: uloží se právě jedno. | 3 |
+| R-01/AK8 | Dvě současná odeslání na sousední časy, které spolu porušují mezeru R-02: uloží se právě jedno. | 3 |
+| R-02 | Mezi dvěma po sobě jdoucími masážemi musí být mezera. Když je aspoň jedna z nich u klienta, mezera je aspoň „pauza na přesun“ (nastavitelná 0–60 min, výchozí 30). Když jsou obě u nás, mezera je aspoň „pauza u nás“ (výchozí 0). Před první a po poslední masáži dne se mezera nevyžaduje. | 3 |
+| R-02/AK1 | Obě masáže u nás, pauza u nás 0: masáž 9:00–10:00 a další od 10:00 projdou. | 3 |
+| R-02/AK2 | Aspoň jedna masáž u klienta, pauza na přesun 30: mezera 29 minut neprojde, 30 minut projde. | 3 |
+| R-02/AK3 | Pauza na přesun platí v obou směrech: u klienta → u nás i u nás → u klienta. | 3 |
+| R-02/AK4 | Masáž u klienta hned na začátku a hned na konci pracovní doby projde (před první a po poslední masáži dne se mezera nevyžaduje). | 3 |
+| R-02/AK5 | Pauzu na přesun lze nastavit na 0 i 60 minut; 61 minut a záporná hodnota se neuloží. | 4 |
+| R-03 | Masáž může začínat jen v časech podle intervalu začátků (výchozí 30 min: 9:00, 9:30, 10:00…). | 3 |
+| R-03/AK1 | S intervalem 30 min se nabízí 9:00 a 9:30; 9:15 se nenabízí a odeslání na 9:15 neprojde. | 3 |
+| R-03/AK2 | Interval se počítá od začátku pracovní doby daného dne: při začátku v 9:15 se nabízí 9:15, 9:45… | 3 |
+| R-03/AK3 | Po změně intervalu na 15 min se nabízí i 9:15. | 4 |
+| R-04 | Celá služba musí ležet v pracovní době daného dne. | 3 |
+| R-04/AK1 | Služba 60 min, pracovní doba 9:00–17:00: začátek 16:00 projde, 16:30 neprojde. | 3 |
+| R-04/AK2 | Začátek přesně v 9:00 projde; čas před začátkem pracovní doby se nenabízí a odeslání na něj neprojde. | 3 |
+| R-04/AK3 | Zavřený den nenabízí žádný čas. | 3 |
+| R-05 | Klient rezervuje nejpozději den předem do 18:00 (hodina nastavitelná) a nejdál 90 dní dopředu (nastavitelné). | 3 |
+| R-05/AK1 | Rezervace na zítřek odeslaná dnes v 17:59 projde. | 3 |
+| R-05/AK2 | Rezervace na zítřek odeslaná dnes v 18:00 neprojde. | 3 |
+| R-05/AK3 | Rezervace na dnešek neprojde v žádnou hodinu. | 3 |
+| R-05/AK4 | Rezervace na den „dnes + 90 dní“ projde, na „dnes + 91 dní“ neprojde. | 3 |
+| R-05/AK5 | Po změně uzávěrky na 12:00 projde odeslání v 11:59 a neprojde v 12:00; po změně nejzazšího termínu na 30 dní projde 30. den a neprojde 31. | 4 |
+| R-05/AK6 | Všechny hranice se počítají v čase Europe/Prague, i v den přechodu na letní a zimní čas (R-16). | 3 |
+| R-06 | Na jeden telefon smí být přes web nejvýš 2 budoucí rezervace ve stavu `čeká` nebo `potvrzená` (nastavitelné). Platí i při dvou současných odesláních. | 5 |
+| R-07 | Majitelka smí při ručním zápisu porušit R-03 až R-06; aplikace ji upozorní. R-01 (překryv) porušit nesmí. | 6 |
+| R-08 | Telefon jen český, kontrolovaný formát. U chyby hláška s kontaktem na majitelku. | 5 |
+| R-09 | Adresa je povinná jen u místa „u klienta“. Jméno a telefon vždy, poznámka nepovinně. | 5 |
+| R-10 | Klient přes web nic neruší ani nemění. Zrušení po telefonu nebo SMS majitelce, provede ho majitelka. | 5 |
+| R-11 | Hláška „Rezervace přijata“ se ukáže, až když databáze potvrdí uložení. Při chybě srozumitelná hláška a kontakt. Opakované odeslání (dvojklik, opakování po výpadku) nevytvoří druhou rezervaci. | 5 |
+| R-12 | Klientská část nikdy nedostane údaje o cizích rezervacích ani blokacích, ani skryté v kódu stránky. Dostane jen volné časy. Den bez volného času zobrazí jen „V tento den není volný termín“, bez důvodu a bez údajů. | 5 |
+| R-13 | Rezervace si při vzniku uloží název, délku a cenu služby. Pozdější změna služby nebo rozvrhu existující rezervace nemění. | 5 |
+| R-14 | (Jen správa.) Blokace přes existující rezervace: aplikace upozorní majitelku a vypíše dotčené rezervace (jméno, čas, telefon). Nic sama neruší. | 6 |
+| R-15 | Službu nelze smazat, jen deaktivovat. Neaktivní služba se klientům nenabízí. | 4 |
+| R-16 | Časy se ukládají v jednotném světovém čase (UTC) a zobrazují v čase Europe/Prague. Přechod na letní a zimní čas nesmí posunout žádnou rezervaci. | 3 |
+| R-16/AK1 | Rezervace na 10:00 pražského času se uloží jako 9:00 UTC v zimě a 8:00 UTC v létě a zobrazí se zpět jako 10:00. | 3 |
+| R-16/AK2 | Rezervace v den přechodu na letní čas (poslední neděle v březnu) i na zimní čas (poslední neděle v říjnu) se zobrazí v čase, který klient zvolil. | 3 |
+| R-16/AK3 | Rezervace vytvořená v zimě na letní termín (a naopak) se zobrazí v původně zvoleném pražském čase. | 3 |
+| R-17 | Nepotvrzená rezervace se nikdy neruší automaticky. | 6 |
+| R-18 | Ochrana proti robotům: ALTCHA (bez externí služby) a omezení počtu odeslání na serveru. Senior nesmí řešit žádnou hádanku. | 5 |
+| R-19 | Patička každé stránky: „Ukázkový projekt – rezervace nejsou skutečné.“ | 2 |
+| R-20 | Testy nikdy nezapisují do databáze nasazené ukázky. Testy proti veřejné adrese jen čtou. | 1 |
 
 ## 6. Klientská část
 
-1. Výběr služby (název, popis, délka, cena).
-2. Výběr místa (u nás / u klienta).
-3. Výběr dne. Zobrazí se jen volné časy jako velká tlačítka; obsazené se nezobrazují.
-4. Formulář: jméno, telefon, adresa (jen u klienta), poznámka (třeba „budou dvě osoby“).
-5. Odeslání. Ověření ALTCHA proběhne samo („Ověřujeme…“).
-6. Potvrzení na obrazovce: shrnutí, „Rezervace čeká na potvrzení, ozveme se vám telefonicky“, kontakt pro zrušení.
+| ID | Krok | Fáze |
+|---|---|---|
+| F-1 | Výběr služby (název, popis, délka, cena). | 2 |
+| F-2 | Výběr místa (u nás / u klienta). | 5 |
+| F-3 | Výběr dne. Zobrazí se jen volné časy jako velká tlačítka; obsazené se nezobrazují. | 3 |
+| F-4 | Formulář: jméno, telefon, adresa (jen u klienta), poznámka (třeba „budou dvě osoby“). | 5 |
+| F-5 | Odeslání. Ověření ALTCHA proběhne samo („Ověřujeme…“). | 5 |
+| F-6 | Potvrzení na obrazovce: shrnutí, „Rezervace čeká na potvrzení, ozveme se vám telefonicky“, kontakt pro zrušení. | 2 |
 
 ## 7. Správa (majitelka)
 
-- Lišta nad rozvrhem: čekající rezervace s tlačítkem **Potvrdit** přímo v liště. Nepřehlédnutelná.
-- Denní a týdenní přehled. Stavy barevně a vždy s textem.
-- Detail rezervace: potvrdit, zrušit, upravit (úprava se zapíše do auditního logu).
-- Ruční zápis rezervace (R-07).
-- Blokování hodin a celých dnů (R-14).
-- Kartotéka: seznam klientů, karta s kontakty, historie rezervací, soukromé poznámky k masážím (co se masírovalo, na co si dát pozor). Při potvrzení přiřadí rezervaci k existujícímu klientovi, nebo založí nového.
-- Číselník služeb: přidat, upravit, deaktivovat.
-- Rozvrh a nastavení (kapitola 8).
-- Auditní log: čitelný výpis změn.
+| ID | Funkce | Fáze |
+|---|---|---|
+| M-1 | Lišta nad rozvrhem: čekající rezervace s tlačítkem **Potvrdit** přímo v liště. Nepřehlédnutelná. | 6 |
+| M-2 | Denní a týdenní přehled. Stavy barevně a vždy s textem. | 6 |
+| M-3 | Detail rezervace: potvrdit, zrušit, upravit (úprava se zapíše do auditního logu). | 6 |
+| M-4 | Ruční zápis rezervace (R-07). | 6 |
+| M-5 | Blokování hodin a celých dnů (R-14). | 6 |
+| M-6 | Kartotéka: seznam klientů, karta s kontakty, historie rezervací, soukromé poznámky k masážím (co se masírovalo, na co si dát pozor). Při potvrzení přiřadí rezervaci k existujícímu klientovi, nebo založí nového. | 7 |
+| M-7 | Číselník služeb: přidat, upravit, deaktivovat. | 4 |
+| M-8 | Rozvrh a nastavení (kapitola 8). | 4 |
+| M-9 | Auditní log: čitelný výpis změn. | 6 |
 
 ## 8. Nastavení (data, ne kód)
 
@@ -109,17 +148,22 @@ Každá změna nastavení se zapíše do auditního logu.
 
 ## 9. Logy
 
-- **Auditní log** (pro majitelku): kdo, kdy, co, stav před a po, česky a srozumitelně („Změněna pracovní doba ve středu: 9–17 → 10–18“). Zaznamenává rezervace, klienty, služby, rozvrh, blokace a nastavení. Zápis vzniká až po úspěšném uložení. Obsah soukromých poznámek nekopíruje, jen „poznámka změněna“.
-- **Technický log** (pro správce): chyby a pády serveru, bez osobních údajů.
-- **Uložení:** auditní log je tabulka v databázi s indexem podle data a typu záznamu, ne soubor. Prohlíží se po stránkách s filtrem (období, typ, rezervace, klient); nikdy se nenačítá celý. Stejně se v něm hledá i s AI: dotazem na období a typ. Technický log ukládá hosting s dobou uchování (např. 30 dní, ověří se u zvoleného hostingu).
+| ID | Požadavek | Fáze |
+|---|---|---|
+| L-1 | **Auditní log** (pro majitelku): kdo, kdy, co, stav před a po, česky a srozumitelně („Změněna pracovní doba ve středu: 9–17 → 10–18“). Zaznamenává rezervace, klienty, služby, rozvrh, blokace a nastavení. Zápis vzniká až po úspěšném uložení. Obsah soukromých poznámek nekopíruje, jen „poznámka změněna“. | 2 |
+| L-2 | **Technický log** (pro správce): chyby a pády serveru, bez osobních údajů. | 2 |
+| L-3 | **Uložení:** auditní log je tabulka v databázi s indexem podle data a typu záznamu, ne soubor. Prohlíží se po stránkách s filtrem (období, typ, rezervace, klient); nikdy se nenačítá celý. Stejně se v něm hledá i s AI: dotazem na období a typ. Technický log ukládá hosting s dobou uchování (např. 30 dní, ověří se u zvoleného hostingu). | 6 |
 
 ## 10. Bezpečnost a ochrana dat
 
-- Přihlášení majitelky: heslo uložené jen jako otisk (hash), zabezpečená session, omezení pokusů.
-- Každá operace správy ověřuje přihlášení na serveru.
-- Ochrana formulářů proti podvrženým požadavkům z cizích webů.
-- R-12: klient nedostane cizí údaje.
-- Žádné hesla ani klíče v repozitáři.
+| ID | Požadavek | Fáze |
+|---|---|---|
+| Z-1 | Přihlášení majitelky: heslo uložené jen jako otisk (hash), zabezpečená session, omezení pokusů. | 2 |
+| Z-2 | Každá operace správy ověřuje přihlášení na serveru. | 2 |
+| Z-3 | Ochrana formulářů proti podvrženým požadavkům z cizích webů. | 2 |
+| Z-4 | Žádné hesla ani klíče v repozitáři. | 1 |
+
+Klient nedostane cizí údaje: viz R-12.
 
 ## 11. Architektura
 
@@ -150,10 +194,12 @@ Rozhodnuto: TypeScript (strict), Next.js, Tailwind CSS (vlastní téma: barvy, p
 
 ## 13. Nefunkční požadavky
 
-- Mobile-first pro klienty; správa použitelná na počítači i mobilu.
-- Přístupnost WCAG 2.x úroveň AA: velké písmo, kontrast, ovládání klávesnicí, popisky polí, srozumitelné chybové hlášky, informace nikdy jen barvou.
-- Vzhled bez typického AI stylu; výběr z 5 inspirací (skill `bez-ai-stylu`).
-- Jen čeština.
+| ID | Požadavek | Fáze |
+|---|---|---|
+| N-1 | Mobile-first pro klienty; správa použitelná na počítači i mobilu. | 8 |
+| N-2 | Přístupnost WCAG 2.x úroveň AA: velké písmo, kontrast, ovládání klávesnicí, popisky polí, srozumitelné chybové hlášky, informace nikdy jen barvou. | 8 |
+| N-3 | Vzhled bez typického AI stylu; výběr z 5 inspirací (skill `bez-ai-stylu`). | 8 |
+| N-4 | Jen čeština. | 2 |
 
 ## 14. Kvalita a postup
 
@@ -163,13 +209,16 @@ Rozhodnuto: TypeScript (strict), Next.js, Tailwind CSS (vlastní téma: barvy, p
 - **Co není ve specifikaci, nedělá se.** Změna rozsahu = úprava specifikace s Tomášovým OK.
 - Skutečný čas fází se zapisuje jen pro nás.
 
-Fáze (podrobný plán a diagram později):
+Fáze (podrobný plán a diagram později). Které požadavky do fáze patří, určuje jen sloupec Fáze v tabulkách požadavků (kap. 5, 6, 7, 9, 10 a 13); fáze je hotová, až mají všechny její požadavky a jejich kritéria test. Před uzavřením fáze: `npm run check:requirements -- --phase N`.
+
+Uzavřené fáze (mění se jen s Tomášovým OK; jejich požadavky hlídá každý běh kontroly): žádná.
+
 1. Příprava: repozitář, kostra projektu, CI, kontrolní skript, výběr hostingu.
 2. Chodící kostra: jedna služba → rezervace → uložení → majitelka vidí a potvrdí → auditní log → jeden test → nasazeno na internetu.
-3. Dostupnost a rozvrh (R-01 až R-05, R-16).
+3. Dostupnost a rozvrh.
 4. Služby a nastavení v aplikaci.
-5. Rezervace úplně (R-06, R-08 až R-13, R-18).
-6. Správa: přehled, lišta potvrzení, ruční zápis, blokace (R-07, R-14, R-17).
+5. Rezervace úplně.
+6. Správa: přehled, lišta potvrzení, ruční zápis, blokace.
 7. Kartotéka a poznámky.
 8. Vzhled a přístupnost.
 9. Závěrečné review.
