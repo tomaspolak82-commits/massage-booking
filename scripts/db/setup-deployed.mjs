@@ -82,6 +82,16 @@ export async function countOverlappingBookings(connectionString) {
   }
 }
 
+// A migration that adds a rule (check, exclusion, foreign key) fails when existing data already break it.
+// Drizzle runs all pending migrations in one transaction (drizzle-orm pg-core/dialect.js, migrate), so nothing
+// changed; say which rule, never the failed query (it is in the error message). Other errors: null.
+const DATA_RULE_CODES = new Set(["23514", "23P01", "23503"]);
+export function existingDataProblem(error) {
+  const cause = error?.cause ?? error;
+  if (!DATA_RULE_CODES.has(cause?.code)) return null;
+  return `existing data break the rule ${cause.constraint ?? "(unnamed)"} added by a new migration; fix the data first. Nothing changed.`;
+}
+
 async function main() {
   console.log("Deployed database setup. Paste the admin connection string (input is hidden).");
   const adminUrl = normalizeAdminUrl(await askHidden("Admin connection string: "));
@@ -118,7 +128,14 @@ async function main() {
     process.exit(1);
   }
 
-  await migrateDatabase(adminUrl);
+  try {
+    await migrateDatabase(adminUrl);
+  } catch (error) {
+    const problem = existingDataProblem(error);
+    if (!problem) throw error;
+    console.error(`x ${problem}`);
+    process.exit(1);
+  }
 
   const ownerPool = new pg.Pool({ connectionString: adminUrl, max: 1 });
   try {

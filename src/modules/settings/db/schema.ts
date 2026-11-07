@@ -5,7 +5,7 @@ import { check, integer, pgTable, smallint, time, timestamp, uuid } from "drizzl
 // Edited in the app from phase 4 (schedule, rules) and phase 6 (blocks); until then the values come from migrations.
 
 // Working hours for each day of the week (ISO: 1 = Monday … 7 = Sunday), Prague wall-clock time.
-// Both times empty = closed that day.
+// Both times empty = closed that day. Times on a 5-minute step without seconds, 0:00–24:00 (spec M-8/AK2).
 export const weeklySchedule = pgTable(
   "weekly_schedule",
   {
@@ -15,14 +15,20 @@ export const weeklySchedule = pgTable(
   },
   (table) => [
     check("weekly_schedule_weekday_iso", sql`${table.weekday} between 1 and 7`),
+    // Both empty, or both filled and in order. "opens_at < closes_at" alone is not enough: with one time empty the
+    // comparison is unknown and a check passes on unknown (deferred from the phase 3 review).
     check(
       "weekly_schedule_open_or_closed",
-      sql`(${table.opensAt} is null and ${table.closesAt} is null) or (${table.opensAt} < ${table.closesAt})`,
+      sql`(${table.opensAt} is null and ${table.closesAt} is null) or (${table.opensAt} is not null and ${table.closesAt} is not null and ${table.opensAt} < ${table.closesAt})`,
+    ),
+    check(
+      "weekly_schedule_five_minute_step",
+      sql`extract(epoch from ${table.opensAt}) % 300 = 0 and extract(epoch from ${table.closesAt}) % 300 = 0`,
     ),
   ],
 );
 
-// Parameters of the booking rules (spec R-02, R-03, R-05); a single row.
+// Parameters of the booking rules (spec R-02, R-03, R-05); a single row. Ranges: spec M-8/AK3.
 export const bookingRules = pgTable(
   "booking_rules",
   {
@@ -35,10 +41,10 @@ export const bookingRules = pgTable(
   },
   (table) => [
     check("booking_rules_single_row", sql`${table.id} = 1`),
-    check("booking_rules_pauses_not_negative", sql`${table.travelPauseMinutes} >= 0 and ${table.homePauseMinutes} >= 0`),
-    check("booking_rules_interval_positive", sql`${table.slotIntervalMinutes} > 0`),
+    check("booking_rules_pauses_range", sql`${table.travelPauseMinutes} between 0 and 60 and ${table.homePauseMinutes} between 0 and 60`),
+    check("booking_rules_interval_allowed", sql`${table.slotIntervalMinutes} in (10, 15, 20, 30, 60)`),
     check("booking_rules_cutoff_hour", sql`${table.cutoffHour} between 0 and 23`),
-    check("booking_rules_max_days_positive", sql`${table.maxDaysAhead} > 0`),
+    check("booking_rules_max_days_range", sql`${table.maxDaysAhead} between 1 and 365`),
   ],
 );
 

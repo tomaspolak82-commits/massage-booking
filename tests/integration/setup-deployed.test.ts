@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { adminUrlProblem, generatePassword, normalizeAdminUrl, runtimeUrl } from "../../scripts/db/setup-deployed.mjs";
+import { adminUrlProblem, existingDataProblem, generatePassword, normalizeAdminUrl, runtimeUrl } from "../../scripts/db/setup-deployed.mjs";
 
 // Checks of the deployed-database setup script that can run without the deployed database.
 // The addresses are made up; nothing connects anywhere.
@@ -44,5 +44,17 @@ describe("deployed database setup script", () => {
       expect(password).toMatch(/[!*\-_.~]/);
       expect(password).not.toMatch(/(.)\1\1|['"\\]/);
     }
+  });
+
+  test("a migration refused by existing data names the rule, not the query or its values", () => {
+    const wrapped = Object.assign(new Error("Failed query: update services set name = 'Jana Nováková'"), {
+      cause: Object.assign(new Error("new row violates check constraint"), { code: "23514", constraint: "services_price_range" }),
+    });
+    const problem = existingDataProblem(wrapped);
+    expect(problem).toContain("services_price_range");
+    expect(problem).toContain("Nothing changed");
+    expect(problem).not.toMatch(/Nováková|update/);
+    expect(existingDataProblem(Object.assign(new Error("x"), { code: "23P01", constraint: "bookings_no_overlap" }))).toContain("bookings_no_overlap");
+    expect(existingDataProblem(Object.assign(new Error("connection refused"), { code: "ECONNREFUSED" }))).toBeNull();
   });
 });
