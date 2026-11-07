@@ -28,6 +28,7 @@ export type BookingOptions = { days: string[]; date: string; times: string[] };
 export type BookingStatus = "pending" | "confirmed" | "cancelled";
 
 // Summary shown to the client after saving (F-6/AK2); times are instants, src/app shows them in Prague time.
+// The service name is the one saved with the booking (R-13), also when the same form is sent again later.
 export type BookingSummary = {
   id: string;
   serviceName: string;
@@ -37,10 +38,11 @@ export type BookingSummary = {
   status: BookingStatus;
 };
 
-// One row of the owner's list (M-2/AK1).
+// One row of the owner's list (M-2/AK1). The service name is the one saved with the booking (R-13).
 export type BookingListItem = {
   id: string;
   startsAt: Date;
+  serviceName: string;
   customerName: string;
   customerPhone: string;
   status: BookingStatus;

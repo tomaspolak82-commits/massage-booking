@@ -23,6 +23,7 @@ export async function AdminSection() {
           <thead>
             <tr>
               <th scope="col">{t.columns.when}</th>
+              <th scope="col">{t.columns.service}</th>
               <th scope="col">{t.columns.name}</th>
               <th scope="col">{t.columns.phone}</th>
               <th scope="col">{t.columns.status}</th>
@@ -33,6 +34,7 @@ export async function AdminSection() {
             {bookings.data.map((booking) => (
               <tr key={booking.id} data-testid="booking-row">
                 <td>{formatDateTime(booking.startsAt)}</td>
+                <td>{booking.serviceName}</td>
                 <td>{booking.customerName}</td>
                 <td>{booking.customerPhone}</td>
                 <td>{texts.status[booking.status]}</td>

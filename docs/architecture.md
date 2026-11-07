@@ -75,6 +75,7 @@ Typ `Result` a pomocné funkce `ok()` a `fail()` jsou v `src/shared/result.ts` (
 - `api.ts` smí ze `src/db` načíst jen typ `Tx`, a to jako `import type` (A-18): transakci předá dál, ale dotaz s ní nespustí. Na dotazy ji převádí jen `db/` vrstva funkcí `queries(tx)`.
 - Cizí klíč mezi tabulkami dvou modulů (rezervace → služba) je ve vlastní SQL migraci, ne ve schématu Drizzle, aby `db/schema.ts` nenačítal cizí tabulku (A-3).
 - Pravidla, která databáze neohlídá sama (mezery mezi masážemi, limit na telefon), se kontrolují uvnitř stejné transakce tak, aby neprošla ani dvě současná odeslání (spec R-01, R-06).
+- **Zámek dostupnosti (rozhodnuto 2026-11-07, plán fáze 4, T5):** každá změna, která mění, jaké časy jdou rezervovat (vytvoření rezervace, úprava, deaktivace a smazání služby, uložení rozvrhu a pravidel), si na začátku transakce vezme stejný zámek `lockAvailabilityWrites(tx)` ze `src/db/transaction.ts`. Je to infrastruktura (zámek, ne dotaz na tabulku), takže ho smí volat `db/repository.ts` každého modulu, aniž by moduly na sobě závisely (A-6). Pořadí v operaci: zámek → načtení → kontrola → změna a audit → konec transakce; izolace READ COMMITTED.
 
 ## Prohlížeč a server
 

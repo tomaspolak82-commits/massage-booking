@@ -80,15 +80,17 @@ export async function createBooking(input: unknown, clock: () => Date): Promise<
   return withTransaction(async (tx): Promise<Result<BookingSummary, BookingError>> => {
     // Submissions run one after another from here on (R-01/AK7, R-01/AK8).
     await lockBookingWrites(tx);
-    const service = await getActiveService(tx, serviceId);
-    if (!service.ok) return fail(service.error);
-    const summary = (row: { id: string; startsAt: Date; customerName: string; customerPhone: string; status: string }) =>
-      ok({ ...row, serviceName: service.data.name, status: row.status as BookingStatus });
+    const summary = (row: { id: string; serviceName: string; startsAt: Date; customerName: string; customerPhone: string; status: string }) =>
+      ok({ ...row, status: row.status as BookingStatus });
 
     // The same form sent again (double click, resend after an outage) answers with the booking already saved,
-    // before the time is checked: that booking itself now occupies the time (F-6/AK3).
+    // before the service and the time are checked: that booking itself now occupies the time (F-6/AK3), and the
+    // owner may have edited or deactivated the service meanwhile (R-15/AK3).
     const earlier = await findByFormToken(tx, formToken);
     if (earlier) return summary(earlier);
+
+    const service = await getActiveService(tx, serviceId);
+    if (!service.ok) return fail(service.error);
 
     const settings = await getAvailabilitySettings(tx);
     if (!settings.ok) return settings;
@@ -96,7 +98,8 @@ export async function createBooking(input: unknown, clock: () => Date): Promise<
     if (!checked.ok) return fail(checked.error);
     const { startsAt, endsAt } = checked.data;
 
-    const saved = await insertPending(tx, { serviceId, startsAt, endsAt, customerName: name, customerPhone: phone, location: WEB_LOCATION, formToken });
+    const snapshot = { serviceName: service.data.name, serviceDurationMinutes: service.data.durationMinutes, servicePriceCzk: service.data.priceCzk };
+    const saved = await insertPending(tx, { serviceId, ...snapshot, startsAt, endsAt, customerName: name, customerPhone: phone, location: WEB_LOCATION, formToken });
     if (!saved) throw new Error("booking with this form token appeared despite the write lock");
 
     await recordAudit(tx, {

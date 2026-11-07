@@ -35,7 +35,7 @@ export const texts = {
     login: "Přihlásit",
     logout: "Odhlásit",
     empty: "Zatím žádné rezervace.",
-    columns: { when: "Termín", name: "Jméno", phone: "Telefon", status: "Stav", action: "Akce" },
+    columns: { when: "Termín", service: "Služba", name: "Jméno", phone: "Telefon", status: "Stav", action: "Akce" },
     confirm: "Potvrdit",
   },
   status: {

@@ -125,8 +125,8 @@ describe("audit log in the same transaction", () => {
     await expect(
       inTransaction(async (tx) => {
         await queries(tx).execute(
-          sql`insert into bookings (service_id, starts_at, ends_at, customer_name, customer_phone, form_token)
-              values (${SERVICE_ID}, '2026-11-10 14:00+01', '2026-11-10 15:00+01', 'Test', '777000111', ${token})`,
+          sql`insert into bookings (service_id, service_name, service_duration_minutes, service_price_czk, starts_at, ends_at, customer_name, customer_phone, form_token)
+              values (${SERVICE_ID}, 'Klasická masáž zad', 60, 700, '2026-11-10 14:00+01', '2026-11-10 15:00+01', 'Test', '777000111', ${token})`,
         );
         // actor outside the allowed values: the database refuses the audit entry
         await recordAudit(tx, { action: "booking.created", actor: "robot" as "client", entityId: token, before: null, after: null });

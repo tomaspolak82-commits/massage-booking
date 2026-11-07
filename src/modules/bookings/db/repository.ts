@@ -1,6 +1,6 @@
-import { and, asc, eq, gt, lt, ne, sql } from "drizzle-orm";
+import { and, asc, eq, gt, lt, ne } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { inTransaction, queries, type Tx } from "@/db/transaction";
+import { inTransaction, lockAvailabilityWrites, queries, type Tx } from "@/db/transaction";
 import { bookings } from "./schema";
 
 // The bookings module owns its transactions; other modules (services, audit) join them through their api.ts.
@@ -8,12 +8,10 @@ export function withTransaction<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
   return inTransaction(work);
 }
 
-// One key for every write that can collide with another booking (one masseuse): two submissions run one after
-// the other, so the second one sees the first when it checks the pauses (R-01/AK7, R-01/AK8; plan phase 3, T5).
-const BOOKING_WRITE_LOCK = 4_210_001;
-
+// Two submissions run one after the other, so the second one sees the first when it checks the pauses
+// (R-01/AK7, R-01/AK8). The same lock is taken by changes of services, schedule and rules (plan phase 4, T5).
 export async function lockBookingWrites(tx: Tx) {
-  await queries(tx).execute(sql`select pg_advisory_xact_lock(${BOOKING_WRITE_LOCK})`);
+  await lockAvailabilityWrites(tx);
 }
 
 // Bookings that occupy time (pending and confirmed, R-01) and touch [from, to).
@@ -26,7 +24,7 @@ export function findOccupying(tx: Tx, from: Date, to: Date) {
 
 const columns = {
   id: bookings.id,
-  serviceId: bookings.serviceId,
+  serviceName: bookings.serviceName,
   startsAt: bookings.startsAt,
   customerName: bookings.customerName,
   customerPhone: bookings.customerPhone,
@@ -40,6 +38,9 @@ export async function findByFormToken(tx: Tx, formToken: string) {
 
 type NewBooking = {
   serviceId: string;
+  serviceName: string;
+  serviceDurationMinutes: number;
+  servicePriceCzk: number;
   startsAt: Date;
   endsAt: Date;
   customerName: string;
@@ -64,6 +65,7 @@ export function listAll() {
     .select({
       id: bookings.id,
       startsAt: bookings.startsAt,
+      serviceName: bookings.serviceName,
       customerName: bookings.customerName,
       customerPhone: bookings.customerPhone,
       status: bookings.status,

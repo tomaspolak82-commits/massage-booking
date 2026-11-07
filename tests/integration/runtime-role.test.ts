@@ -26,8 +26,8 @@ async function asRuntime(statement: string) {
   }
 }
 
-const booking = `insert into bookings (service_id, starts_at, ends_at, customer_name, customer_phone, form_token)
-  values ('${SERVICE_ID}', now() + interval '1 day', now() + interval '1 day 1 hour', 'Role Test', '777000111', gen_random_uuid())`;
+const booking = `insert into bookings (service_id, service_name, service_duration_minutes, service_price_czk, starts_at, ends_at, customer_name, customer_phone, form_token)
+  values ('${SERVICE_ID}', 'Klasická masáž zad', 60, 700, now() + interval '1 day', now() + interval '1 day 1 hour', 'Role Test', '777000111', gen_random_uuid())`;
 
 describe("restricted application role massage_runtime", () => {
   test.each([

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { check, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 // Owned by the bookings module. The foreign key to services is added in a custom migration,
 // so this schema does not import another module's table (rule A-3). The overlap guard (R-01/AK6) is also in a
@@ -9,6 +9,10 @@ export const bookings = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     serviceId: uuid("service_id").notNull(),
+    // The service as it was when the booking was made; later edits of the service do not change it (spec R-13).
+    serviceName: text("service_name").notNull(),
+    serviceDurationMinutes: integer("service_duration_minutes").notNull(),
+    servicePriceCzk: integer("service_price_czk").notNull(),
     startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
     endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
     customerName: text("customer_name").notNull(),

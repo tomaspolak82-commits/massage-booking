@@ -1,4 +1,5 @@
 import "server-only";
+import { sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { getDb } from "./client";
 
@@ -16,4 +17,13 @@ export function inTransaction<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
 
 export function queries(tx: Tx): Transaction {
   return tx as unknown as Transaction;
+}
+
+// One key for every write that changes which times can be booked: bookings, services, schedule and rules
+// (one masseuse). Such writes run one after another, so none is checked against rules that stop holding before
+// it commits (spec R-01/AK7–8; plan phase 4, T5). Held until the transaction ends; docs/architecture.md.
+const AVAILABILITY_WRITE_LOCK = 4_210_001;
+
+export async function lockAvailabilityWrites(tx: Tx) {
+  await queries(tx).execute(sql`select pg_advisory_xact_lock(${AVAILABILITY_WRITE_LOCK})`);
 }

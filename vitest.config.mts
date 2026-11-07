@@ -29,7 +29,27 @@ export default defineConfig({
     // Password hashing (scrypt, ~0.3 s each) and database tests run next to the CPU-heavy architecture test;
     // the 5 s default timed out under that load (2026-11-07). A time limit, not an assertion.
     testTimeout: 30_000,
-    include: ["src/**/*.test.ts", "tests/integration/**/*.test.ts", "tests/architecture/**/*.test.ts"],
     env: { DATABASE_URL: testDatabaseUrl },
+    // Files named tests/integration/shared-*.test.ts change data the whole app shares (services, schedule, rules).
+    // They run after every other file has finished, one at a time, so no other test reads those data meanwhile
+    // (plan phase 4, Codex review). Projects inherit this config and merge arrays, so "include" is set only here.
+    projects: [
+      {
+        test: {
+          name: "parallel",
+          include: ["src/**/*.test.ts", "tests/integration/**/*.test.ts", "tests/architecture/**/*.test.ts"],
+          exclude: ["tests/integration/shared-*.test.ts"],
+          sequence: { groupOrder: 0 },
+        },
+      },
+      {
+        test: {
+          name: "shared-data",
+          include: ["tests/integration/shared-*.test.ts"],
+          fileParallelism: false,
+          sequence: { groupOrder: 1 },
+        },
+      },
+    ],
   },
 });

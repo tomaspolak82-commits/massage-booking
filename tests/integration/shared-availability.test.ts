@@ -6,8 +6,8 @@ import { inTransaction } from "@/db/transaction";
 import { bookingOptions, createBooking } from "@/modules/bookings";
 import { getAvailabilitySettings, listBlocks } from "@/modules/settings";
 
-// The only test file that changes the booking rules (they are global): tests inside one file run one after another,
-// other files never depend on a pause. This file books only on 7–11 December 2026 and puts blocks in 2031.
+// Changes the booking rules (they are global), so it is a shared-* file: these run after all other test files,
+// one at a time (vitest.config.mts). This file books only on 7–11 December 2026 and puts blocks in 2031.
 const SERVICE_ID = "6f1d2c3a-8b4e-4c5d-9a7f-2e3b4c5d6e7f"; // seeded by migrations/0001, 60 minutes
 const NOW = new Date("2026-12-01T10:00:00Z"); // Tuesday, 11:00 in Prague
 const clock = () => NOW;
@@ -106,8 +106,8 @@ describe("occupied time in the database (R-01)", () => {
 
   test("R-01/AK6 the database refuses an overlapping booking even when the write bypasses the application", async () => {
     const insert = (from: string, to: string, status = "pending") =>
-      getDb().execute(sql`insert into bookings (service_id, starts_at, ends_at, customer_name, customer_phone, status, form_token)
-        values (${SERVICE_ID}, ${`2026-12-08 ${from}+01`}, ${`2026-12-08 ${to}+01`}, 'Mimo aplikaci', '777000111', ${status}, gen_random_uuid())`);
+      getDb().execute(sql`insert into bookings (service_id, service_name, service_duration_minutes, service_price_czk, starts_at, ends_at, customer_name, customer_phone, status, form_token)
+        values (${SERVICE_ID}, 'Klasická masáž zad', 60, 700, ${`2026-12-08 ${from}+01`}, ${`2026-12-08 ${to}+01`}, 'Mimo aplikaci', '777000111', ${status}, gen_random_uuid())`);
     await insert("10:00", "11:00");
     // 23P01 = exclusion_violation (PostgreSQL error codes)
     await expect(insert("10:59", "12:00")).rejects.toMatchObject({ cause: { code: "23P01" } });
