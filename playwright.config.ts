@@ -1,16 +1,28 @@
 ﻿import { defineConfig } from "@playwright/test";
 
-// BASE_URL set: tests run against that URL (e.g. the deployed demo – read-only tests only, spec R-20).
-// BASE_URL not set: Playwright builds and starts the app locally on port 3100.
+// BASE_URL set: tests run against that URL (e.g. the deployed demo) – only read-only tests run there, spec R-20.
+// BASE_URL not set: Playwright builds and starts the app locally on port 3100 with the TEST database,
+// and the tests that write data run too.
 const baseURL = process.env.BASE_URL ?? "http://localhost:3100";
+
+try {
+  process.loadEnvFile(".env.local");
+} catch {
+  // no .env.local – rely on environment variables (CI)
+}
+const testDatabaseUrl = process.env.TEST_DATABASE_URL ?? "";
+if (!process.env.BASE_URL && !/_test$/.test(testDatabaseUrl ? new URL(testDatabaseUrl).pathname : "")) {
+  throw new Error("Local E2E tests need TEST_DATABASE_URL pointing to a database whose name ends with _test (spec R-20).");
+}
 
 export default defineConfig({
   testDir: "./tests/e2e",
   forbidOnly: !!process.env.CI,
   // No retries anywhere: a test that passes only on the second try is unstable and must fail.
   retries: 0,
+  // One test at a time: tests that write share the test database and the owner account.
   workers: 1,
-  use: { baseURL },
+  use: { baseURL, browserName: "chromium" },
   webServer: process.env.BASE_URL
     ? undefined
     : {
@@ -19,5 +31,7 @@ export default defineConfig({
         url: "http://localhost:3100",
         reuseExistingServer: false,
         timeout: 180_000,
+        // The app under test uses the test database, never the development or deployed one (R-20).
+        env: { DATABASE_URL: testDatabaseUrl },
       },
 });

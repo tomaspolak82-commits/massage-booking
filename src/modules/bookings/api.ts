@@ -13,9 +13,14 @@ import {
 } from "./contracts";
 import { confirmPending, findByFormToken, findStatus, insertPending, listAll, withTransaction } from "./db/repository";
 import { pragueDate, pragueToUtc } from "./domain/prague-time";
-import { isOffered } from "./domain/requested-time";
+import { isOffered, offeredDays, offeredTimes } from "./domain/requested-time";
 
 const MINUTE_MS = 60_000;
+
+// Days and times the client may request in phase 2 (no availability check, see domain/requested-time.ts).
+export function requestableTimes(now: Date): { days: string[]; times: string[] } {
+  return { days: offeredDays(pragueDate(now)), times: offeredTimes() };
+}
 
 // Client creates a booking; it waits for the owner's confirmation (spec F-6, L-1).
 export async function createBooking(input: unknown, now: Date): Promise<Result<BookingSummary, BookingError>> {

@@ -1,0 +1,119 @@
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { expect, type Page, test } from "@playwright/test";
+import pg from "pg";
+
+// Writes data: runs only against the local app started by Playwright with the TEST database (spec R-20).
+// Safety stop: refuses any other address and any database whose name does not end with _test.
+const PASSWORD = "e2e owner password";
+
+try {
+  process.loadEnvFile(".env.local");
+} catch {
+  // CI provides TEST_DATABASE_URL directly
+}
+const databaseUrl = process.env.TEST_DATABASE_URL ?? "";
+
+test.beforeAll(({ baseURL }) => {
+  if (!baseURL || !/^http:\/\/localhost:3100\/?$/.test(baseURL)) throw new Error(`refusing to write to ${baseURL} (spec R-20)`);
+  if (!new URL(databaseUrl).pathname.endsWith("_test")) throw new Error("refusing a database not ending with _test (spec R-20)");
+});
+
+let pool: pg.Pool;
+test.beforeAll(async () => {
+  pool = new pg.Pool({ connectionString: databaseUrl, max: 1 });
+  await pool.query("delete from login_attempts");
+  // The same code as `npm run owner:set-password`, run as an ES module in its own process
+  // (Playwright's test loader cannot load that .mjs script).
+  execFileSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      'import pg from "pg"; import { setOwnerPassword } from "./scripts/owner-set-password.mjs";' +
+        "const pool = new pg.Pool({ connectionString: process.env.E2E_DATABASE_URL, max: 1 });" +
+        "await setOwnerPassword(pool, process.env.E2E_PASSWORD); await pool.end();",
+    ],
+    { env: { ...process.env, E2E_DATABASE_URL: databaseUrl, E2E_PASSWORD: PASSWORD } },
+  );
+});
+test.afterAll(() => pool.end());
+
+const bookingsNamed = async (name: string) => (await pool.query("select status from bookings where customer_name = $1", [name])).rows;
+const uniqueName = () => `E2E Klient ${randomUUID().slice(0, 8)}`;
+
+async function fillBooking(page: Page, name: string) {
+  await page.goto("/");
+  await page.getByLabel("Den").selectOption({ index: 2 });
+  await page.getByLabel("Čas").selectOption("10:00");
+  await page.getByLabel("Jméno a příjmení").fill(name);
+  await page.getByLabel("Telefon").fill("+420 777 000 111");
+}
+
+test("F-6/AK2 after sending, the client sees the summary, the pending sentence and the contact phone", async ({ page }) => {
+  const name = uniqueName();
+  await fillBooking(page, name);
+  await page.getByRole("button", { name: "Odeslat rezervaci" }).click();
+
+  const confirmation = page.getByTestId("confirmation");
+  await expect(confirmation.getByRole("heading", { name: "Děkujeme, rezervaci jsme přijali" })).toBeVisible();
+  await expect(confirmation).toContainText("Klasická masáž zad");
+  await expect(confirmation).toContainText("10:00");
+  await expect(confirmation).toContainText(name);
+  await expect(confirmation).toContainText("+420 777 000 111");
+  await expect(confirmation).toContainText("Rezervace čeká na potvrzení, ozveme se vám telefonicky.");
+  await expect(confirmation.getByRole("link", { name: "+420 123 456 789" })).toBeVisible();
+  expect(await bookingsNamed(name)).toEqual([{ status: "pending" }]);
+});
+
+test("M-2/AK1 M-3/AK1 Z-1/AK4 the owner logs in with a secure cookie, sees the booking and confirms it", async ({ page, context }) => {
+  const name = uniqueName();
+  await fillBooking(page, name);
+  await page.getByRole("button", { name: "Odeslat rezervaci" }).click();
+  await expect(page.getByTestId("confirmation")).toBeVisible();
+
+  await page.goto("/sprava");
+  await page.getByLabel("Heslo").fill("wrong password!");
+  await page.getByRole("button", { name: "Přihlásit" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Nesprávné heslo." })).toBeVisible();
+
+  await page.getByLabel("Heslo").fill(PASSWORD);
+  await page.getByRole("button", { name: "Přihlásit" }).click();
+  const row = page.getByTestId("booking-row").filter({ hasText: name });
+  await expect(row).toContainText("čeká na potvrzení");
+
+  const session = (await context.cookies()).find((cookie) => cookie.name === "__Host-session");
+  expect(session).toMatchObject({ httpOnly: true, secure: true, sameSite: "Lax", path: "/" });
+
+  await row.getByRole("button", { name: `Potvrdit: ${name}` }).click();
+  await expect(row).toContainText("potvrzená");
+  await expect(row.getByRole("button")).toHaveCount(0);
+  expect(await bookingsNamed(name)).toEqual([{ status: "confirmed" }]);
+
+  await page.getByRole("button", { name: "Odhlásit" }).click();
+  await expect(page.getByLabel("Heslo")).toBeVisible();
+});
+
+test("Z-3/AK1 a booking sent from another site, with Origin null or without Origin changes nothing", async ({ page }) => {
+  for (const origin of ["https://evil.example", "null", undefined]) {
+    const name = uniqueName();
+    await fillBooking(page, name);
+    await page.route("**/*", async (route) => {
+      const request = route.request();
+      if (request.method() !== "POST") return route.continue();
+      const headers = { ...(await request.allHeaders()) };
+      delete headers.origin;
+      if (origin) headers.origin = origin;
+      // route.fetch sends exactly these headers (the browser may not let route.continue change Origin)
+      const response = await route.fetch({ headers });
+      return route.fulfill({ response });
+    });
+    const answered = page.waitForResponse((response) => response.request().method() === "POST");
+    await page.getByRole("button", { name: "Odeslat rezervaci" }).click();
+    await answered;
+    await page.unroute("**/*");
+
+    await expect(page.getByTestId("confirmation"), String(origin)).toHaveCount(0);
+    expect(await bookingsNamed(name), String(origin)).toEqual([]);
+  }
+});

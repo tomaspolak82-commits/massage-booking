@@ -53,5 +53,7 @@ jobs:
         run: npm run build
       - name: Build output contains no secrets and no public source maps (P-4)
         run: npm run check:build-output
-      - name: E2E (Playwright, API only)
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+      - name: E2E (Playwright with Chromium, local app on the test database)
         run: npm run test:e2e
