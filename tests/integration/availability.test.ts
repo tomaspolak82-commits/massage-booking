@@ -37,7 +37,7 @@ async function book(time: string, date = MONDAY): Promise<string> {
 beforeEach(() => getDb().execute(sql`delete from bookings where starts_at >= '2026-12-07' and starts_at < '2026-12-12'`));
 afterEach(async () => {
   await setHomePause(0);
-  await getDb().execute(sql`delete from blocks where starts_at >= '2031-01-01'`);
+  await getDb().execute(sql`delete from blocks where starts_at >= '2031-01-01' or (starts_at >= '2026-12-07' and starts_at < '2026-12-12')`);
 });
 
 describe("settings for availability", () => {
@@ -84,6 +84,16 @@ describe("occupied time in the database (R-01)", () => {
     await setStatus(await book("10:00"), "cancelled");
     expect(await offered()).toContain("10:00");
     expect((await createBooking(form("10:00"), clock)).ok).toBe(true);
+  });
+
+  test("R-01/AK3 a block stored in the database hides its time from the offer and refuses a submission for it", async () => {
+    await getDb().execute(sql`insert into blocks (starts_at, ends_at) values ('2026-12-08 12:00+01', '2026-12-08 13:00+01')`);
+    const times = await offered("2026-12-08");
+    expect(times).toContain("11:00");
+    expect(times).not.toContain("11:30");
+    expect(times).not.toContain("12:30");
+    expect(times).toContain("13:00");
+    expect(await createBooking(form("12:00", "2026-12-08"), clock)).toEqual({ ok: false, error: "SLOT_TAKEN" });
   });
 
   test("R-01/AK9 a cancelled booking frees also the time its pause held", async () => {

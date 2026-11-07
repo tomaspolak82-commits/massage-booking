@@ -89,22 +89,26 @@ export function checkStart(input: DayInput, time: string): Result<TimeRange, Sta
 
   const start = toMinutes(time);
   const opens = toMinutes(hours.opensAt);
-  if (start < opens || start + durationMinutes > toMinutes(hours.closesAt)) return fail("OUTSIDE_HOURS");
+  if (start < opens || start >= 24 * 60) return fail("OUTSIDE_HOURS");
   if ((start - opens) % rules.slotIntervalMinutes !== 0) return fail("NOT_ON_GRID");
 
   const startsAt = pragueToUtc(date, toTime(start));
+  if (!existsOnce(date, start, startsAt)) return fail("TIME_NOT_OFFERED");
+  // The end is compared as an instant: real minutes count on the days the clock changes, and closing at 24:00
+  // means midnight at the start of the next day (Codex review of phase 3).
   const endsAt = new Date(startsAt.getTime() + durationMinutes * MINUTE_MS);
-  if (!existsOnce(date, start, startsAt) || pragueTime(endsAt) !== toTime(start + durationMinutes)) {
-    return fail("TIME_NOT_OFFERED");
-  }
+  const closesAt = hours.closesAt === "24:00" ? pragueToUtc(addDays(date, 1), "00:00") : pragueToUtc(date, hours.closesAt);
+  if (endsAt.getTime() > closesAt.getTime()) return fail("OUTSIDE_HOURS");
 
   const wanted = { startsAt, endsAt };
   // Blocks occupy time but need no pause around them (R-01/AK3, R-02/AK7).
   if (input.blocks.some((block) => overlaps(wanted, block, 0))) return fail("SLOT_TAKEN");
-  // Pause between two massages: travel pause when either is at the client, else the pause at home (R-02).
+  // Pause between two massages of the same day: travel pause when either is at the client, else the pause at home.
+  // Before the day's first and after its last massage no pause is needed, also towards another day (R-02, R-02/AK4).
   const clash = input.bookings.some((booking) => {
     const atClient = input.location === "at_client" || booking.location === "at_client";
-    const pause = atClient ? rules.travelPauseMinutes : rules.homePauseMinutes;
+    const sameDay = pragueDate(booking.startsAt) === date;
+    const pause = !sameDay ? 0 : atClient ? rules.travelPauseMinutes : rules.homePauseMinutes;
     return overlaps(wanted, booking, pause * MINUTE_MS);
   });
   if (clash) return fail("SLOT_TAKEN");

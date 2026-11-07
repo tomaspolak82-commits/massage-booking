@@ -80,6 +80,11 @@ describe("working hours (R-04)", () => {
     expect(error(saturday, "10:00")).toBe("DAY_CLOSED");
   });
 
+  test("R-04 a service ending exactly at midnight lies inside working hours that close at 24:00 (Codex review)", () => {
+    const toMidnight = Array(7).fill({ opensAt: "22:00", closesAt: "24:00" });
+    expect(freeStarts(day({ schedule: toMidnight }))).toEqual(["22:00", "22:30", "23:00"]);
+  });
+
   test("R-04/AK4 a service longer than the working day, or a whole-day block, offers no time", () => {
     expect(freeStarts(day({ durationMinutes: 8 * 60 + 30 }))).toEqual([]);
     expect(freeStarts(day({ durationMinutes: 8 * 60 }))).toEqual(["09:00"]);
@@ -134,6 +139,15 @@ describe("pauses between massages (R-02)", () => {
     expect(error(atClient, "09:00")).toBe("ok");
     expect(error(atClient, "16:00")).toBe("ok");
     expect(error(day({ location: "at_client", bookings: [booking("09:00", "10:00", "at_client")] }), "16:00")).toBe("ok");
+  });
+
+  test("R-02/AK4 no pause is needed towards the previous or next day, also when the working day reaches midnight (Codex review)", () => {
+    const wholeDay = Array(7).fill({ opensAt: "00:00", closesAt: "24:00" });
+    const lateYesterday = { startsAt: at("2026-12-06", "23:00"), endsAt: at("2026-12-06", "23:50"), location: "at_client" as const };
+    const earlyTomorrow = { startsAt: at("2026-12-08", "00:10"), endsAt: at("2026-12-08", "01:00"), location: "at_client" as const };
+    const input = day({ schedule: wholeDay, location: "at_client", bookings: [lateYesterday, earlyTomorrow] });
+    expect(error(input, "00:00")).toBe("ok");
+    expect(error(input, "23:00")).toBe("ok");
   });
 
   test("R-02/AK6 pause at home 15 with interval 30: after 9:00–10:00 at home, 10:00 is neither offered nor accepted, 10:30 is", () => {
@@ -230,8 +244,8 @@ describe("Prague time on the grid (R-16)", () => {
     const night = allWeek({ opensAt: "01:00", closesAt: "05:00" });
     const short = { durationMinutes: 30 };
     // 2:00–3:00 does not exist on 2026-03-29; 2:00–3:00 happens twice on 2026-10-25.
-    // 1:30 + 30 min would end at 3:00 on the wall clock, so it is not offered either.
-    expect(freeStarts({ ...march, ...short, schedule: night })).toEqual(["01:00", "03:00", "03:30", "04:00", "04:30"]);
+    // 1:30 exists once; its 30 minutes end at 3:00 on the wall clock, still inside the hours (Codex review).
+    expect(freeStarts({ ...march, ...short, schedule: night })).toEqual(["01:00", "01:30", "03:00", "03:30", "04:00", "04:30"]);
     expect(error({ ...march, ...short, schedule: night }, "02:30")).toBe("TIME_NOT_OFFERED");
     expect(freeStarts({ ...october, ...short, schedule: night })).toEqual(["01:00", "01:30", "03:00", "03:30", "04:00", "04:30"]);
     expect(error({ ...october, ...short, schedule: night }, "02:00")).toBe("TIME_NOT_OFFERED");

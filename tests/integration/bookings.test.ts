@@ -126,12 +126,13 @@ describe("audit log in the same transaction", () => {
       inTransaction(async (tx) => {
         await queries(tx).execute(
           sql`insert into bookings (service_id, starts_at, ends_at, customer_name, customer_phone, form_token)
-              values (${SERVICE_ID}, now() + interval '1 day', now() + interval '1 day 1 hour', 'Test', '777000111', ${token})`,
+              values (${SERVICE_ID}, '2026-11-10 14:00+01', '2026-11-10 15:00+01', 'Test', '777000111', ${token})`,
         );
         // actor outside the allowed values: the database refuses the audit entry
         await recordAudit(tx, { action: "booking.created", actor: "robot" as "client", entityId: token, before: null, after: null });
       }),
-    ).rejects.toThrow();
+      // 23514 = check_violation of the audit table: it is the audit write that fails, not the booking (Codex review)
+    ).rejects.toMatchObject({ cause: { code: "23514" } });
     expect(await bookingsWithToken(token)).toHaveLength(0);
   });
 });
