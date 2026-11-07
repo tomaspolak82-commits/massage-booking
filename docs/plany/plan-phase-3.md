@@ -4,7 +4,7 @@ Diagram: [plan-phase-3.html](plan-phase-3.html)
 
 ## Kde navázat (stav 2026-11-07)
 
-- Fáze 2 uzavřena 2026-11-07. Plán fáze 3 napsán, čeká na odpovědi na otázky 32–34. Další: krok 1 (kritéria do spec.md, druhý názor Codexu na technická rozhodnutí T1–T8).
+- Fáze 2 uzavřena 2026-11-07. Plán fáze 3 napsán. Tomáš odpověděl (2026-11-07): 32 uzávěrka v neděli večer je v pořádku (kalendářní den); 33 pauza kolem blokace se neřeší. Druhý názor Codexu na T1–T8 hotový a zapsaný níže. Další: OK k otázce 34 (kritéria do spec.md), pak krok 2.
 - Ověřeno před plánem (2026-11-07): Neon podporuje `btree_gist` (dokumentace Neonu, seznam rozšíření, přes Context7), ale není potřeba: vyloučení překryvu nad `tstzrange` s podmínkou `status <> 'cancelled'` funguje bez něj (lokální PostgreSQL, pokus v transakci vrácené zpět: sousední rezervace 9–10 a 10–11 projdou, zrušená nepřekáží, překryv o minutu skončí chybou 23P01).
 - Otázky Tomášovi číslovat od 35.
 
@@ -47,6 +47,12 @@ Rozsahy nastavení (pauza u nás, interval) patří k obrazovce nastavení ve f�
 - **T5 Souběh (R-01/AK7–8):** transakce vytvoření rezervace si nejdřív vezme zámek `pg_advisory_xact_lock` s pevným klíčem (jedna masérka, malý provoz), pak znovu spočítá volné časy a teprve potom zapíše. Dvě současná odeslání tak proběhnou za sebou. Alternativa (úroveň izolace SERIALIZABLE a opakování) je složitější; posoudí Codex.
 - **T6 Obrazovka F-3:** výběr dne odkazem s datem v adrese (`?den=2026-11-12`, funguje i bez JavaScriptu), volné časy jako tlačítka odeslání formuláře. Dočasná mřížka z fáze 2 (`requested-time.ts`) se smaže, ne obalí. Vzhled až ve fázi 8.
 - **T7 Čas:** stávající převod Praha ↔ UTC (`prague-time.ts`) zůstává, přibudou testy R-16 včetně dnů přechodu 2026-03-29 a 2026-10-25.
+- **Doplněno po druhém názoru Codexu (2026-11-07, odpověď ve scratchpadu `codex-2026-11-07-phase3-decisions`):**
+  - T5: po získání zámku nejdřív hledat již uložený `formToken` (opakované odeslání vrátí původní rezervaci, ne „obsazeno“), teprve potom kontrolovat dostupnost. „Teď“ pro uzávěrku se bere až po získání zámku, ne před transakcí (jinak by čekání přes 18:00 nebo přes půlnoc propustilo pozdní rezervaci). Čtení obsazenosti až po zámku, úroveň izolace READ COMMITTED.
+  - T6: nabídka časů patří ke zvolené službě (volnost závisí na délce). Služba i den se vybírají jedním formulářem metodou GET (`?sluzba=…&den=…`), takže změna služby nabídku přepočítá i bez JavaScriptu.
+  - T7: čas, který v Praze neexistuje (jarní přechod 2:00–3:00) nebo se opakuje (podzimní 2:00–3:00), se nenabízí: doména ověří, že převod tam a zpět vrátí stejný čas. S rozvrhem 9–17 se to neprojeví, ochrana je pro rozvrh nastavitelný ve fázi 4.
+  - Odmítnuto: „ukázkový rozvrh není skutečný rozvrh masérky“ (spec: data jsou jen vymyšlená); „kontrola T8 neověří pauzy starých rezervací“ (R-02 platí pro nové rezervace, staré jsou testovací data).
+  - Shoda: zámek v transakci je pro jednu masérku jednodušší než SERIALIZABLE s opakováním; T4 odpovídá R-01; `btree_gist` není potřeba.
 - **T8 Data na Neonu:** před migrací s pojistkou T4 se ověří, že Tomášovy testovací rezervace na Neonu se nepřekrývají (jinak migrace selže). Kontrolu udělá skript v rámci `npm run db:setup-deployed`, ne ruční dotaz.
 
 ## Hotovo, když (kontroluje skript, ne dojem)
