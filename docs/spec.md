@@ -175,7 +175,7 @@ Každá změna nastavení se zapíše do auditního logu.
 | Z-1 | Přihlášení majitelky: heslo uložené jen jako otisk (hash), zabezpečená session, omezení pokusů. | 2 |
 | Z-1/AK1 | Heslo je v databázi jen jako otisk scrypt se solí (parametry OWASP); stejné heslo dá pokaždé jiný otisk. Heslo kratší než 12 nebo delší než 256 znaků se nepřijme. | 2 |
 | Z-1/AK2 | Špatné heslo neprojde. | 2 |
-| Z-1/AK3 | Po 5 neúspěšných pokusech během 15 minut z jedné IP adresy se další pokusy z ní 15 minut odmítají i se správným heslem; po 20 neúspěšných pokusech na účet během 15 minut se odmítá každý pokus. Ani souběžné pokusy limit nepřekročí. | 2 |
+| Z-1/AK3 | Má-li jedna IP adresa za posledních 15 minut 5 neúspěšných pokusů, další pokus z ní se odmítne i se správným heslem; má-li účet za posledních 15 minut 20 neúspěšných pokusů, odmítne se každý pokus. Odmítnutý pokus se počítá jako neúspěšný. Ani souběžné pokusy limit nepřekročí. | 2 |
 | Z-1/AK4 | Cookie přihlášení `__Host-session` je HttpOnly, Secure a SameSite=Lax; v databázi je jen otisk jejího obsahu. | 2 |
 | Z-1/AK5 | Přihlášení vyprší po 12 hodinách (bez prodlužování); po odhlášení přestane platit hned. | 2 |
 | Z-1/AK6 | Změna hesla zruší všechna přihlášení. | 2 |
