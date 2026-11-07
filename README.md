@@ -6,7 +6,7 @@ Data jsou jen vymyšlená.
 
 ## Stav
 
-2026-11-07: fáze 1 (příprava) uzavřená, fáze 2 (chodící kostra) rozpracovaná – moduly služeb, auditu a rezervací bez obrazovek.
+2026-11-07: fáze 1 (příprava) uzavřená, fáze 2 (chodící kostra) nasazená na https://massage-booking-psi.vercel.app – objednávka, správa s přihlášením, potvrzení; čeká ruční zkouška a review.
 
 ## Spuštění (Windows, PowerShell)
 
@@ -45,6 +45,15 @@ Omezená role aplikace pro testy (jednou, jako uživatel postgres; psql se zept�
 & "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U postgres -d massage_booking_test -f scripts/db/runtime-role-test.sql
 npm run db:migrate:test   # sets the privileges of massage_runtime
 ```
+
+## Hesla – co je kde
+
+Hodnoty hesel sem nikdy nepatří, jen kde jsou.
+
+- PostgreSQL na mém PC (uživatel `postgres`) a heslo majitelky (přihlášení na `/sprava`): ve správci hesel.
+- Správce databáze v Neonu: jen v Neonu (Connect, pooling vypnutý); kopíruje se jen pro `npm run db:setup-deployed`, neukládá se.
+- Heslo aplikace `massage_runtime`: jen ve Vercelu (`DATABASE_URL`, Production), nikdo ho nezná. Výměna (ztráta, únik): `npm run db:setup-deployed -- --new-runtime-password` a novou adresu vložit do Vercelu.
+- Nové heslo majitelky: `npm run db:setup-deployed -- --owner-password` (odhlásí všechna přihlášení).
 
 ## Dokumentace
 
