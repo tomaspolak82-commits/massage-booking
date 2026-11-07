@@ -11,12 +11,14 @@
     "check:architecture": "depcruise src --config .dependency-cruiser.cjs --output-type err",
     "check:structure": "node scripts/check-structure.mjs",
     "check:unused": "knip",
-    "test:unit": "vitest run --reporter=default --reporter=json --outputFile.json=.reports/vitest.json",
+    "test:unit": "npm run db:migrate:test && vitest run --reporter=default --reporter=json --outputFile.json=.reports/vitest.json",
     "check": "npm run typecheck && npm run lint && npm run check:architecture && npm run check:structure && npm run check:public && npm run check:unused && npm run test:unit && npm run check:requirements",
     "check:requirements": "node scripts/check-requirements.mjs",
     "test:e2e": "playwright test",
     "check:public": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-public-config.mjs",
-    "check:build-output": "node scripts/check-build-output.mjs"
+    "check:build-output": "node scripts/check-build-output.mjs",
+    "db:migrate": "node scripts/db/migrate.mjs",
+    "db:migrate:test": "node scripts/db/migrate.mjs --test"
   },
   "dependencies": {
     "@vercel/functions": "^3.11.0",
@@ -25,7 +27,8 @@
     "pg": "^8.23.1",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "server-only": "^0.0.1"
+    "server-only": "^0.0.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.0",

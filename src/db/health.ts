@@ -1,5 +1,6 @@
 import "server-only";
 import { sql } from "drizzle-orm";
+import { logError } from "@/shared/log";
 import { getDb } from "./client";
 
 export type DatabaseHealth = { ok: true } | { ok: false; error: "DATABASE_UNAVAILABLE" };
@@ -10,11 +11,9 @@ export async function checkDatabase(): Promise<DatabaseHealth> {
     await getDb().execute(sql`select 1`);
     return { ok: true };
   } catch (error) {
-    // Technical log (spec.md, chapter 9): error class and database error code only. Messages are not logged:
-    // they can contain the SQL with its parameters or the database user name.
-    const cause = error instanceof Error ? error.cause : undefined;
-    const code = cause && typeof cause === "object" && "code" in cause ? String(cause.code) : "none";
-    console.error(`[health] database check failed: ${error instanceof Error ? error.name : "unknown"}, code ${code}`);
+    // Technical log (spec L-2): database error code only, never the message (it can contain the SQL
+    // with its parameters or the database user name).
+    logError("DB_HEALTH_CHECK_FAILED", "health", error);
     return { ok: false, error: "DATABASE_UNAVAILABLE" };
   }
 }

@@ -25,7 +25,8 @@ describe("createPool", () => {
     // Without a listener EventEmitter throws on "error" – this line would fail the test.
     expect(() => client.emit("error", failure)).not.toThrow();
 
-    expect(log).toHaveBeenCalledWith("[db] idle connection failed: Error, code 57P01");
+    // Technical log format: src/shared/log.ts (spec L-2, allow-listed fields only)
+    expect(JSON.parse(String(log.mock.calls[0][0]))).toMatchObject({ event: "DB_IDLE_CONNECTION_FAILED", operation: "pool", dbCode: "57P01" });
     expect(log.mock.calls.flat().join(" ")).not.toContain("secret");
     await pool.end();
   });

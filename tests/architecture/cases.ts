@@ -23,6 +23,7 @@ const B_REPO = "src/modules/bookings/db/repository.ts";
 const C_API = "src/modules/clients/api.ts";
 const C_CONTRACTS = "src/modules/clients/contracts.ts";
 const DB_CLIENT = "src/db/client.ts";
+const SHARED_LOG = "src/shared/log.ts";
 
 // A small project that follows every rule. It also covers the allowed exceptions:
 // the health route reading src/db/health.ts (A-16), a domain test using vitest (A-17) and the clock (S-7 ignores tests),
@@ -39,10 +40,12 @@ export const BASELINE: Record<string, string> = {
   [B_INDEX]: 'export { createBooking } from "./api";\nexport { BOOKING_ERRORS } from "./contracts";\n',
   [B_API]:
     SERVER_ONLY +
+    'import type { Tx } from "@/db/transaction";\nimport { logError } from "@/shared/log";\n' +
     'import { save } from "./db/repository";\nimport { isFree } from "./domain/slots";\nimport { listClients } from "@/modules/clients";\n' +
-    "export function createBooking(now: Date) { return [save(), isFree(now), listClients()]; }\n",
+    "export function createBooking(now: Date, tx?: Tx) { return [save(), isFree(now), listClients(), tx, logError]; }\n",
   [B_CONTRACTS]: 'export const BOOKING_ERRORS = ["SLOT_TAKEN"] as const;\n',
-  [B_SLOTS]: 'import { STEP } from "./time";\nexport const isFree = (now: Date) => now.getTime() > STEP;\n',
+  [B_SLOTS]:
+    'import { STEP } from "./time";\nimport { ok } from "@/shared/result";\nexport const isFree = (now: Date) => ok(now.getTime() > STEP).data;\n',
   [B_SLOTS_TEST]:
     'import { expect, test } from "vitest";\nimport { isFree } from "./slots";\n' +
     'test("slot", () => { expect(isFree(new Date())).toBe(true); });\n',
@@ -53,6 +56,13 @@ export const BASELINE: Record<string, string> = {
     "export function save() { return client.query(bookingsTable); }\n",
   "src/modules/clients/index.ts": 'export { listClients } from "./api";\n',
   [C_API]: SERVER_ONLY + "export function listClients() { return []; }\n",
+  "src/db/transaction.ts":
+    'import { client } from "./client";\nexport type Tx = { readonly brand: true };\n' +
+    "export const inTransaction = (work: (tx: Tx) => string) => work(client as unknown as Tx);\n",
+  "src/shared/result.ts": "export const ok = <T>(data: T) => ({ ok: true, data });\n",
+  [SHARED_LOG]: 'import { randomUUID } from "node:crypto";\nexport const logError = (event: string) => event + randomUUID();\n',
+  "src/shared/log.test.ts":
+    'import { expect, test } from "vitest";\nimport { logError } from "./log";\ntest("log", () => { expect(logError("E")).toContain("E"); });\n',
   "tests/e2e/health.spec.ts": "export const e2e = 1;\n",
   "tests/integration/db-health.test.ts": "export const integration = 1;\n",
   "tests/architecture/architecture-rules.test.ts": "export const rules = 1;\n",
@@ -119,11 +129,42 @@ export const CASES: ArchitectureCase[] = [
     expect: [`A-6 ${B_SLOTS}`], // a cycle is reported once, at its first file
   },
   {
-    name: "A-7 api.ts uses the shared connection directly",
+    name: "A-18 api.ts uses the shared connection directly",
     files: {
       [B_API]: SERVER_ONLY + 'import { client } from "@/db/client";\nexport function createBooking(now: Date) { return [now, client]; }\n',
     },
-    expect: [`A-7 ${B_API}`],
+    expect: [`A-18 ${B_API}`],
+  },
+  {
+    name: "A-18 api.ts imports the transaction helper as a value and could run queries",
+    files: {
+      [B_API]:
+        SERVER_ONLY + 'import { inTransaction } from "@/db/transaction";\nexport function createBooking(now: Date) { return [now, inTransaction]; }\n',
+    },
+    expect: [`A-18 ${B_API}`],
+  },
+  {
+    name: "A-7 contracts.ts takes the transaction type (only api.ts may)",
+    files: {
+      [B_CONTRACTS]:
+        'import type { Tx } from "@/db/transaction";\nexport const BOOKING_ERRORS = ["SLOT_TAKEN"] as const;\nexport type Handle = Tx;\n',
+    },
+    expect: [`A-7 ${B_CONTRACTS}`, `A-9 ${B_CONTRACTS}`],
+  },
+  {
+    name: "A-19 shared code imports a module",
+    files: {
+      [SHARED_LOG]: 'import { listClients } from "@/modules/clients";\nexport const logError = (event: string) => event + listClients();\n',
+    },
+    expect: [`A-19 ${SHARED_LOG}`],
+  },
+  {
+    name: "A-4 domain uses the technical log (only the Result type is allowed from shared)",
+    files: {
+      [B_SLOTS]:
+        'import { STEP } from "./time";\nimport { logError } from "@/shared/log";\nexport const isFree = (now: Date) => logError(String(now.getTime() > STEP));\n',
+    },
+    expect: [`A-4 ${B_SLOTS}`],
   },
   {
     name: "A-8 index.ts re-exports domain code",
@@ -214,6 +255,11 @@ export const CASES: ArchitectureCase[] = [
   // --- Folder and file shape (scripts/check-structure.mjs) ---
   { name: "S-1 unknown folder in src", files: { "src/utils/format.ts": "export const format = 1;\n" }, expect: ["S-1 src/utils/"] },
   { name: "S-1 file directly in src", files: { "src/helpers.ts": "export const helper = 1;\n" }, expect: ["S-1 src/helpers.ts"] },
+  {
+    name: "S-1 file not on the list in src/shared",
+    files: { "src/shared/format.ts": "export const format = 1;\n" },
+    expect: ["S-1 src/shared/format.ts"],
+  },
   {
     name: "S-1 second texts file",
     files: { "src/texts/en.ts": 'export const texts = { app: { title: "Booking" } } as const;\n' },

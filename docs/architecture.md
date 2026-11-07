@@ -1,6 +1,6 @@
 # Architektura
 
-Stav: 2026-11-06 · Zdroj zásad: [spec.md](spec.md), kapitola 11 · Kontroly: `npm run check:architecture` (pravidla A-\*), `npm run check:structure` (S-\*), `npm run lint` (S-4)
+Stav: 2026-11-07 · Zdroj zásad: [spec.md](spec.md), kapitola 11 · Kontroly: `npm run check:architecture` (pravidla A-\*), `npm run check:structure` (S-\*), `npm run lint` (S-4)
 
 ## Hlavní zásada: povolujeme, ne zakazujeme
 
@@ -14,8 +14,10 @@ Modulární monolit: jedna aplikace Next.js, uvnitř oddělené moduly se stejn�
 src/
   app/                    Next.js: stránky, API, serverové akce; převádí kódy chyb na texty
   modules/<modul>/        viz Tvar modulu
-  db/                     sdílené připojení k databázi a migrace (infrastruktura, žádné dotazy na tabulky)
+  db/                     sdílené připojení k databázi a transakce (infrastruktura, žádné dotazy na tabulky)
+  shared/                 jen result.ts (typ Result) a log.ts (technický log); nenačítá nic z aplikace (A-19)
   texts/cs.ts             všechny texty pro uživatele
+migrations/               migrace databáze (Drizzle Kit); spouští scripts/db/migrate.mjs
 ```
 
 Moduly (uzavřený seznam, S-2): `bookings` (rezervace včetně výpočtu volných termínů), `clients`, `services`, `settings` (rozvrh, blokace, parametry), `auth`, `audit`, `protection`. Nový modul = změna specifikace a seznamu v `scripts/check-structure.mjs`.
@@ -47,7 +49,13 @@ type Result<T, E extends string> = { ok: true; data: T } | { ok: false; error: E
 - Texty ke kódům jsou jen v `src/texts/cs.ts`; převod kód → text dělá `app/`. Moduly texty nenačítají (A-10).
 - Testy ověřují kód chyby, ne text.
 
-Přesný tvar typu `Result` a místo jeho definice se určí s prvním modulem (fáze 2).
+Typ `Result` a pomocné funkce `ok()` a `fail()` jsou v `src/shared/result.ts` (rozhodnuto 2026-11-07, fáze 2). Smí je načíst `api.ts`, `domain/` (A-4) i `app/`. Kódy chyb modulu jsou v `contracts.ts` jako výčet typu, např. `type BookingError = "INVALID_INPUT" | "TIME_NOT_OFFERED"`.
+
+## Technický log (spec L-2)
+
+- Jediný vstup je `logError(event, operation, error?)` ze `src/shared/log.ts`. Ven jde jen pevný kód události, pevný název operace, kód chyby databáze (SQLSTATE, 5 znaků) a náhodné ID.
+- Text chyby se nikdy nezapisuje: zpráva databáze může obsahovat parametry dotazu (jméno, telefon) nebo adresu databáze. Seznam povolených polí, ne mazání osobních údajů z libovolného textu (Codex, 2026-11-07).
+- Kódy událostí a operací jsou uzavřené výčty v `log.ts`; nová událost = úprava výčtu.
 
 ## Průběh operace
 
@@ -62,7 +70,10 @@ Přesný tvar typu `Result` a místo jeho definice se určí s prvním modulem (
 
 - Každá tabulka má jednoho vlastníka (modul, v jehož `db/schema.ts` je). Jiný modul k jejím datům přistupuje jen přes `api.ts` vlastníka.
 - `src/db` obsahuje jen připojení, transakci a migrace, žádné dotazy na tabulky. Smí ho používat jen `db/` vrstvy modulů (A-7).
-- Operace, která mění data více modulů (např. rezervace + audit), má jednoho vlastníka transakce (modul, který operaci nabízí). Jak se transakce předává do `api.ts` jiného modulu, se určí s první takovou operací (fáze 2) a doplní sem.
+- Operace, která mění data více modulů (např. rezervace + audit), má jednoho vlastníka transakce (modul, který operaci nabízí).
+- **Předání transakce (rozhodnuto 2026-11-07):** vlastník ji otevře přes svůj `db/repository.ts` (`withTransaction`, uvnitř `inTransaction` ze `src/db/transaction.ts`) a do `api.ts` jiného modulu předá neprůhledný typ `Tx`. Funkce, které `Tx` přijímají (např. `recordAudit(tx, …)`, `getActiveService(tx, …)`), jsou určené jen pro `api.ts` jiných modulů; `app/` žádné `Tx` nemá (A-2).
+- `api.ts` smí ze `src/db` načíst jen typ `Tx`, a to jako `import type` (A-18): transakci předá dál, ale dotaz s ní nespustí. Na dotazy ji převádí jen `db/` vrstva funkcí `queries(tx)`.
+- Cizí klíč mezi tabulkami dvou modulů (rezervace → služba) je ve vlastní SQL migraci, ne ve schématu Drizzle, aby `db/schema.ts` nenačítal cizí tabulku (A-3).
 - Pravidla, která databáze neohlídá sama (mezery mezi masážemi, limit na telefon), se kontrolují uvnitř stejné transakce tak, aby neprošla ani dvě současná odeslání (spec R-01, R-06).
 
 ## Prohlížeč a server
@@ -83,10 +94,10 @@ Přesný tvar typu `Result` a místo jeho definice se určí s prvním modulem (
 | A-1 | `app/` smí do modulu jen přes `index.ts`. | dependency-cruiser |
 | A-2 | `app/` nesahá do `src/db` ani na databázové knihovny. | dependency-cruiser |
 | A-3 | Modul smí do jiného modulu jen přes jeho `index.ts`. | dependency-cruiser |
-| A-4 | `domain/` smí načítat jen `domain/` téhož modulu (seznam povolených; knihovny se přidávají výslovně). | dependency-cruiser |
+| A-4 | `domain/` smí načítat jen `domain/` téhož modulu a `src/shared/result.ts` (seznam povolených; knihovny se přidávají výslovně). | dependency-cruiser |
 | A-5 | Moduly nezávisí na Next.js ani Reactu. | dependency-cruiser |
 | A-6 | Žádné kruhové závislosti. | dependency-cruiser |
-| A-7 | `src/db` a databázové knihovny smí jen `db/` vrstvy modulů. | dependency-cruiser |
+| A-7 | `src/db` a databázové knihovny smí jen `db/` vrstvy modulů (výjimka pro `api.ts` je A-18). | dependency-cruiser |
 | A-8 | `index.ts` přeposílá jen `api.ts` a `contracts.ts`. | dependency-cruiser |
 | A-9 | `contracts.ts` smí načítat jen Zod. | dependency-cruiser |
 | A-10 | Moduly nenačítají texty, vracejí kódy. | dependency-cruiser |
@@ -97,7 +108,9 @@ Přesný tvar typu `Result` a místo jeho definice se určí s prvním modulem (
 | A-15 | `src/texts` nenačítá nic. | dependency-cruiser |
 | A-17 | Test v `domain/` načítá jen `domain/` svého modulu a `vitest`. | dependency-cruiser |
 | A-16 | Jediná výjimka z A-2 a A-7: stránka stavu `app/api/health/route.ts` smí načíst `src/db/health.ts` a nic jiného z databáze. | dependency-cruiser |
-| S-1 | V `src/` jen složky `app`, `modules`, `db`, `texts`; v `texts/` jen `cs.ts`. | scripts/check-structure.mjs |
+| A-18 | `api.ts` smí ze `src/db` a databázových knihoven načíst jen `src/db/transaction.ts`, a to jen jako typ (`import type { Tx }`). | dependency-cruiser |
+| A-19 | `src/shared` načítá jen `src/shared` a vestavěné moduly Node.js; jeho testy navíc `vitest`. | dependency-cruiser |
+| S-1 | V `src/` jen složky `app`, `modules`, `db`, `texts`, `shared`; v `texts/` jen `cs.ts`; v `shared/` jen `result.ts`, `log.ts`, `log.test.ts`. | scripts/check-structure.mjs |
 | S-2 | Jen moduly ze seznamu. | scripts/check-structure.mjs |
 | S-3 | V modulu jen povolené soubory. | scripts/check-structure.mjs |
 | S-4 | V modulech žádné `export *` ani dynamický `import()`. | ESLint |
@@ -123,7 +136,7 @@ Přesný tvar typu `Result` a místo jeho definice se určí s prvním modulem (
 | S-9 (únik připojení) | Typová kontrola: `api.ts` smí vracet jen typy definované v `contracts.ts` (data, ne „schopnosti“). |
 | S-7 (čas, náhoda) | Samostatné nastavení TypeScriptu pro `domain/` jen se základní knihovnou jazyka, bez API Node.js a prohlížeče (`performance`, `crypto`, `fetch`, časovače). Proveditelnost ověřit. S-7 zůstane pro `Date` a `Math`, které jsou součástí jazyka. |
 
-Ověření pravidel: trvalý test `tests/architecture/` (součást `npm run check`, tedy i CI). Každý případ = povolená kostra + jedno záměrné porušení; test spustí stejné tři kontroly (dependency-cruiser, `check-structure`, ESLint) a ověří **přesnou** sadu pravidel, která spadla: chybějící pravidlo = kontrola zeslábla, pravidlo navíc = kontrola začala hlásit i to, co nemá. Počítají se jen chyby (pravidlo přepnuté na varování neblokuje, a test proto spadne) a ke každému pravidlu i soubor, kde spadlo. Pokrývá A-1 až A-17, S-1 až S-11, P-1 až P-3, P-5 a obchvaty B-1 až B-3, B-6 až B-10; B-4 a B-5 importy ani syntaxí zachytit nejdou (viz níže). Nové pravidlo = nový případ v `tests/architecture/cases.ts`. Původní ruční zkoušky z 2026-11-06 jsou v `docs/evidence/`. K-1 (knip) test nepokrývá, jeho zkouška je jen v `docs/evidence/`.
+Ověření pravidel: trvalý test `tests/architecture/` (součást `npm run check`, tedy i CI). Každý případ = povolená kostra + jedno záměrné porušení; test spustí stejné tři kontroly (dependency-cruiser, `check-structure`, ESLint) a ověří **přesnou** sadu pravidel, která spadla: chybějící pravidlo = kontrola zeslábla, pravidlo navíc = kontrola začala hlásit i to, co nemá. Počítají se jen chyby (pravidlo přepnuté na varování neblokuje, a test proto spadne) a ke každému pravidlu i soubor, kde spadlo. Pokrývá A-1 až A-19, S-1 až S-11, P-1 až P-3, P-5 a obchvaty B-1 až B-3, B-6 až B-10; B-4 a B-5 importy ani syntaxí zachytit nejdou (viz níže). Nové pravidlo = nový případ v `tests/architecture/cases.ts`. Původní ruční zkoušky z 2026-11-06 jsou v `docs/evidence/`. K-1 (knip) test nepokrývá, jeho zkouška je jen v `docs/evidence/`.
 
 Pravidla bez automatické kontroly (hlídá je review na konci fáze):
 - vlastnictví tabulek v SQL dotazech (obchvat B-4: repository modulu zapíše do cizí tabulky přes sdílené připojení),

@@ -41,7 +41,7 @@ module.exports = {
       comment: "domain code may import only domain code of the same module (allow-list)",
       severity: "error",
       from: { path: "^src/modules/([^/]+)/domain/", pathNot: "\\.test\\.ts$" },
-      to: { pathNot: "^src/modules/$1/domain/" },
+      to: { pathNot: ["^src/modules/$1/domain/", "^src/shared/result\\.ts$"] },
     },
     {
       name: "A-17-domain-tests-import-own-domain-and-vitest-only",
@@ -68,8 +68,38 @@ module.exports = {
       name: "A-7-db-only-from-module-db-layer",
       comment: "src/db and database libraries may be imported only by src/modules/<name>/db/ (and src/db itself)",
       severity: "error",
-      from: { pathNot: ["^src/modules/[^/]+/db/", "^src/db/", "^src/app/api/health/route\\.ts$"] },
+      from: {
+        pathNot: ["^src/modules/[^/]+/db/", "^src/db/", "^src/app/api/health/route\\.ts$", "^src/modules/[^/]+/api\\.ts$"],
+      },
       to: { path: ["^src/db/", DB_LIBS] },
+    },
+    {
+      name: "A-18-api-takes-only-the-tx-type-from-db",
+      comment: "api.ts may take nothing from src/db and database libraries except src/db/transaction.ts (to pass a transaction on)",
+      severity: "error",
+      from: { path: "^src/modules/[^/]+/api\\.ts$" },
+      to: { path: ["^src/db/", DB_LIBS], pathNot: "^src/db/transaction\\.ts$" },
+    },
+    {
+      name: "A-18-api-imports-tx-as-type-only",
+      comment: "api.ts imports src/db/transaction.ts only as a type (import type { Tx }): it passes a transaction on, never runs queries",
+      severity: "error",
+      from: { path: "^src/modules/[^/]+/api\\.ts$" },
+      to: { path: "^src/db/transaction\\.ts$", dependencyTypesNot: ["type-only"] },
+    },
+    {
+      name: "A-19-shared-is-a-leaf",
+      comment: "src/shared (Result type, technical log) imports only src/shared and Node.js built-ins",
+      severity: "error",
+      from: { path: "^src/shared/", pathNot: "\\.test\\.ts$" },
+      to: { pathNot: "^src/shared/", dependencyTypesNot: ["core"] },
+    },
+    {
+      name: "A-19-shared-tests-import-shared-and-vitest-only",
+      comment: "tests in src/shared import only src/shared and vitest",
+      severity: "error",
+      from: { path: "^src/shared/.+\\.test\\.ts$" },
+      to: { pathNot: ["^src/shared/", "(^|/)node_modules/vitest/"] },
     },
     {
       name: "A-8-index-reexports-api-and-contracts-only",

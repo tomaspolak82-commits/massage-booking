@@ -2,6 +2,7 @@ import "server-only";
 import { attachDatabasePool } from "@vercel/functions/db-connections";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
+import { logError } from "@/shared/log";
 
 // Shared database connection (infrastructure only, no table queries) – docs/architecture.md.
 // Created lazily on first use, so building the app does not need a database.
@@ -24,10 +25,9 @@ export function getDb(): NodePgDatabase {
 export function createPool(connectionString: string): Pool {
   const pool = new Pool({ connectionString, max: 2, connectionTimeoutMillis: 10_000 });
   // An idle connection can drop (Neon suspends after 5 min). Without this listener
-  // the pool's "error" event would crash the app. Log class and code only, never the message.
+  // the pool's "error" event would crash the app. Technical log takes the database error code only.
   pool.on("error", (error) => {
-    const code = "code" in error ? String(error.code) : "none";
-    console.error(`[db] idle connection failed: ${error.name}, code ${code}`);
+    logError("DB_IDLE_CONNECTION_FAILED", "pool", error);
   });
   // On Vercel keeps the function alive until idle connections are closed; no-op elsewhere.
   attachDatabasePool(pool);

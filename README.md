@@ -6,7 +6,7 @@ Data jsou jen vymyšlená.
 
 ## Stav
 
-2026-11-06: fáze 1 (příprava) rozpracovaná – kostra Next.js hotová, funkce aplikace zatím žádné.
+2026-11-07: fáze 1 (příprava) uzavřená, fáze 2 (chodící kostra) rozpracovaná – moduly služeb, auditu a rezervací bez obrazovek.
 
 ## Spuštění (Windows, PowerShell)
 
@@ -21,6 +21,9 @@ npm run build     # production build
 npm run check:architecture # import rules A-* (docs/architecture.md)
 npm run check:structure    # folder and module shape S-1..S-3 (docs/architecture.md)
 npm run check:unused       # unused files, exports and dependencies (knip)
+npm run check              # everything above + tests + requirements matrix (also in CI)
+npm run db:migrate         # apply migrations to DATABASE_URL (local development database)
+npm run db:migrate:test    # apply migrations to TEST_DATABASE_URL (runs before every npm run test:unit)
 ```
 
 ## Proměnné prostředí
@@ -40,3 +43,4 @@ Databáze a uživatel aplikace se zakládají skriptem `scripts/db/setup-local.s
 - [Architektura](docs/architecture.md)
 - [Technická rozhodnutí a ověřená fakta](docs/decisions.md)
 - [Plán fáze 1](docs/plany/plan-phase-1.md) · [diagram](docs/plany/plan-phase-1.html)
+- [Plán fáze 2](docs/plany/plan-phase-2.md) · [diagram](docs/plany/plan-phase-2.html)

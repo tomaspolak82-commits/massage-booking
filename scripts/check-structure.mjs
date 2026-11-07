@@ -15,7 +15,9 @@ const TESTS_FILE_PATTERNS = [
 ];
 
 // S-1: closed list of top-level folders in src/
-const ALLOWED_TOP = ["app", "modules", "db", "texts"];
+const ALLOWED_TOP = ["app", "modules", "db", "texts", "shared"];
+// S-1: closed list of files in src/shared/ (Result type and technical log, docs/architecture.md)
+const SHARED_FILES = ["result.ts", "log.ts", "log.test.ts"];
 // S-2: closed list of modules
 const ALLOWED_MODULES = ["bookings", "clients", "services", "settings", "auth", "audit", "protection"];
 // S-3: closed list of files inside a module
@@ -54,6 +56,8 @@ for (const file of walk(SRC)) {
     }
   } else if (top === "texts" && !(rest.length === 1 && TEXTS_FILES.includes(rest[0]))) {
     violations.push(`S-1 only ${TEXTS_FILES.join(", ")} allowed in src/texts/: src/${rel}`);
+  } else if (top === "shared" && !(rest.length === 1 && SHARED_FILES.includes(rest[0]))) {
+    violations.push(`S-1 only ${SHARED_FILES.join(", ")} allowed in src/shared/: src/${rel}`);
   }
 }
 

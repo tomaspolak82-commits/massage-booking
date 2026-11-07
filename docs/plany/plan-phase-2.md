@@ -5,7 +5,7 @@ Stav: rozhodnutí uzavřena 2026-11-07 (Tomáš je svěřil Claude + Codex) · 2
 ## Kde navázat (stav 2026-11-07)
 
 - Fáze 1 uzavřena (Tomáš 2026-11-07, „Uzavřené fáze: 1.“).
-- Rozhodnutí 25–34 uzavřena 2026-11-07: Tomáš je svěřil Claudovi a Codexu („dojděte k nejlepšímu závěru“), dvě kola druhého názoru, shoda. Kritéria zapsána ve spec.md. Další: krok 2 (dokumentace).
+- Rozhodnutí 25–34 uzavřena 2026-11-07: Tomáš je svěřil Claudovi a Codexu („dojděte k nejlepšímu závěru“), dvě kola druhého názoru, shoda. Kritéria zapsána ve spec.md. Kroky 2–6 bez obrazovek hotové (2026-11-07): `src/shared` (Result, technický log), předání transakce (`Tx`, pravidla A-18, A-19), moduly služeb, auditu a rezervací (vytvoření rezervace), migrace se službou. Další: krok 7 (přihlášení), potom seznam a potvrzení, pak obrazovky.
 
 ## Cíl
 
