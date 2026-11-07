@@ -23,6 +23,8 @@ let pool: pg.Pool;
 test.beforeAll(async () => {
   pool = new pg.Pool({ connectionString: databaseUrl, max: 1 });
   await pool.query("delete from login_attempts");
+  // Bookings of earlier runs would occupy the times (R-01); only this file's clients ("E2E Klient …") are removed.
+  await pool.query("delete from bookings where customer_name like 'E2E Klient %'");
   // The same code as `npm run owner:set-password`, run as an ES module in its own process
   // (Playwright's test loader cannot load that .mjs script).
   execFileSync(
@@ -42,23 +44,41 @@ test.afterAll(() => pool.end());
 const bookingsNamed = async (name: string) => (await pool.query("select status from bookings where customer_name = $1", [name])).rows;
 const uniqueName = () => `E2E Klient ${randomUUID().slice(0, 8)}`;
 
-async function fillBooking(page: Page, name: string) {
+// Opens the first offered day that still has a free time (weekends are closed, tomorrow closes at 18:00).
+async function openDayWithFreeTime(page: Page): Promise<string> {
   await page.goto("/");
-  await page.getByLabel("Den").selectOption({ index: 2 });
-  await page.getByLabel("Čas").selectOption("10:00");
+  const days = await page.getByLabel("Den").locator("option").evaluateAll((options) => options.map((o) => (o as HTMLOptionElement).value));
+  for (const day of days.slice(0, 10)) {
+    await page.goto(`/?den=${day}`);
+    // Wait until the day's answer is shown (free times or the "no free time" sentence); count() itself does not wait.
+    const firstTime = page.getByRole("radio").first();
+    await expect(firstTime.or(page.getByText("V tento den není volný termín."))).toBeVisible();
+    if (await firstTime.isVisible()) return day;
+  }
+  throw new Error("no free time in the first 10 days");
+}
+
+// Fills the form with the first free time of the first day that has one; returns the day and time.
+async function fillBooking(page: Page, name: string): Promise<{ day: string; time: string }> {
+  const day = await openDayWithFreeTime(page);
+  const first = page.getByRole("group", { name: "Čas" }).getByRole("radio").first();
+  const time = await first.getAttribute("value");
+  if (!time) throw new Error("time without value");
+  await first.check();
   await page.getByLabel("Jméno a příjmení").fill(name);
   await page.getByLabel("Telefon").fill("+420 777 000 111");
+  return { day, time };
 }
 
 test("F-6/AK2 after sending, the client sees the summary, the pending sentence and the contact phone", async ({ page }) => {
   const name = uniqueName();
-  await fillBooking(page, name);
+  const chosen = await fillBooking(page, name);
   await page.getByRole("button", { name: "Odeslat rezervaci" }).click();
 
   const confirmation = page.getByTestId("confirmation");
   await expect(confirmation.getByRole("heading", { name: "Děkujeme, rezervaci jsme přijali" })).toBeVisible();
   await expect(confirmation).toContainText("Klasická masáž zad");
-  await expect(confirmation).toContainText("10:00");
+  await expect(confirmation).toContainText(chosen.time);
   await expect(confirmation).toContainText(name);
   await expect(confirmation).toContainText("+420 777 000 111");
   await expect(confirmation).toContainText("Rezervace čeká na potvrzení, ozveme se vám telefonicky.");
@@ -92,6 +112,25 @@ test("M-2/AK1 M-3/AK1 Z-1/AK4 the owner logs in with a secure cookie, sees the b
 
   await page.getByRole("button", { name: "Odhlásit" }).click();
   await expect(page.getByLabel("Heslo")).toBeVisible();
+});
+
+test("F-3/AK1 R-01/AK1 the client sees only free times of the chosen day; a booked time disappears", async ({ page }) => {
+  const chosen = await fillBooking(page, uniqueName());
+  await expect(page.getByLabel("Den")).toHaveValue(chosen.day);
+  await expect(page.getByRole("radio", { name: chosen.time })).toBeVisible();
+  await page.getByRole("button", { name: "Odeslat rezervaci" }).click();
+  await expect(page.getByTestId("confirmation")).toBeVisible();
+
+  await page.goto(`/?den=${chosen.day}`);
+  await expect(page.getByRole("group", { name: "Čas" })).toBeVisible();
+  await expect(page.getByRole("radio", { name: chosen.time })).toHaveCount(0);
+
+  // a closed day (the first Saturday among the offered days) shows no time at all
+  const days = await page.getByLabel("Den").locator("option").evaluateAll((options) => options.map((o) => (o as HTMLOptionElement).value));
+  const saturday = days.find((day) => new Date(`${day}T12:00:00Z`).getUTCDay() === 6);
+  await page.goto(`/?den=${saturday}`);
+  await expect(page.getByText("V tento den není volný termín.")).toBeVisible();
+  await expect(page.getByRole("radio")).toHaveCount(0);
 });
 
 // Foreign Origin, Origin "null" and no Origin at all (spec Z-3/AK1).

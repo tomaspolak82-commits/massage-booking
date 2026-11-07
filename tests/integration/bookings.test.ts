@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
-import { describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "vitest";
 import { getDb } from "@/db/client";
 import { inTransaction, queries } from "@/db/transaction";
 import { recordAudit } from "@/modules/audit";
@@ -9,7 +9,9 @@ import { listActiveServices } from "@/modules/services";
 
 // Every test uses its own form token, so tests can share the test database and run repeatedly.
 const SERVICE_ID = "6f1d2c3a-8b4e-4c5d-9a7f-2e3b4c5d6e7f"; // seeded by migrations/0001
-const NOW = new Date("2026-11-07T10:00:00Z"); // offered days: 2026-11-08 … 2026-11-21
+// Saturday 2026-11-07, 11:00 in Prague. This file books only on Tuesday 2026-11-10; other test files use other days.
+const NOW = new Date("2026-11-07T10:00:00Z");
+const clock = () => NOW;
 
 const form = (overrides: Record<string, unknown> = {}) => ({
   serviceId: SERVICE_ID,
@@ -24,13 +26,15 @@ const form = (overrides: Record<string, unknown> = {}) => ({
 async function rows(query: ReturnType<typeof sql>) {
   return (await getDb().execute(query)).rows as Record<string, unknown>[];
 }
+beforeEach(() => getDb().execute(sql`delete from bookings where starts_at >= '2026-11-10' and starts_at < '2026-11-11'`));
+
 const bookingsWithToken = (token: string) => rows(sql`select * from bookings where form_token = ${token}`);
 const auditFor = (id: string) => rows(sql`select * from audit_log where entity_id = ${id} order by id`);
 
 describe("client creates a booking", () => {
   test("F-6/AK1 a sent booking is saved as pending", async () => {
     const input = form();
-    const result = await createBooking(input, NOW);
+    const result = await createBooking(input, clock);
 
     expect(result).toMatchObject({ ok: true, data: { status: "pending", customerName: "Test Klient", serviceName: "Klasická masáž zad" } });
     const saved = await bookingsWithToken(input.formToken);
@@ -46,15 +50,15 @@ describe("client creates a booking", () => {
     });
 
     const input = form({ durationMinutes: 5, priceCzk: 1 });
-    await createBooking(input, NOW);
+    await createBooking(input, clock);
     const [saved] = await bookingsWithToken(input.formToken);
     expect(new Date(String(saved.ends_at)).getTime() - new Date(String(saved.starts_at)).getTime()).toBe(60 * 60_000);
   });
 
   test("F-6/AK3 the same form sent twice, one after another and at the same time, saves one booking and one audit entry", async () => {
     const input = form();
-    const first = await createBooking(input, NOW);
-    const [second, third] = await Promise.all([createBooking(input, NOW), createBooking(input, NOW)]);
+    const first = await createBooking(input, clock);
+    const [second, third] = await Promise.all([createBooking(input, clock), createBooking(input, clock)]);
 
     expect(first.ok && second.ok && third.ok).toBe(true);
     const saved = await bookingsWithToken(input.formToken);
@@ -64,7 +68,7 @@ describe("client creates a booking", () => {
 
   test("F-6/AK3 two parallel first submissions of one form save one booking", async () => {
     const input = form();
-    const results = await Promise.all([createBooking(input, NOW), createBooking(input, NOW)]);
+    const results = await Promise.all([createBooking(input, clock), createBooking(input, clock)]);
 
     expect(results.every((r) => r.ok)).toBe(true);
     expect(await bookingsWithToken(input.formToken)).toHaveLength(1);
@@ -72,7 +76,7 @@ describe("client creates a booking", () => {
 
   test("Prague 10:00 is stored as the right instant", async () => {
     const input = form({ date: "2026-11-10", time: "10:00" });
-    const result = await createBooking(input, NOW);
+    const result = await createBooking(input, clock);
     expect(result.ok && result.data.startsAt.toISOString()).toBe("2026-11-10T09:00:00.000Z");
   });
 
@@ -80,13 +84,16 @@ describe("client creates a booking", () => {
     ["empty name", { name: "  " }, "INVALID_INPUT"],
     ["phone with letters", { phone: "volejte mi" }, "INVALID_INPUT"],
     ["missing form token", { formToken: undefined }, "INVALID_INPUT"],
-    ["today", { date: "2026-11-07" }, "TIME_NOT_OFFERED"],
-    ["day 15", { date: "2026-11-22" }, "TIME_NOT_OFFERED"],
-    ["time off the grid", { time: "09:15" }, "TIME_NOT_OFFERED"],
+    ["time that does not exist", { time: "24:00" }, "INVALID_INPUT"],
+    ["today", { date: "2026-11-07" }, "BOOKING_CLOSED"],
+    ["day 91", { date: "2027-02-06" }, "TOO_FAR_AHEAD"],
+    ["Saturday (closed)", { date: "2026-11-14" }, "DAY_CLOSED"],
+    ["before opening", { time: "08:30" }, "OUTSIDE_HOURS"],
+    ["time off the grid", { time: "09:15" }, "NOT_ON_GRID"],
     ["unknown service", { serviceId: randomUUID() }, "SERVICE_NOT_FOUND"],
   ])("rejected booking (%s) returns its code and saves nothing", async (_, overrides, code) => {
     const input = form(overrides);
-    expect(await createBooking(input, NOW)).toEqual({ ok: false, error: code });
+    expect(await createBooking(input, clock)).toEqual({ ok: false, error: code });
     if (typeof input.formToken === "string") expect(await bookingsWithToken(input.formToken)).toHaveLength(0);
   });
 });
@@ -94,7 +101,7 @@ describe("client creates a booking", () => {
 describe("audit log in the same transaction", () => {
   test("L-1/AK1 creating a booking writes an audit entry: who, when, what", async () => {
     const input = form();
-    const result = await createBooking(input, NOW);
+    const result = await createBooking(input, clock);
     if (!result.ok) throw new Error(result.error);
 
     const entries = await auditFor(result.data.id);

@@ -30,7 +30,8 @@ export async function createBookingAction(_previous: BookingState, form: FormDat
         phone: form.get("phone"),
         formToken: form.get("formToken"),
       },
-      new Date(),
+      // Read after the booking lock, not now (see createBooking).
+      () => new Date(),
     );
     if (!result.ok) return { status: "error", code: result.error };
     const { serviceName, startsAt, customerName, customerPhone } = result.data;

@@ -25,7 +25,8 @@ test("N-4 pages are in Czech", async ({ page }) => {
     await expect(page.locator("html"), path).toHaveAttribute("lang", "cs");
   }
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Odeslat rezervaci" })).toBeVisible();
+  // Shown on every day, also when the first offered day is closed (then the booking form itself is not there).
+  await expect(page.getByRole("button", { name: "Zobrazit volné časy" })).toBeVisible();
 });
 
 test("Z-2/AK1 the admin page without login shows only the login form, no bookings", async ({ page }) => {

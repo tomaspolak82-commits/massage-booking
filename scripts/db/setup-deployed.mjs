@@ -52,6 +52,20 @@ export function generatePassword(length = 32) {
   }
 }
 
+// Pairs of bookings that are not cancelled and whose times overlap (half-open ranges, as in the guard).
+export async function countOverlappingBookings(connectionString) {
+  const pool = new pg.Pool({ connectionString, max: 1 });
+  try {
+    const { rows } = await pool.query(`
+      select count(*)::int as pairs from bookings a join bookings b on a.id < b.id
+      where a.status <> 'cancelled' and b.status <> 'cancelled'
+        and tstzrange(a.starts_at, a.ends_at, '[)') && tstzrange(b.starts_at, b.ends_at, '[)')`);
+    return rows[0].pairs;
+  } finally {
+    await pool.end();
+  }
+}
+
 async function main() {
   console.log("Deployed database setup. Paste the admin connection string (input is hidden).");
   const adminUrl = (await askHidden("Admin connection string: ")).trim();
@@ -78,6 +92,14 @@ async function main() {
     }
   } finally {
     await pool.end();
+  }
+
+  // Migration 0005 adds a guard against overlapping bookings (spec R-01/AK6); it fails on data that already overlaps.
+  // Stop before changing anything and say why (plan phase 3, T8). After 0005 the guard keeps the count at 0.
+  const overlaps = await countOverlappingBookings(adminUrl);
+  if (overlaps > 0) {
+    console.error(`x ${overlaps} pair(s) of bookings overlap; cancel one of each pair first. Nothing changed.`);
+    process.exit(1);
   }
 
   await migrateDatabase(adminUrl);

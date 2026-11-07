@@ -29,13 +29,15 @@ async function signIn(): Promise<string> {
 async function newBooking(): Promise<string> {
   const result = await createBooking(
     { serviceId: SERVICE_ID, date: "2026-11-12", time: "11:00", name: "Test Klient", phone: "777000111", formToken: randomUUID() },
-    NOW,
+    () => NOW,
   );
   if (!result.ok) throw new Error(result.error);
   return result.data.id;
 }
 
 beforeEach(async () => {
+  // This file books only on 2026-11-12 (one booking per test); other test files use other days.
+  await getDb().execute(sql`delete from bookings where starts_at >= '2026-11-12' and starts_at < '2026-11-13'`);
   await getDb().execute(sql`delete from login_attempts`);
   await setOwnerPassword(pool, PASSWORD);
 });

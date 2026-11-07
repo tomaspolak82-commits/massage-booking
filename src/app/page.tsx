@@ -1,13 +1,14 @@
 import { Suspense } from "react";
 import { texts } from "@/texts/cs";
-import { BookingSection } from "./booking-section";
+import { BookingSection, type BookingQuery } from "./booking-section";
 
-export default function HomePage() {
+// The chosen service and day travel in the address (?sluzba=…&den=…), so picking them works without JavaScript (F-3).
+export default function HomePage({ searchParams }: { searchParams: Promise<BookingQuery> }) {
   return (
     <main>
       <h1>{texts.app.title}</h1>
       <Suspense fallback={<p>{texts.app.loading}</p>}>
-        <BookingSection />
+        <BookingSection searchParams={searchParams} />
       </Suspense>
     </main>
   );

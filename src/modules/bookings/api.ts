@@ -1,52 +1,103 @@
 import "server-only";
+import { z } from "zod";
+import type { Tx } from "@/db/transaction";
 import { recordAudit } from "@/modules/audit";
 import { requireOwner } from "@/modules/auth";
 import { getActiveService } from "@/modules/services";
+import { type AvailabilitySettings, getAvailabilitySettings, listBlocks } from "@/modules/settings";
 import { fail, ok, type Result } from "@/shared/result";
 import {
   type BookingError,
   type BookingListItem,
+  type BookingOptions,
   type BookingStatus,
   type BookingSummary,
   type ConfirmError,
   CreateBookingInput,
 } from "./contracts";
-import { confirmPending, findByFormToken, findStatus, insertPending, listAll, withTransaction } from "./db/repository";
-import { pragueDate, pragueToUtc } from "./domain/prague-time";
-import { isOffered, offeredDays, offeredTimes } from "./domain/requested-time";
+import {
+  confirmPending,
+  findByFormToken,
+  findOccupying,
+  findStatus,
+  insertPending,
+  listAll,
+  lockBookingWrites,
+  withTransaction,
+} from "./db/repository";
+import { bookableDays, checkStart, type DayInput, freeStarts, type Location } from "./domain/availability";
+import { pragueToUtc } from "./domain/prague-time";
 
-const MINUTE_MS = 60_000;
+const DAY_MS = 86_400_000;
+// Web bookings are always at our place until the client can choose the place (F-2, phase 5).
+const WEB_LOCATION: Location = "at_home";
 
-// Days and times the client may request in phase 2 (no availability check, see domain/requested-time.ts).
-export function requestableTimes(now: Date): { days: string[]; times: string[] } {
-  return { days: offeredDays(pragueDate(now)), times: offeredTimes() };
+// Everything the rules need for one day. Bookings and blocks are read for the day before and after as well,
+// which covers any pause (at most 60 minutes, R-02) around the day's first and last massage.
+async function dayInput(tx: Tx, settings: AvailabilitySettings, date: string, durationMinutes: number, now: Date): Promise<DayInput> {
+  const from = new Date(pragueToUtc(date, "00:00").getTime() - DAY_MS);
+  const to = new Date(from.getTime() + 3 * DAY_MS);
+  const bookings = await findOccupying(tx, from, to);
+  const blocks = await listBlocks(tx, from, to);
+  return {
+    date,
+    schedule: settings.schedule,
+    rules: settings.rules,
+    durationMinutes,
+    location: WEB_LOCATION,
+    bookings: bookings.map((booking) => ({ ...booking, location: booking.location as Location })),
+    blocks: blocks.ok ? blocks.data : [],
+    now,
+  };
 }
 
-// Client creates a booking; it waits for the owner's confirmation (spec F-6, L-1).
-export async function createBooking(input: unknown, now: Date): Promise<Result<BookingSummary, BookingError>> {
+const ServiceId = z.uuid();
+
+// What the client can pick (F-3): the days from tomorrow to the furthest day, and the free start times
+// of the chosen day for the chosen service. An unknown or missing day falls back to the first bookable day.
+export async function bookingOptions(serviceId: string, requestedDate: string | undefined, now: Date): Promise<Result<BookingOptions, "SERVICE_NOT_FOUND">> {
+  if (!ServiceId.safeParse(serviceId).success) return fail("SERVICE_NOT_FOUND");
+  return withTransaction(async (tx): Promise<Result<BookingOptions, "SERVICE_NOT_FOUND">> => {
+    const service = await getActiveService(tx, serviceId);
+    if (!service.ok) return fail(service.error);
+    const settings = await getAvailabilitySettings(tx);
+    if (!settings.ok) return settings;
+    const days = bookableDays(now, settings.data.rules.maxDaysAhead);
+    const date = requestedDate !== undefined && days.includes(requestedDate) ? requestedDate : days[0];
+    const times = freeStarts(await dayInput(tx, settings.data, date, service.data.durationMinutes, now));
+    return ok({ days, date, times });
+  });
+}
+
+// Client creates a booking; it waits for the owner's confirmation (spec F-6, L-1). The time must still be free
+// under every rule (R-01 to R-05). clock() is read only after the write lock, so waiting for it can never
+// let a submission past the cutoff hour (Codex review of the phase 3 plan).
+export async function createBooking(input: unknown, clock: () => Date): Promise<Result<BookingSummary, BookingError>> {
   const parsed = CreateBookingInput.safeParse(input);
   if (!parsed.success) return fail("INVALID_INPUT");
   const { serviceId, date, time, name, phone, formToken } = parsed.data;
-  if (!isOffered(date, time, pragueDate(now))) return fail("TIME_NOT_OFFERED");
 
   return withTransaction(async (tx): Promise<Result<BookingSummary, BookingError>> => {
+    // Submissions run one after another from here on (R-01/AK7, R-01/AK8).
+    await lockBookingWrites(tx);
     const service = await getActiveService(tx, serviceId);
     if (!service.ok) return fail(service.error);
     const summary = (row: { id: string; startsAt: Date; customerName: string; customerPhone: string; status: string }) =>
       ok({ ...row, serviceName: service.data.name, status: row.status as BookingStatus });
 
+    // The same form sent again (double click, resend after an outage) answers with the booking already saved,
+    // before the time is checked: that booking itself now occupies the time (F-6/AK3).
     const earlier = await findByFormToken(tx, formToken);
     if (earlier) return summary(earlier);
 
-    const startsAt = pragueToUtc(date, time);
-    const endsAt = new Date(startsAt.getTime() + service.data.durationMinutes * MINUTE_MS);
-    const saved = await insertPending(tx, { serviceId, startsAt, endsAt, customerName: name, customerPhone: phone, formToken });
-    // The same form saved by a parallel request meanwhile: answer with that booking, write nothing new.
-    if (!saved) {
-      const parallel = await findByFormToken(tx, formToken);
-      if (parallel) return summary(parallel);
-      throw new Error("booking with this form token disappeared");
-    }
+    const settings = await getAvailabilitySettings(tx);
+    if (!settings.ok) return settings;
+    const checked = checkStart(await dayInput(tx, settings.data, date, service.data.durationMinutes, clock()), time);
+    if (!checked.ok) return fail(checked.error);
+    const { startsAt, endsAt } = checked.data;
+
+    const saved = await insertPending(tx, { serviceId, startsAt, endsAt, customerName: name, customerPhone: phone, location: WEB_LOCATION, formToken });
+    if (!saved) throw new Error("booking with this form token appeared despite the write lock");
 
     await recordAudit(tx, {
       action: "booking.created",

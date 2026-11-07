@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, gt, lt, ne, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { inTransaction, queries, type Tx } from "@/db/transaction";
 import { bookings } from "./schema";
@@ -6,6 +6,22 @@ import { bookings } from "./schema";
 // The bookings module owns its transactions; other modules (services, audit) join them through their api.ts.
 export function withTransaction<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
   return inTransaction(work);
+}
+
+// One key for every write that can collide with another booking (one masseuse): two submissions run one after
+// the other, so the second one sees the first when it checks the pauses (R-01/AK7, R-01/AK8; plan phase 3, T5).
+const BOOKING_WRITE_LOCK = 4_210_001;
+
+export async function lockBookingWrites(tx: Tx) {
+  await queries(tx).execute(sql`select pg_advisory_xact_lock(${BOOKING_WRITE_LOCK})`);
+}
+
+// Bookings that occupy time (pending and confirmed, R-01) and touch [from, to).
+export function findOccupying(tx: Tx, from: Date, to: Date) {
+  return queries(tx)
+    .select({ startsAt: bookings.startsAt, endsAt: bookings.endsAt, location: bookings.location })
+    .from(bookings)
+    .where(and(ne(bookings.status, "cancelled"), lt(bookings.startsAt, to), gt(bookings.endsAt, from)));
 }
 
 const columns = {
@@ -28,6 +44,7 @@ type NewBooking = {
   endsAt: Date;
   customerName: string;
   customerPhone: string;
+  location: string;
   formToken: string;
 };
 

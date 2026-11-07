@@ -1,1 +1,1 @@
-export { confirmBooking, createBooking, listBookings, requestableTimes } from "./api";
+export { bookingOptions, confirmBooking, createBooking, listBookings } from "./api";

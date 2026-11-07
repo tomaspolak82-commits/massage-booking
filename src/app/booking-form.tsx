@@ -5,15 +5,16 @@ import { texts } from "@/texts/cs";
 import { type BookingState, createBookingAction } from "./actions";
 
 type Props = {
-  services: { id: string; name: string }[];
-  days: { value: string; label: string }[];
+  serviceId: string;
+  date: string;
   times: string[];
   formToken: string;
 };
 
 const initial: BookingState = { status: "idle" };
 
-export function BookingForm({ services, days, times, formToken }: Props) {
+// Only free times are offered (F-3); the server checks them again when the form is sent (R-01 to R-05).
+export function BookingForm({ serviceId, date, times, formToken }: Props) {
   const [state, action, pending] = useActionState(createBookingAction, initial);
   const t = texts.booking;
 
@@ -40,42 +41,22 @@ export function BookingForm({ services, days, times, formToken }: Props) {
     );
   }
 
+  if (times.length === 0) return <p>{t.noFreeTime}</p>;
+
   return (
-    <form action={action} aria-labelledby="booking-heading">
-      <h2 id="booking-heading">{t.heading}</h2>
+    <form action={action} aria-label={t.heading}>
       {state.status === "error" && <p role="alert">{texts.errors[state.code]}</p>}
       <input type="hidden" name="formToken" value={formToken} />
-      <p>
-        <label htmlFor="serviceId">{t.service}</label>
-        <select id="serviceId" name="serviceId" required>
-          {services.map((service) => (
-            <option key={service.id} value={service.id}>
-              {service.name}
-            </option>
-          ))}
-        </select>
-      </p>
-      <p>
-        <label htmlFor="date">{t.day}</label>
-        <select id="date" name="date" required>
-          {days.map((day) => (
-            <option key={day.value} value={day.value}>
-              {day.label}
-            </option>
-          ))}
-        </select>
-      </p>
-      <p>
-        <label htmlFor="time">{t.time}</label>
-        <select id="time" name="time" required aria-describedby="time-hint">
-          {times.map((time) => (
-            <option key={time} value={time}>
-              {time}
-            </option>
-          ))}
-        </select>
-      </p>
-      <p id="time-hint">{t.timeHint}</p>
+      <input type="hidden" name="serviceId" value={serviceId} />
+      <input type="hidden" name="date" value={date} />
+      <fieldset>
+        <legend>{t.time}</legend>
+        {times.map((time) => (
+          <label key={time}>
+            <input type="radio" name="time" value={time} required /> {time}
+          </label>
+        ))}
+      </fieldset>
       <p>
         <label htmlFor="name">{t.name}</label>
         <input id="name" name="name" autoComplete="name" required maxLength={100} />
