@@ -4,7 +4,7 @@ Diagram: [plan-phase-3.html](plan-phase-3.html)
 
 ## Kde navázat (stav 2026-11-07)
 
-- Fáze 2 uzavřena 2026-11-07. Plán fáze 3 napsán. Tomáš odpověděl (2026-11-07): 32 uzávěrka v neděli večer je v pořádku (kalendářní den); 33 pauza kolem blokace se neřeší. Druhý názor Codexu na T1–T8 hotový a zapsaný níže. 34 ano: kritéria zapsána do spec.md. Krok 1 hotový. Další: krok 2 (dokumentace).
+- Fáze 2 uzavřena 2026-11-07. Plán fáze 3 napsán. Tomáš odpověděl (2026-11-07): 32 uzávěrka v neděli večer je v pořádku (kalendářní den); 33 pauza kolem blokace se neřeší. Druhý názor Codexu na T1–T8 hotový a zapsaný níže. 34 ano: kritéria zapsána do spec.md. Kroky 1–2 hotové (fakta z dokumentace v decisions.md). Další: krok 3 (modul nastavení).
 - Ověřeno před plánem (2026-11-07): Neon podporuje `btree_gist` (dokumentace Neonu, seznam rozšíření, přes Context7), ale není potřeba: vyloučení překryvu nad `tstzrange` s podmínkou `status <> 'cancelled'` funguje bez něj (lokální PostgreSQL, pokus v transakci vrácené zpět: sousední rezervace 9–10 a 10–11 projdou, zrušená nepřekáží, překryv o minutu skončí chybou 23P01).
 - Otázky Tomášovi číslovat od 35.
 
@@ -60,7 +60,7 @@ Rozsahy nastavení (pauza u nás, interval) patří k obrazovce nastavení ve f�
 | # | Krok | Typ | Co se děje | Hotovo, když |
 |---|---|---|---|---|
 | 1 | Rozhodnutí a kritéria | hotovo | Odpovědi 32–34, kritéria do spec.md, Codex k T1–T8. | Kritéria ve spec.md, rozhodnutí v tomto plánu |
-| 2 | Dokumentace | ověření | Context7: Drizzle (vlastní migrace, tabulky), PostgreSQL (vyloučení překryvu, zámky `pg_advisory_xact_lock`), Next.js (`searchParams` s `cacheComponents`). | Fakta v decisions.md |
+| 2 | Dokumentace | hotovo | Context7: Drizzle (vlastní migrace, tabulky), PostgreSQL (vyloučení překryvu, zámky `pg_advisory_xact_lock`), Next.js (`searchParams` s `cacheComponents`). | Fakta v decisions.md |
 | 3 | Modul nastavení | moje práce | Tabulky rozvrhu, pravidel a blokací, migrace s výchozími hodnotami, čtení přes `api.ts` s předanou transakcí, práva role `massage_runtime`. | Integrační test čtení, test práv |
 | 4 | Pravidla dostupnosti | moje práce | Čistá funkce volných časů (R-01 až R-05, R-16), testy hranic v doméně. | Doménové testy všech kritérií |
 | 5 | Rezervace s pravidly | moje práce | Kolona místa, pojistka překryvu, zámek, kontrola při odeslání, nové kódy chyb (např. `SLOT_TAKEN`). | Integrační testy R-01/AK1–9 |
