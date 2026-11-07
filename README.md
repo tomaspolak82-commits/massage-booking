@@ -51,7 +51,7 @@ npm run db:migrate:test   # sets the privileges of massage_runtime
 Hodnoty hesel sem nikdy nepatří, jen kde jsou.
 
 - PostgreSQL na mém PC (uživatel `postgres`) a heslo majitelky (přihlášení na `/sprava`): ve správci hesel.
-- Správce databáze v Neonu: jen v Neonu (Connect, pooling vypnutý); kopíruje se jen pro `npm run db:setup-deployed`, neukládá se.
+- Správce databáze v Neonu: v Neonu (Connect) a ve správci hesel (celá adresa, jak ji Neon ukáže). `npm run db:setup-deployed` ji přijme beze změn a sám ji přepne na přímé spojení se `sslmode=verify-full`. Po novém hesle správce v Neonu adresu ve správci hesel přepsat.
 - Heslo aplikace `massage_runtime`: jen ve Vercelu (`DATABASE_URL`, Production), nikdo ho nezná. Výměna (ztráta, únik): `npm run db:setup-deployed -- --new-runtime-password` a novou adresu vložit do Vercelu.
 - Nové heslo majitelky: `npm run db:setup-deployed -- --owner-password` (odhlásí všechna přihlášení).
 

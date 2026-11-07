@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { adminUrlProblem, generatePassword, runtimeUrl } from "../../scripts/db/setup-deployed.mjs";
+import { adminUrlProblem, generatePassword, normalizeAdminUrl, runtimeUrl } from "../../scripts/db/setup-deployed.mjs";
 
 // Checks of the deployed-database setup script that can run without the deployed database.
 // The addresses are made up; nothing connects anywhere.
@@ -13,6 +13,14 @@ describe("deployed database setup script", () => {
     expect(adminUrlProblem(DIRECT.replace("/neondb", "/massage_booking_test"))).toMatch(/test/);
     expect(adminUrlProblem(DIRECT.replace(":Fake-Passw0rd", ""))).toMatch(/password/);
     expect(adminUrlProblem("hello")).toMatch(/connection string/);
+  });
+
+  test("the address copied from Neon as it is (pooled, sslmode=require, channel_binding) becomes the direct verified one", () => {
+    const copied = "postgresql://owner_role:Fake-Passw0rd@ep-made-up-123456-pooler.eu-central-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require";
+    expect(normalizeAdminUrl(copied)).toBe(DIRECT);
+    expect(normalizeAdminUrl(`  ${DIRECT}\n`)).toBe(DIRECT);
+    expect(adminUrlProblem(normalizeAdminUrl(copied))).toBeUndefined();
+    expect(normalizeAdminUrl("hello")).toBe("hello");
   });
 
   test("the app address goes through the pooler as massage_runtime with verify-full", () => {

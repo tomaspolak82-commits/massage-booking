@@ -4,12 +4,28 @@
 //   npm run db:setup-deployed -- --owner-password        also sets a new owner password
 // Later runs only apply new migrations and privileges.
 // The admin connection string is typed into hidden input, so it never lands in the PowerShell history.
-// It must be the DIRECT endpoint (no -pooler; migrations need it) with sslmode=verify-full.
+// Paste it as Neon shows it: the script switches it to the DIRECT endpoint (migrations need it) with sslmode=verify-full.
 import { randomInt } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import pg from "pg";
 import { askHidden, passwordProblem, setOwnerPassword } from "../owner-set-password.mjs";
 import { migrateDatabase, RUNTIME_ROLE } from "./migrate.mjs";
+
+// Accepts the address exactly as Neon offers it for copying (pooled host, sslmode=require, channel_binding)
+// and turns it into the direct, fully verified one, so nobody has to edit it by hand. Not an address: returned as is.
+export function normalizeAdminUrl(text) {
+  let url;
+  try {
+    url = new URL(text.trim());
+  } catch {
+    return text;
+  }
+  const [endpoint, ...rest] = url.hostname.split(".");
+  url.hostname = [endpoint.replace(/-pooler$/, ""), ...rest].join(".");
+  url.searchParams.delete("channel_binding");
+  url.searchParams.set("sslmode", "verify-full");
+  return url.toString();
+}
 
 // Returns a problem description, or undefined when the address is a direct, verified Neon admin connection.
 export function adminUrlProblem(text) {
@@ -68,7 +84,7 @@ export async function countOverlappingBookings(connectionString) {
 
 async function main() {
   console.log("Deployed database setup. Paste the admin connection string (input is hidden).");
-  const adminUrl = (await askHidden("Admin connection string: ")).trim();
+  const adminUrl = normalizeAdminUrl(await askHidden("Admin connection string: "));
   const problem = adminUrlProblem(adminUrl);
   if (problem) {
     console.error(`x ${problem}; nothing changed`);
