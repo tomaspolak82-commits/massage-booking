@@ -10,7 +10,7 @@ Data jsou jen vymyšlená.
 
 ## Spuštění (Windows, PowerShell)
 
-Požadavky: Node.js 24, PostgreSQL 18 (lokálně, služba `postgresql-x64-18`).
+Požadavky: Node.js 24, PostgreSQL 18 (lokálně, služba `postgresql-x64-18`), gitleaks 8.30.1 (`winget install Gitleaks.Gitleaks`; test Z-4 bez něj spadne).
 
 ```powershell
 npm ci            # install dependencies from package-lock.json

@@ -33,11 +33,20 @@ jobs:
       TEST_DATABASE_URL: postgres://massage_app:ci_only_password@localhost:5432/massage_booking_test
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Whole history, so that test Z-4 (gitleaks) scans every commit, not only the last one.
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Install gitleaks (pinned version, checksum verified) for test Z-4
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tar.gz" https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Checks (types, lint, architecture, structure, unused code, unit + integration tests)
         run: npm run check
       - name: Build

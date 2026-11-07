@@ -58,13 +58,13 @@ Každé pravidlo má číslo. Testy se na čísla odkazují.
 
 | ID | Pravidlo | Fáze |
 |---|---|---|
-| R-01 | Obsazený čas tvoří rezervace ve stavu `čeká na potvrzení` i `potvrzená` a blokace. Zrušená rezervace termín uvolní. Rezervace a blokace se nesmí překrývat; překryv hlídá i databáze, ne jen aplikace. Mezery mezi masážemi viz R-02 (hlídá aplikace v rámci jedné transakce, aby nepropustila ani dvě současná odeslání). | 3 |
+| R-01 | Obsazený čas tvoří rezervace ve stavu `čeká na potvrzení` i `potvrzená` a blokace. Zrušená rezervace termín uvolní. Nová rezervace se nesmí překrýt s jinou rezervací ani s blokací. Překryv dvou rezervací hlídá i databáze, ne jen aplikace. Blokace smí ležet přes existující rezervace (R-14). Mezery mezi masážemi viz R-02 (hlídá aplikace v rámci jedné transakce, aby nepropustila ani dvě současná odeslání). | 3 |
 | R-01/AK1 | Rezervace ve stavu `čeká na potvrzení` obsadí svůj čas: jinému klientovi se nenabídne a odeslání na něj neprojde. | 3 |
 | R-01/AK2 | Potvrzená rezervace obsadí čas stejně jako čekající. | 3 |
-| R-01/AK3 | Blokace obsadí čas stejně jako rezervace. | 3 |
+| R-01/AK3 | Blokace obsadí čas: na blokovaný čas se rezervace nenabídne a odeslání na něj neprojde. | 3 |
 | R-01/AK4 | Po zrušení rezervace se její čas znovu nabízí. | 3 |
 | R-01/AK5 | Rezervace končící v 10:00 a další začínající v 10:00 se nepřekrývají (při pauze 0 projdou obě); překryv o 1 minutu neprojde. | 3 |
-| R-01/AK6 | Překrývající se zápis odmítne i databáze, když ho aplikace nezastaví (zápis obcházející aplikační kontrolu skončí chybou). | 3 |
+| R-01/AK6 | Překrývající se zápis dvou rezervací odmítne i databáze, když ho aplikace nezastaví (zápis obcházející aplikační kontrolu skončí chybou). | 3 |
 | R-01/AK7 | Dvě současná odeslání na stejný čas: uloží se právě jedno. | 3 |
 | R-01/AK8 | Dvě současná odeslání na sousední časy, které spolu porušují mezeru R-02: uloží se právě jedno. | 3 |
 | R-02 | Mezi dvěma po sobě jdoucími masážemi musí být mezera. Když je aspoň jedna z nich u klienta, mezera je aspoň „pauza na přesun“ (nastavitelná 0–60 min, výchozí 30). Když jsou obě u nás, mezera je aspoň „pauza u nás“ (výchozí 0). Před první a po poslední masáži dne se mezera nevyžaduje. | 3 |
@@ -124,7 +124,12 @@ Každé pravidlo má číslo. Testy se na čísla odkazují.
 |---|---|---|
 | M-1 | Lišta nad rozvrhem: čekající rezervace s tlačítkem **Potvrdit** přímo v liště. Nepřehlédnutelná. | 6 |
 | M-2 | Denní a týdenní přehled. Stavy barevně a vždy s textem. | 6 |
+| M-2/AK1 | Majitelka vidí seznam rezervací se stavem (holý seznam, bez barev a týdenního pohledu). | 2 |
+| M-2/AK2 | Denní a týdenní přehled; stavy barevně a vždy s textem. | 6 |
 | M-3 | Detail rezervace: potvrdit, zrušit, upravit (úprava se zapíše do auditního logu). | 6 |
+| M-3/AK1 | Majitelka potvrdí čekající rezervaci: stav se změní na `potvrzená` a potvrzení se zapíše do auditního logu. | 2 |
+| M-3/AK2 | Majitelka zruší rezervaci z detailu; její čas se znovu nabízí. | 6 |
+| M-3/AK3 | Majitelka upraví rezervaci z detailu; úprava se zapíše do auditního logu. | 6 |
 | M-4 | Ruční zápis rezervace (R-07). | 6 |
 | M-5 | Blokování hodin a celých dnů (R-14). | 6 |
 | M-6 | Kartotéka: seznam klientů, karta s kontakty, historie rezervací, soukromé poznámky k masážím (co se masírovalo, na co si dát pozor). Při potvrzení přiřadí rezervaci k existujícímu klientovi, nebo založí nového. | 7 |
@@ -214,7 +219,7 @@ Fáze (podrobný plán a diagram později). Které požadavky do fáze patří, 
 Uzavřené fáze (mění se jen s Tomášovým OK; jejich požadavky hlídá každý běh kontroly): žádná.
 
 1. Příprava: repozitář, kostra projektu, CI, kontrolní skript, výběr hostingu.
-2. Chodící kostra: jedna služba → rezervace → uložení → majitelka vidí a potvrdí → auditní log → jeden test → nasazeno na internetu.
+2. Chodící kostra: jedna služba → rezervace → uložení → majitelka vidí a potvrdí → auditní log → test ke každému požadavku a kritériu fáze 2 → nasazeno na internetu.
 3. Dostupnost a rozvrh.
 4. Služby a nastavení v aplikaci.
 5. Rezervace úplně.
@@ -250,3 +255,7 @@ Potom: testovací strategie, testy a experiment s vloženými chybami (samostatn
 | 2026-11-06 | Chodící kostra nasazená na internet jako první fáze. |
 | 2026-11-06 | Pauza na přesun platí mezi dvěma masážemi, když je aspoň jedna u klienta; volný čas před masáží nevadí (R-02). |
 | 2026-11-06 | Texty v jednom souboru, upravují je vývojáři (ne majitelka v aplikaci). |
+| 2026-11-07 | Blokace smí ležet přes existující rezervace (R-14); databáze hlídá jen překryv dvou rezervací, rezervaci přes blokaci zastaví aplikace (R-01). |
+| 2026-11-07 | Interval začátků se počítá od začátku pracovní doby daného dne (R-03/AK2). |
+| 2026-11-07 | Chodící kostra: majitelka vidí seznam a potvrdí rezervaci (M-2/AK1, M-3/AK1 ve fázi 2), zbytek správy ve fázi 6. |
+| 2026-11-07 | Z-4 hlídá gitleaks (pevná verze) v testu, lokálně i v CI. |
