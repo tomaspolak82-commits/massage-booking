@@ -94,26 +94,78 @@ test("M-2/AK1 M-3/AK1 Z-1/AK4 the owner logs in with a secure cookie, sees the b
   await expect(page.getByLabel("Heslo")).toBeVisible();
 });
 
+// Foreign Origin, Origin "null" and no Origin at all (spec Z-3/AK1).
+const FOREIGN_ORIGINS = ["https://evil.example", "null", undefined];
+
+// Clicks the button with the form's POST sent under the given Origin, then restores normal requests.
+async function submitWithOrigin(page: Page, button: string, origin: string | undefined) {
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    if (request.method() !== "POST") return route.continue();
+    const headers = { ...(await request.allHeaders()) };
+    delete headers.origin;
+    if (origin) headers.origin = origin;
+    // route.fetch sends exactly these headers (the browser may not let route.continue change Origin)
+    const response = await route.fetch({ headers });
+    return route.fulfill({ response });
+  });
+  const answered = page.waitForResponse((response) => response.request().method() === "POST");
+  await page.getByRole("button", { name: button }).click();
+  await answered;
+  await page.unroute("**/*");
+}
+
+async function logIn(page: Page) {
+  await page.goto("/sprava");
+  await page.getByLabel("Heslo").fill(PASSWORD);
+  await page.getByRole("button", { name: "Přihlásit" }).click();
+  await expect(page.getByRole("button", { name: "Odhlásit" })).toBeVisible();
+}
+
+const sessionCount = async () => Number((await pool.query("select count(*) from sessions")).rows[0].count);
+
 test("Z-3/AK1 a booking sent from another site, with Origin null or without Origin changes nothing", async ({ page }) => {
-  for (const origin of ["https://evil.example", "null", undefined]) {
+  for (const origin of FOREIGN_ORIGINS) {
     const name = uniqueName();
     await fillBooking(page, name);
-    await page.route("**/*", async (route) => {
-      const request = route.request();
-      if (request.method() !== "POST") return route.continue();
-      const headers = { ...(await request.allHeaders()) };
-      delete headers.origin;
-      if (origin) headers.origin = origin;
-      // route.fetch sends exactly these headers (the browser may not let route.continue change Origin)
-      const response = await route.fetch({ headers });
-      return route.fulfill({ response });
-    });
-    const answered = page.waitForResponse((response) => response.request().method() === "POST");
-    await page.getByRole("button", { name: "Odeslat rezervaci" }).click();
-    await answered;
-    await page.unroute("**/*");
+    await submitWithOrigin(page, "Odeslat rezervaci", origin);
 
     await expect(page.getByTestId("confirmation"), String(origin)).toHaveCount(0);
     expect(await bookingsNamed(name), String(origin)).toEqual([]);
+  }
+});
+
+test("Z-3/AK1 a login sent from another site, with Origin null or without Origin creates no session", async ({ page, context }) => {
+  for (const origin of FOREIGN_ORIGINS) {
+    const before = await sessionCount();
+    await page.goto("/sprava");
+    await page.getByLabel("Heslo").fill(PASSWORD);
+    await submitWithOrigin(page, "Přihlásit", origin);
+
+    expect(await sessionCount(), String(origin)).toBe(before);
+    expect((await context.cookies()).some((cookie) => cookie.name === "__Host-session"), String(origin)).toBe(false);
+    await page.goto("/sprava");
+    await expect(page.getByLabel("Heslo"), String(origin)).toBeVisible();
+  }
+});
+
+test("Z-3/AK1 a confirmation or logout sent from another site, with Origin null or without Origin changes nothing", async ({ page }) => {
+  const name = uniqueName();
+  await fillBooking(page, name);
+  await page.getByRole("button", { name: "Odeslat rezervaci" }).click();
+  await expect(page.getByTestId("confirmation")).toBeVisible();
+  await logIn(page);
+
+  for (const origin of FOREIGN_ORIGINS) {
+    await page.goto("/sprava");
+    await submitWithOrigin(page, `Potvrdit: ${name}`, origin);
+    expect(await bookingsNamed(name), String(origin)).toEqual([{ status: "pending" }]);
+
+    await page.goto("/sprava");
+    const before = await sessionCount();
+    await submitWithOrigin(page, "Odhlásit", origin);
+    expect(await sessionCount(), String(origin)).toBe(before);
+    await page.goto("/sprava");
+    await expect(page.getByRole("button", { name: "Odhlásit" }), String(origin)).toBeVisible();
   }
 });

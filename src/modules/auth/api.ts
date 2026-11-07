@@ -40,12 +40,15 @@ export async function login(password: string, clientKey: string): Promise<Result
   if (isLocked(await countRecentFailures(clientKey))) return fail("LOGIN_LOCKED");
 
   const stored = await findPasswordHash();
-  if (!stored || password.length > PASSWORD_MAX_LENGTH || !(await verifyPassword(password, stored))) {
+  // Counted in characters like scripts/owner-set-password.mjs, not in UTF-16 units (Codex review 2026-11-07).
+  if (!stored || [...password].length > PASSWORD_MAX_LENGTH || !(await verifyPassword(password, stored))) {
     return fail("LOGIN_FAILED");
   }
-  await markSucceeded(attemptId);
   const token = randomBytes(32).toString("base64url");
-  const expiresAt = await insertSession(hashToken(token));
+  // undefined: the password changed while this login was checking the old one (spec Z-1/AK6).
+  const expiresAt = await insertSession(hashToken(token), stored);
+  if (!expiresAt) return fail("LOGIN_FAILED");
+  await markSucceeded(attemptId);
   return ok({ token, expiresAt });
 }
 

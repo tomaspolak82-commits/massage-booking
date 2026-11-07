@@ -36,7 +36,7 @@ describe("restricted application role massage_runtime", () => {
     ["confirm a booking", "update bookings set status = 'confirmed' where id is null"],
     ["write and read the audit log", "insert into audit_log (action, actor, entity_id) values ('booking.created', 'client', 'x') returning id"],
     ["read the owner password hash", "select password_hash from owner"],
-    ["create and delete a session", "with s as (insert into sessions (token_hash, expires_at) values ('role-test', now()) returning token_hash) delete from sessions where token_hash in (select token_hash from s)"],
+    ["create and delete a session", "with s as (insert into sessions (token_hash, expires_at, password_set_at) values ('role-test', now(), now()) returning token_hash) delete from sessions where token_hash in (select token_hash from s)"],
     ["record and clean login attempts", "with a as (insert into login_attempts (client_key) values ('role-test') returning id) update login_attempts set succeeded = true where id in (select id from a)"],
     ["delete old login attempts", "delete from login_attempts where attempted_at < now() - interval '1 year'"],
   ])("may %s", async (_, statement) => {

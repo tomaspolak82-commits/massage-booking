@@ -35,19 +35,25 @@ export async function findPasswordHash(): Promise<string | undefined> {
   return row?.passwordHash;
 }
 
-export async function insertSession(tokenHash: string): Promise<Date> {
-  const [row] = await getDb()
-    .insert(sessions)
-    .values({ tokenHash, expiresAt: sessionEnd() })
-    .returning({ expiresAt: sessions.expiresAt });
-  return row.expiresAt;
+// Created only if the password checked at login is still the stored one; the session remembers which
+// password version it belongs to. Returns undefined when the password changed in the meantime.
+export async function insertSession(tokenHash: string, checkedPasswordHash: string): Promise<Date | undefined> {
+  const { rows } = await getDb().execute(sql`
+    insert into ${sessions} (token_hash, expires_at, password_set_at)
+    select ${tokenHash}, ${sessionEnd()}, ${owner.updatedAt} from ${owner}
+    where ${owner.id} = 1 and ${owner.passwordHash} = ${checkedPasswordHash}
+    returning expires_at`);
+  const expiresAt = rows[0]?.expires_at;
+  return expiresAt === undefined ? undefined : new Date(expiresAt as string | Date);
 }
 
-// Valid means not expired; checking never extends the session (spec Z-1/AK5).
+// Valid means not expired and made with the current password; checking never extends the session
+// (spec Z-1/AK5, Z-1/AK6). The version is compared inside the database, without rounding to milliseconds.
 export async function isValidSession(tokenHash: string): Promise<boolean> {
   const rows = await getDb()
     .select({ tokenHash: sessions.tokenHash })
     .from(sessions)
+    .innerJoin(owner, and(eq(owner.id, 1), eq(owner.updatedAt, sessions.passwordSetAt)))
     .where(and(eq(sessions.tokenHash, tokenHash), gt(sessions.expiresAt, sql`now()`)));
   return rows.length === 1;
 }

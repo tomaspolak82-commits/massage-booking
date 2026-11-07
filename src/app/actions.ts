@@ -74,7 +74,8 @@ export async function logoutAction(): Promise<void> {
 export async function confirmAction(form: FormData): Promise<void> {
   if (!(await isFromThisSite())) return;
   try {
-    // The login is checked inside confirmBooking (spec Z-2); a result other than ok shows in the list.
+    // The login is checked inside confirmBooking (spec Z-2). A refused confirmation changes nothing and the
+    // refreshed page shows the real state: the login form without a session, the unchanged row otherwise.
     await confirmBooking((await cookies()).get(SESSION_COOKIE)?.value, String(form.get("bookingId") ?? ""));
   } catch (error) {
     logError("OPERATION_FAILED", "bookings.confirm", error);

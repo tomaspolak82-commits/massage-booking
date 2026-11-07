@@ -14,9 +14,10 @@ export function LoginForm() {
     <form action={action} aria-labelledby="login-heading">
       <h2 id="login-heading">{t.loginHeading}</h2>
       {state.status === "error" && <p role="alert">{texts.errors[state.code]}</p>}
+      {/* maxLength counts UTF-16 units: 512 lets through any password of 256 characters; the server checks the limit. */}
       <p>
         <label htmlFor="password">{t.password}</label>
-        <input id="password" name="password" type="password" autoComplete="current-password" required maxLength={256} />
+        <input id="password" name="password" type="password" autoComplete="current-password" required maxLength={512} />
       </p>
       <button type="submit" disabled={pending}>
         {t.login}

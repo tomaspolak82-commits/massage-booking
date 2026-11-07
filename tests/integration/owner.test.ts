@@ -74,6 +74,29 @@ describe("owner password", () => {
     expect((await login(PASSWORD, clientKey())).ok).toBe(false);
     expect((await login("another long password", clientKey())).ok).toBe(true);
   });
+
+  test("Z-1/AK6 a login running while the password changes does not survive the change", async () => {
+    // The change is still open when the login reads the old hash and creates its session (Codex review 2026-11-07).
+    const change = await pool.connect();
+    try {
+      await change.query("begin");
+      await change.query("update owner set password_hash = $1, updated_at = now() where id = 1", [await hashPassword("another long password")]);
+      await change.query("delete from sessions");
+      const raced = await login(PASSWORD, clientKey());
+      await change.query("commit");
+
+      if (raced.ok) expect(await requireOwner(raced.data.token)).toEqual({ ok: false, error: "NOT_LOGGED_IN" });
+    } finally {
+      change.release();
+    }
+  });
+
+  test("Z-1/AK1 a password the script accepts also logs in (length counted in characters, not UTF-16 units)", async () => {
+    const emoji = "😀".repeat(129);
+    expect(passwordProblem(emoji)).toBeUndefined();
+    await setOwnerPassword(pool, emoji);
+    expect((await login(emoji, clientKey())).ok).toBe(true);
+  });
 });
 
 describe("login attempt limit", () => {
