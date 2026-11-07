@@ -216,7 +216,7 @@ Rozhodnuto: TypeScript (strict), Next.js, Tailwind CSS (vlastní téma: barvy, p
 
 Fáze (podrobný plán a diagram později). Které požadavky do fáze patří, určuje jen sloupec Fáze v tabulkách požadavků (kap. 5, 6, 7, 9, 10 a 13); fáze je hotová, až mají všechny její požadavky a jejich kritéria test. Před uzavřením fáze: `npm run check:requirements -- --phase N`.
 
-Uzavřené fáze (mění se jen s Tomášovým OK; jejich požadavky hlídá každý běh kontroly): žádná.
+Uzavřené fáze (mění se jen s Tomášovým OK; jejich požadavky hlídá každý běh kontroly): 1.
 
 1. Příprava: repozitář, kostra projektu, CI, kontrolní skript, výběr hostingu.
 2. Chodící kostra: jedna služba → rezervace → uložení → majitelka vidí a potvrdí → auditní log → test ke každému požadavku a kritériu fáze 2 → nasazeno na internetu.
