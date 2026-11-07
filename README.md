@@ -24,6 +24,7 @@ npm run check:unused       # unused files, exports and dependencies (knip)
 npm run check              # everything above + tests + requirements matrix (also in CI)
 npm run db:migrate         # apply migrations to DATABASE_URL (local development database)
 npm run db:migrate:test    # apply migrations to TEST_DATABASE_URL (runs before every npm run test:unit)
+npm run owner:set-password # set the owner password in DATABASE_URL (hidden input, signs out all sessions)
 ```
 
 ## Proměnné prostředí

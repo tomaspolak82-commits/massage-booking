@@ -26,6 +26,9 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    // Password hashing (scrypt, ~0.3 s each) and database tests run next to the CPU-heavy architecture test;
+    // the 5 s default timed out under that load (2026-11-07). A time limit, not an assertion.
+    testTimeout: 30_000,
     include: ["src/**/*.test.ts", "tests/integration/**/*.test.ts", "tests/architecture/**/*.test.ts"],
     env: { DATABASE_URL: testDatabaseUrl },
   },

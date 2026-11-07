@@ -23,3 +23,14 @@ export type BookingSummary = {
   customerPhone: string;
   status: BookingStatus;
 };
+
+// One row of the owner's list (M-2/AK1).
+export type BookingListItem = {
+  id: string;
+  startsAt: Date;
+  customerName: string;
+  customerPhone: string;
+  status: BookingStatus;
+};
+
+export type ConfirmError = "NOT_LOGGED_IN" | "BOOKING_NOT_FOUND" | "NOT_PENDING";
