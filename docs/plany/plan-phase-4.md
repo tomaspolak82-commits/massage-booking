@@ -141,7 +141,7 @@ Stávající kritéria fáze 4 zůstávají: R-02/AK5, R-03/AK3, R-05/AK5.
 | 10 | Push a nasazení | čeká na Tomáše | Push na „push“, CI, Vercel. | CI zelené, Vercel nasadil |
 | 11 | Ověření na internetu | čeká na Tomáše | Testy jen pro čtení; Tomáš změní pracovní dobu dne, ověří nabídku a vrátí ji. | Testy projdou, Tomáš potvrdí |
 | 12 | Review Codexem | ověřování | Rozsahy a hranice, práva, audit, souběh, odchylky od spec, nadbytečný kód. | Žádný otevřený nález vysoké závažnosti |
-| 13 | Schválení fáze | čeká na Tomáše | Shrnutí, důkazy, `--phase 4`. | Tomášovo OK, „Uzavřené fáze: 1, 2, 3, 4.“ |
+| 13 | Schválení fáze | hotovo | Shrnutí, důkazy, `--phase 4`. | Tomášovo OK, „Uzavřené fáze: 1, 2, 3, 4.“ |
 
 ## Commity
 
