@@ -35,7 +35,7 @@ export function BookingForm({ serviceId, date, times, formToken }: Props) {
         </dl>
         <p>{t.pending}</p>
         <p>
-          {t.cancelContact}: <a href={`tel:${t.contactPhone.replaceAll(" ", "")}`}>{t.contactPhone}</a>
+          {t.cancelContact}: <a href={`tel:${state.contactPhone.replaceAll(" ", "")}`}>{state.contactPhone}</a>
         </p>
       </section>
     );

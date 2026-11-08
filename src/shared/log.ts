@@ -9,7 +9,7 @@ export type LogEvent =
   | "DB_HEALTH_CHECK_FAILED"
   | "OPERATION_FAILED";
 
-export type LogOperation = "health" | "pool" | "bookings.create" | "bookings.confirm" | "auth.login";
+export type LogOperation = "health" | "pool" | "bookings.create" | "bookings.confirm" | "auth.login" | "services.manage" | "settings.save";
 
 export function logError(event: LogEvent, operation: LogOperation, error?: unknown): string {
   const id = randomUUID();

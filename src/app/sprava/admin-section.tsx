@@ -3,6 +3,7 @@ import { texts } from "@/texts/cs";
 import { confirmAction, logoutAction } from "../actions";
 import { formatDateTime } from "../format";
 import { sessionToken } from "../session";
+import { AdminNav } from "./admin-nav";
 import { LoginForm } from "./login-form";
 
 // The list is loaded only with a valid login; the module checks it on the server (spec Z-2).
@@ -13,6 +14,7 @@ export async function AdminSection() {
 
   return (
     <>
+      <AdminNav />
       <form action={logoutAction}>
         <button type="submit">{t.logout}</button>
       </form>

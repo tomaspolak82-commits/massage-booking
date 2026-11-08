@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { login, logout } from "@/modules/auth";
 import { confirmBooking, createBooking } from "@/modules/bookings";
+import { getContactPhone } from "@/modules/settings";
 import { logError } from "@/shared/log";
 import type { ErrorCode } from "@/texts/cs";
 import { formatDateTime } from "./format";
@@ -16,7 +17,7 @@ import { SESSION_COOKIE } from "./session";
 export type BookingState =
   | { status: "idle" }
   | { status: "error"; code: ErrorCode }
-  | { status: "saved"; summary: { serviceName: string; when: string; name: string; phone: string } };
+  | { status: "saved"; summary: { serviceName: string; when: string; name: string; phone: string }; contactPhone: string };
 
 export async function createBookingAction(_previous: BookingState, form: FormData): Promise<BookingState> {
   if (!(await isFromThisSite())) return { status: "error", code: "FOREIGN_REQUEST" };
@@ -35,7 +36,11 @@ export async function createBookingAction(_previous: BookingState, form: FormDat
     );
     if (!result.ok) return { status: "error", code: result.error };
     const { serviceName, startsAt, customerName, customerPhone } = result.data;
-    return { status: "saved", summary: { serviceName, when: formatDateTime(startsAt), name: customerName, phone: customerPhone } };
+    // The number clients call to cancel is a setting the owner can change (spec M-8/AK4).
+    const contact = await getContactPhone();
+    const summary = { serviceName, when: formatDateTime(startsAt), name: customerName, phone: customerPhone };
+    if (!contact.ok) return { status: "error", code: "UNEXPECTED" }; // never: the migration inserts the row
+    return { status: "saved", summary, contactPhone: contact.data };
   } catch (error) {
     logError("OPERATION_FAILED", "bookings.create", error);
     return { status: "error", code: "UNEXPECTED" };

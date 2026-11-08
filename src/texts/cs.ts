@@ -24,8 +24,6 @@ export const texts = {
     confirmationHeading: "Děkujeme, rezervaci jsme přijali",
     pending: "Rezervace čeká na potvrzení, ozveme se vám telefonicky.",
     cancelContact: "Zrušení nebo změna termínu na telefonu",
-    // Fictional contact (spec ch. 8); moves to the settings stored in the database in phase 4.
-    contactPhone: "+420 123 456 789",
     summary: { service: "Služba", when: "Termín", name: "Jméno", phone: "Telefon" },
   },
   admin: {
@@ -37,6 +35,57 @@ export const texts = {
     empty: "Zatím žádné rezervace.",
     columns: { when: "Termín", service: "Služba", name: "Jméno", phone: "Telefon", status: "Stav", action: "Akce" },
     confirm: "Potvrdit",
+    nav: { label: "Správa", bookings: "Rezervace", services: "Služby", settings: "Nastavení" },
+  },
+  services: {
+    heading: "Služby",
+    newHeading: "Nová služba",
+    name: "Název",
+    description: "Popis",
+    duration: "Délka v minutách (15–240, po 5 minutách)",
+    price: "Cena v Kč (0–20 000)",
+    add: "Přidat službu",
+    save: "Uložit změny",
+    saved: "Uloženo.",
+    active: "Nabízí se klientům",
+    inactive: "Vypnutá, klientům se nenabízí",
+    deactivate: "Vypnout",
+    activate: "Znovu zapnout",
+    delete: "Smazat",
+    deleteHint: "Smazat jde jen službu, kterou si zatím nikdo nerezervoval. Jinak ji vypněte.",
+    empty: "Zatím žádné služby.",
+  },
+  settings: {
+    heading: "Nastavení",
+    scheduleHeading: "Pracovní doba",
+    scheduleHint: "Časy pište jako 09:00, po 5 minutách; konec nejpozději 24:00.",
+    weekdays: ["Pondělí", "Úterý", "Středa", "Čtvrtek", "Pátek", "Sobota", "Neděle"],
+    closed: "Zavřeno",
+    opensAt: "Od",
+    closesAt: "Do",
+    rulesHeading: "Pravidla rezervací",
+    travelPause: "Pauza na přesun ke klientovi (0–60 minut)",
+    homePause: "Pauza mezi masážemi u nás (0–60 minut)",
+    interval: "Masáž může začínat každých",
+    intervalUnit: "minut",
+    cutoff: "Uzávěrka: rezervace nejpozději den předem do",
+    // Example for the chosen cutoff hour (spec M-8/AK5); {hour} is replaced by the hour.
+    cutoffExample: "Rezervaci na středu lze poslat nejpozději v úterý do {hour}:00.",
+    cutoffExampleMidnight: "Rezervaci na středu lze poslat nejpozději v pondělí do 24:00.",
+    maxDays: "Nejdál dopředu (1–365 dní)",
+    contactHeading: "Kontakt pro klienty",
+    contactPhone: "Telefon pro zrušení nebo změnu termínu",
+    save: "Uložit",
+  },
+  // Errors of the owner's forms; codes from the services and settings modules (contracts.ts).
+  adminErrors: {
+    INVALID_INPUT: "Některá hodnota je mimo povolený rozsah nebo chybí. Zkontrolujte prosím vyplněná pole.",
+    CLOSES_BEFORE_OPENS: "Pracovní doba musí začínat dřív, než končí.",
+    SERVICE_IN_USE: "Službu už někdo rezervoval, můžete ji jen vypnout.",
+    SERVICE_NOT_FOUND: "Služba už neexistuje. Načtěte prosím stránku znovu.",
+    NOT_LOGGED_IN: "Přihlášení vypršelo. Přihlaste se prosím znovu.",
+    FOREIGN_REQUEST: "Formulář se nepodařilo ověřit. Načtěte prosím stránku znovu.",
+    UNEXPECTED: "Něco se pokazilo. Zkuste to prosím znovu.",
   },
   status: {
     pending: "čeká na potvrzení",
@@ -61,3 +110,4 @@ export const texts = {
 } as const;
 
 export type ErrorCode = keyof typeof texts.errors;
+export type AdminErrorCode = keyof typeof texts.adminErrors;
