@@ -1,8 +1,11 @@
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { getDb } from "@/db/client";
 import { createBooking } from "@/modules/bookings";
+
+// Every booking gets its own phone: the limit per phone (R-06) would refuse a third booking of one number.
+const randomPhone = () => String(randomInt(700_000_000, 800_000_000));
 
 // A booking keeps the service as it was when it was made (R-13), also for a resent form (R-15/AK3).
 // Creates its own service, so it is a shared-* file (the client sees every active service). Books only on 2026-11-17.
@@ -16,7 +19,7 @@ const form = (overrides: Record<string, unknown> = {}) => ({
   time: "10:00",
   name: "Test Snímek",
   location: "studio",
-  phone: "777000111",
+  phone: randomPhone(),
   formToken: randomUUID(),
   ...overrides,
 });

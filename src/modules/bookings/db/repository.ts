@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, lt, ne } from "drizzle-orm";
+import { and, asc, count, eq, gt, lt, ne } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { inTransaction, lockAvailabilityWrites, queries, type Tx } from "@/db/transaction";
 import { bookings } from "./schema";
@@ -20,6 +20,16 @@ export function findOccupying(tx: Tx, from: Date, to: Date) {
     .select({ startsAt: bookings.startsAt, endsAt: bookings.endsAt, location: bookings.location })
     .from(bookings)
     .where(and(ne(bookings.status, "cancelled"), lt(bookings.startsAt, to), gt(bookings.endsAt, from)));
+}
+
+// Future bookings of one phone that occupy time (R-06/AK1): pending or confirmed, starting after `now`.
+// Read under the availability lock, so two submissions for one phone cannot both see room for one more (R-06/AK3).
+export async function countFutureByPhone(tx: Tx, phone: string, now: Date): Promise<number> {
+  const [row] = await queries(tx)
+    .select({ total: count() })
+    .from(bookings)
+    .where(and(eq(bookings.customerPhone, phone), ne(bookings.status, "cancelled"), gt(bookings.startsAt, now)));
+  return row?.total ?? 0;
 }
 
 const columns = {

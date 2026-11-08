@@ -40,8 +40,8 @@ export async function getAvailabilitySettings(tx: Tx): Promise<Result<Availabili
     const closesAt = hhmm(day.closesAt);
     return !day.closed && opensAt && closesAt ? { opensAt, closesAt } : null;
   });
-  const { travelPauseMinutes, homePauseMinutes, slotIntervalMinutes, cutoffHour, maxDaysAhead } = rules;
-  return ok({ schedule, rules: { travelPauseMinutes, homePauseMinutes, slotIntervalMinutes, cutoffHour, maxDaysAhead } });
+  const { travelPauseMinutes, homePauseMinutes, slotIntervalMinutes, cutoffHour, maxDaysAhead, maxBookingsPerPhone } = rules;
+  return ok({ schedule, rules: { travelPauseMinutes, homePauseMinutes, slotIntervalMinutes, cutoffHour, maxDaysAhead, maxBookingsPerPhone } });
 }
 
 // Blocks overlapping [from, to), read inside the caller's transaction (spec R-01).

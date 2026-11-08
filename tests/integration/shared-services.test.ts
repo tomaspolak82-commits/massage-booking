@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
@@ -14,6 +14,9 @@ import {
   updateService,
 } from "@/modules/services";
 import { setOwnerPassword } from "../../scripts/owner-set-password.mjs";
+
+// Every booking gets its own phone: the limit per phone (R-06) would refuse a third booking of one number.
+const randomPhone = () => String(randomInt(700_000_000, 800_000_000));
 
 // Managing the catalogue (spec M-7, R-15, L-1/AK4). Changes services every client sees, so it is a shared-* file
 // (runs after all other files, one at a time). Services made here are named "Test správa …" and removed after
@@ -57,7 +60,7 @@ async function newService(overrides: Record<string, string> = {}) {
   return result.data;
 }
 const book = (serviceId: string, time = "10:00", formToken = randomUUID()) =>
-  createBooking({ serviceId, location: "studio", date: DAY, time, name: "Test Správa", phone: "777000111", formToken }, () => NOW);
+  createBooking({ serviceId, location: "studio", date: DAY, time, name: "Test Správa", phone: randomPhone(), formToken }, () => NOW);
 const offeredNames = async () => {
   const active = await listActiveServices();
   return active.ok ? active.data.map((s) => s.name) : [];

@@ -1,0 +1,2 @@
+ALTER TABLE "booking_rules" ADD COLUMN "max_bookings_per_phone" integer DEFAULT 2 NOT NULL;--> statement-breakpoint
+ALTER TABLE "booking_rules" ADD CONSTRAINT "booking_rules_phone_limit_range" CHECK ("booking_rules"."max_bookings_per_phone" between 1 and 10);

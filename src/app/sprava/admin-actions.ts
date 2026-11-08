@@ -103,6 +103,7 @@ export async function saveRulesAction(_previous: AdminFormState, form: FormData)
     slotIntervalMinutes: text(form, "slotIntervalMinutes"),
     cutoffHour: text(form, "cutoffHour"),
     maxDaysAhead: text(form, "maxDaysAhead"),
+    maxBookingsPerPhone: text(form, "maxBookingsPerPhone"),
   };
   return run("settings.save", "/sprava/nastaveni", form, (token) => saveRules(token, input));
 }

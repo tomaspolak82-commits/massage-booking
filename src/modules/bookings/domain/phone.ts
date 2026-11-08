@@ -5,3 +5,9 @@ export function normalizePhone(phone: string): string {
   const digits = phone.replace(/\D/g, "").slice(-9);
   return `${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6)}`;
 }
+
+// R-06: through the web one phone may have at most `limit` future bookings that are pending or confirmed.
+// `futureBookings` counts those that start after the moment of sending; cancelled, past and running ones do not count.
+export function phoneLimitReached(futureBookings: number, limit: number): boolean {
+  return futureBookings >= limit;
+}

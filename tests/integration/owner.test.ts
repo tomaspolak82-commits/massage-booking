@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomInt, randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeEach, describe, expect, test } from "vitest";
@@ -6,6 +6,9 @@ import { getDb } from "@/db/client";
 import { login, logout, requireOwner } from "@/modules/auth";
 import { confirmBooking, createBooking, listBookings } from "@/modules/bookings";
 import { hashPassword, passwordProblem, setOwnerPassword } from "../../scripts/owner-set-password.mjs";
+
+// Every booking gets its own phone: the limit per phone (R-06) would refuse a third booking of one number.
+const randomPhone = () => String(randomInt(700_000_000, 800_000_000));
 
 // Login and owner operations share the owner account, sessions and the login attempt counter,
 // so they live in one file: tests inside a file run one after another.
@@ -28,7 +31,7 @@ async function signIn(): Promise<string> {
 
 async function newBooking(): Promise<string> {
   const result = await createBooking(
-    { serviceId: SERVICE_ID, location: "studio", date: "2026-11-12", time: "11:00", name: "Test Klient", phone: "777000111", formToken: randomUUID() },
+    { serviceId: SERVICE_ID, location: "studio", date: "2026-11-12", time: "11:00", name: "Test Klient", phone: randomPhone(), formToken: randomUUID() },
     () => NOW,
   );
   if (!result.ok) throw new Error(result.error);

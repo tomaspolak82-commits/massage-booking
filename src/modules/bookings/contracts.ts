@@ -36,7 +36,8 @@ export type BookingError =
   | "OUTSIDE_HOURS"
   | "NOT_ON_GRID"
   | "TIME_NOT_OFFERED"
-  | "SLOT_TAKEN";
+  | "SLOT_TAKEN"
+  | "PHONE_LIMIT"; // this phone already has the most future bookings allowed through the web (R-06)
 
 // What the client can pick (F-3): bookable days, the chosen day and its free start times (Prague "HH:MM").
 export type BookingOptions = { days: string[]; date: string; times: string[] };

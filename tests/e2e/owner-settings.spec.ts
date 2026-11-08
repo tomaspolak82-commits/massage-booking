@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
 import pg from "pg";
 
@@ -27,7 +27,7 @@ async function restoreDefaults() {
   await pool.query(`update weekly_schedule set closed = weekday > 5, opens_at = case when weekday <= 5 then time '09:00' end,
     closes_at = case when weekday <= 5 then time '17:00' end`);
   await pool.query(`update booking_rules set travel_pause_minutes = 30, home_pause_minutes = 0, slot_interval_minutes = 30,
-    cutoff_hour = 18, max_days_ahead = 90`);
+    cutoff_hour = 18, max_days_ahead = 90, max_bookings_per_phone = 2`);
   await pool.query("update contact set phone = '+420 123 456 789'");
 }
 test.beforeAll(async () => {
@@ -295,7 +295,8 @@ test("M-8/AK4 a changed contact phone shows on the booking confirmation", async 
   await page.goto(`/?den=${wednesday}`);
   await page.getByRole("group", { name: "Čas" }).getByRole("radio").last().check();
   await page.getByLabel("Jméno a příjmení").fill(`E2E Nastavení ${randomUUID().slice(0, 8)}`);
-  await page.getByLabel("Telefon").fill("+420 777 000 111");
+  // Own phone per run: the limit per phone (R-06) counts the bookings of earlier runs in the test database.
+  await page.getByLabel("Telefon").fill(String(randomInt(700_000_000, 800_000_000)));
   await page.getByRole("button", { name: "Odeslat rezervaci" }).click();
   await expect(page.getByTestId("confirmation").getByRole("link", { name: "777 888 999" })).toBeVisible();
 });

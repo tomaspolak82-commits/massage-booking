@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
@@ -7,6 +7,9 @@ import { login } from "@/modules/auth";
 import { bookingOptions, createBooking } from "@/modules/bookings";
 import { checkSchedule, getContactPhone, getOwnerSettings, saveContact, saveRules, saveSchedule } from "@/modules/settings";
 import { setOwnerPassword } from "../../scripts/owner-set-password.mjs";
+
+// Every booking gets its own phone: the limit per phone (R-06) would refuse a third booking of one number.
+const randomPhone = () => String(randomInt(700_000_000, 800_000_000));
 
 // The owner's settings page (spec M-8, R-02/AK5, R-03/AK3, R-05/AK5, L-1/AK4). Changes the schedule, rules and
 // contact the whole app uses, so it is a shared-* file (runs after all other files, one at a time) and puts the
@@ -32,7 +35,7 @@ afterEach(async () => {
   await getDb().execute(sql`update weekly_schedule set closed = weekday > 5, opens_at = case when weekday <= 5 then time '09:00' end,
     closes_at = case when weekday <= 5 then time '17:00' end`);
   await getDb().execute(sql`update booking_rules set travel_pause_minutes = 30, home_pause_minutes = 0, slot_interval_minutes = 30,
-    cutoff_hour = 18, max_days_ahead = 90`);
+    cutoff_hour = 18, max_days_ahead = 90, max_bookings_per_phone = 2`);
   await getDb().execute(sql`update contact set phone = '+420 123 456 789'`);
   await getDb().execute(sql`delete from bookings where customer_name = 'Test Nastavení'`);
 });
@@ -48,6 +51,7 @@ const rules = (overrides: Record<string, string> = {}) => ({
   slotIntervalMinutes: "30",
   cutoffHour: "18",
   maxDaysAhead: "90",
+  maxBookingsPerPhone: "2",
   ...overrides,
 });
 const offered = async (date = WEDNESDAY, now = NOW) => {
@@ -56,7 +60,7 @@ const offered = async (date = WEDNESDAY, now = NOW) => {
   return options.data;
 };
 const book = (date: string, time: string, now = NOW) =>
-  createBooking({ serviceId: SERVICE_ID, location: "studio", date, time, name: "Test Nastavení", phone: "777000111", formToken: randomUUID() }, () => now);
+  createBooking({ serviceId: SERVICE_ID, location: "studio", date, time, name: "Test Nastavení", phone: randomPhone(), formToken: randomUUID() }, () => now);
 const currentRules = async () => {
   const settings = await getOwnerSettings(token);
   if (!settings.ok) throw new Error(settings.error);

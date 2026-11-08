@@ -82,6 +82,15 @@ describe("M-8/AK3 the database refuses booking rules outside their ranges", () =
   ])("M-8/AK3 %s = %i -> %s", async (column, value, expected) => {
     expect(await outcome(`update booking_rules set ${column} = $1 where id = 1`, [value])).toBe(expected);
   });
+
+  test.each([
+    [1, "ok"],
+    [10, "ok"],
+    [0, "booking_rules_phone_limit_range"],
+    [11, "booking_rules_phone_limit_range"],
+  ])("R-06/AK4 limit per phone %i -> %s", async (value, expected) => {
+    expect(await outcome("update booking_rules set max_bookings_per_phone = $1 where id = 1", [value])).toBe(expected);
+  });
 });
 
 describe("M-8/AK4 the database refuses a contact phone that is not a Czech number", () => {

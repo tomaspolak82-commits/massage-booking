@@ -19,6 +19,7 @@ import {
 } from "./contracts";
 import {
   confirmPending,
+  countFutureByPhone,
   findByFormToken,
   findOccupying,
   findStatus,
@@ -28,7 +29,7 @@ import {
   withTransaction,
 } from "./db/repository";
 import { bookableDays, checkStart, type DayInput, freeStarts, type Location } from "./domain/availability";
-import { normalizePhone } from "./domain/phone";
+import { normalizePhone, phoneLimitReached } from "./domain/phone";
 import { pragueToUtc } from "./domain/prague-time";
 
 const DAY_MS = 86_400_000;
@@ -102,10 +103,14 @@ export async function createBooking(input: unknown, clock: () => Date): Promise<
 
     const settings = await getAvailabilitySettings(tx);
     if (!settings.ok) return settings;
+    const now = clock();
     // The pauses are counted for the place that was sent, not for the one the offer was shown for (F-2/AK2).
-    const start = checkStart(await dayInput(tx, settings.data, date, service.data.durationMinutes, location, clock()), time);
+    const start = checkStart(await dayInput(tx, settings.data, date, service.data.durationMinutes, location, now), time);
     if (!start.ok) return fail(start.error);
     const { startsAt, endsAt } = start.data;
+
+    // Counted under the lock taken above, with the limit as it is now (R-06/AK3, R-06/AK4).
+    if (phoneLimitReached(await countFutureByPhone(tx, phone, now), settings.data.rules.maxBookingsPerPhone)) return fail("PHONE_LIMIT");
 
     const snapshot = { serviceName: service.data.name, serviceDurationMinutes: service.data.durationMinutes, servicePriceCzk: service.data.priceCzk };
     const client = { customerName: name, customerPhone: phone, customerAddress: address, note };
@@ -117,7 +122,7 @@ export async function createBooking(input: unknown, clock: () => Date): Promise<
       actor: "client",
       entityId: saved.id,
       before: null,
-      after: { status: saved.status, serviceId, startsAt: startsAt.toISOString(), customerName: saved.customerName },
+      after: { status: saved.status, serviceId, startsAt: startsAt.toISOString(), location, customerName: saved.customerName },
     });
     return summary(saved);
   });

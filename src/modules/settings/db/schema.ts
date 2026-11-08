@@ -40,6 +40,8 @@ export const bookingRules = pgTable(
     slotIntervalMinutes: integer("slot_interval_minutes").notNull(),
     cutoffHour: smallint("cutoff_hour").notNull(),
     maxDaysAhead: integer("max_days_ahead").notNull(),
+    // How many future bookings one phone may have through the web (spec R-06, ch. 8).
+    maxBookingsPerPhone: integer("max_bookings_per_phone").notNull().default(2),
   },
   (table) => [
     check("booking_rules_single_row", sql`${table.id} = 1`),
@@ -47,6 +49,7 @@ export const bookingRules = pgTable(
     check("booking_rules_interval_allowed", sql`${table.slotIntervalMinutes} in (10, 15, 20, 30, 60)`),
     check("booking_rules_cutoff_hour", sql`${table.cutoffHour} between 0 and 23`),
     check("booking_rules_max_days_range", sql`${table.maxDaysAhead} between 1 and 365`),
+    check("booking_rules_phone_limit_range", sql`${table.maxBookingsPerPhone} between 1 and 10`),
   ],
 );
 

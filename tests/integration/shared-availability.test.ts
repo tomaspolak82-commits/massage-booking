@@ -1,10 +1,13 @@
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { getDb } from "@/db/client";
 import { inTransaction } from "@/db/transaction";
 import { bookingOptions, createBooking } from "@/modules/bookings";
 import { getAvailabilitySettings, listBlocks } from "@/modules/settings";
+
+// Every booking gets its own phone: the limit per phone (R-06) would refuse a third booking of one number.
+const randomPhone = () => String(randomInt(700_000_000, 800_000_000));
 
 // Changes the booking rules (they are global), so it is a shared-* file: these run after all other test files,
 // one at a time (vitest.config.mts). This file books only on 7–11 December 2026 and puts blocks in 2031.
@@ -19,7 +22,7 @@ const form = (time: string, date = MONDAY) => ({
   time,
   name: "Test Dostupnost",
   location: "studio",
-  phone: "777000111",
+  phone: randomPhone(),
   formToken: randomUUID(),
 });
 const offered = async (date = MONDAY) => {
@@ -47,7 +50,7 @@ describe("settings for availability", () => {
       ok: true,
       data: {
         schedule: [...Array.from({ length: 5 }, () => ({ opensAt: "09:00", closesAt: "17:00" })), null, null],
-        rules: { travelPauseMinutes: 30, homePauseMinutes: 0, slotIntervalMinutes: 30, cutoffHour: 18, maxDaysAhead: 90 },
+        rules: { travelPauseMinutes: 30, homePauseMinutes: 0, slotIntervalMinutes: 30, cutoffHour: 18, maxDaysAhead: 90, maxBookingsPerPhone: 2 },
       },
     });
   });

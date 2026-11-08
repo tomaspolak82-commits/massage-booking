@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
 import pg from "pg";
 
@@ -58,16 +58,25 @@ async function openDayWithFreeTime(page: Page): Promise<string> {
   throw new Error("no free time in the first 10 days");
 }
 
-// Fills the form with the first free time of the first day that has one; returns the day and time.
-async function fillBooking(page: Page, name: string): Promise<{ day: string; time: string }> {
+// Every booking gets its own phone, written with +420 and spaces: the limit per phone (R-06) would refuse a third
+// booking of one number in the test database, which keeps the bookings of earlier runs. Returns the stored form too.
+function randomPhone() {
+  const digits = String(randomInt(700_000_000, 800_000_000));
+  const stored = `${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6)}`;
+  return { typed: `+420 ${stored}`, stored };
+}
+
+// Fills the form with the first free time of the first day that has one; returns the day, time and phone.
+async function fillBooking(page: Page, name: string): Promise<{ day: string; time: string; phone: { typed: string; stored: string } }> {
   const day = await openDayWithFreeTime(page);
   const first = page.getByRole("group", { name: "Čas" }).getByRole("radio").first();
   const time = await first.getAttribute("value");
   if (!time) throw new Error("time without value");
   await first.check();
   await page.getByLabel("Jméno a příjmení").fill(name);
-  await page.getByLabel("Telefon").fill("+420 777 000 111");
-  return { day, time };
+  const phone = randomPhone();
+  await page.getByLabel("Telefon").fill(phone.typed);
+  return { day, time, phone };
 }
 
 test("F-6/AK2 after sending, the client sees the summary, the pending sentence and the contact phone", async ({ page }) => {
@@ -80,9 +89,9 @@ test("F-6/AK2 after sending, the client sees the summary, the pending sentence a
   await expect(confirmation).toContainText("Klasická masáž zad");
   await expect(confirmation).toContainText(chosen.time);
   await expect(confirmation).toContainText(name);
-  // The phone is shown as stored, "777 000 111", however the client wrote it (F-6/AK2, question 59).
-  await expect(confirmation).toContainText("777 000 111");
-  await expect(confirmation).not.toContainText("+420 777 000 111");
+  // The phone is shown as stored, "777 123 456", however the client wrote it (F-6/AK2, question 59).
+  await expect(confirmation).toContainText(chosen.phone.stored);
+  await expect(confirmation).not.toContainText(chosen.phone.typed);
   await expect(confirmation).toContainText("Rezervace čeká na potvrzení, ozveme se vám telefonicky.");
   await expect(confirmation.getByRole("link", { name: "+420 123 456 789" })).toBeVisible();
   expect(await bookingsNamed(name)).toEqual([{ status: "pending" }]);

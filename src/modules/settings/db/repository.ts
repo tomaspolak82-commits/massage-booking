@@ -47,6 +47,7 @@ type RuleValues = {
   slotIntervalMinutes: number;
   cutoffHour: number;
   maxDaysAhead: number;
+  maxBookingsPerPhone: number;
 };
 
 export async function updateRules(tx: Tx, values: RuleValues) {

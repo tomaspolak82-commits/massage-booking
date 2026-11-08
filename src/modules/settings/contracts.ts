@@ -14,6 +14,7 @@ type BookingRules = {
   slotIntervalMinutes: number;
   cutoffHour: number;
   maxDaysAhead: number;
+  maxBookingsPerPhone: number; // R-06
 };
 
 export type AvailabilitySettings = { schedule: WeeklySchedule; rules: BookingRules };
@@ -45,6 +46,7 @@ export const RulesInput = z.object({
   slotIntervalMinutes: wholeNumber.pipe(z.coerce.number<string>().pipe(z.literal([10, 15, 20, 30, 60]))),
   cutoffHour: wholeNumber.pipe(z.coerce.number<string>().int().min(0).max(23)),
   maxDaysAhead: wholeNumber.pipe(z.coerce.number<string>().int().min(1).max(365)),
+  maxBookingsPerPhone: wholeNumber.pipe(z.coerce.number<string>().int().min(1).max(10)), // R-06/AK4
 });
 
 // Czech phone number: optional +420, then nine digits, spaces allowed between groups (spec M-8/AK4).

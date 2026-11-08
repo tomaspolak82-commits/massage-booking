@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { beforeEach, describe, expect, test } from "vitest";
 import { getDb } from "@/db/client";
@@ -6,6 +6,9 @@ import { inTransaction, queries } from "@/db/transaction";
 import { recordAudit } from "@/modules/audit";
 import { bookingOptions, createBooking } from "@/modules/bookings";
 import { listActiveServices } from "@/modules/services";
+
+// Every booking gets its own phone: the limit per phone (R-06) would refuse a third booking of one number.
+const randomPhone = () => String(randomInt(700_000_000, 800_000_000));
 
 // Every test uses its own form token, so tests can share the test database and run repeatedly.
 const SERVICE_ID = "6f1d2c3a-8b4e-4c5d-9a7f-2e3b4c5d6e7f"; // seeded by migrations/0001
@@ -19,7 +22,7 @@ const form = (overrides: Record<string, unknown> = {}) => ({
   time: "10:00",
   name: "Test Klient",
   location: "studio",
-  phone: "+420 777 000 111",
+  phone: randomPhone(),
   formToken: randomUUID(),
   ...overrides,
 });

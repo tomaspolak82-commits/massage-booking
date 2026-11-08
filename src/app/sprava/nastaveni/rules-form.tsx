@@ -74,6 +74,10 @@ export function RulesForm({ rules }: { rules: OwnerSettings["rules"] }) {
         <label htmlFor="maxDaysAhead">{t.maxDays}</label>
         <input id="maxDaysAhead" name="maxDaysAhead" inputMode="numeric" required defaultValue={value("maxDaysAhead")} />
       </p>
+      <p>
+        <label htmlFor="maxBookingsPerPhone">{t.maxBookingsPerPhone}</label>
+        <input id="maxBookingsPerPhone" name="maxBookingsPerPhone" inputMode="numeric" required defaultValue={value("maxBookingsPerPhone")} />
+      </p>
       <button type="submit" disabled={pending}>
         {t.save}
       </button>
