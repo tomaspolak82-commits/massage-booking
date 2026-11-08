@@ -7,7 +7,7 @@ Data jsou jen vymyšlená.
 ## Navázat
 
 - Stav (2026-11-08): fáze 1–4 uzavřené a CI zelené (`docs/spec.md`: „Uzavřené fáze: 1, 2, 3, 4.“); aplikace běží na https://massage-booking-psi.vercel.app.
-- Další krok: fáze 5, krok 2 (dokumentace: ALTCHA, Next.js, hlavička IP na Vercelu); krok 1 hotový, otázky číslovat od 58. Podrobnosti v `docs/plany/plan-phase-5.md`, část „Kde navázat“.
+- Další krok: fáze 5, krok 2 (dokumentace: ALTCHA, Next.js, hlavička IP na Vercelu); krok 1 hotový, otázky číslovat od 59. Podrobnosti v `docs/plany/plan-phase-5.md`, část „Kde navázat“.
 - Spustit z: `C:\git\massage-booking`
 
 ## Spuštění (Windows, PowerShell)

@@ -8,8 +8,9 @@ Diagram: [plan-phase-5.html](plan-phase-5.html)
 - Tomáš odpověděl (2026-11-08): 50 souhlas; 51 souhlas (po vysvětlení: místo před dnem a časem, bez předvolby); 52 souhlas (zbytkové riziko do spec kap. 15); 53 přijmout; 54 souhlas (klíč vygeneruje Tomáš, Claude ho neuvidí).
 - 55 souhlas: druhý názor Codexu hotový (scratchpad `codex-2026-11-08-phase5-plan`, mimo repozitář, 55 368 tokenů). Nálezy ověřené v kódu a promítnuté do T1, T2, T6, T7, kritérií, kroku 2 a bodu 5 „Hotovo, když“ (značka „Codex 2026-11-08“).
 - 56 (2026-11-08): Tomáš zvážil i `at_our_place`, nechal `studio` a `client_home` (T1). Zbytek změn po Codexu odsouhlasil („jinak souhlas“).
-- Krok 1 hotový: kritéria fáze 5, riziko otázky 52 (kap. 15) a rozhodnutí (kap. 17) ve spec.md. Další: krok 2 (dokumentace). Otázky číslovat od 58.
+- Krok 1 hotový: kritéria fáze 5, riziko otázky 52 (kap. 15) a rozhodnutí (kap. 17) ve spec.md. Další: krok 2 (dokumentace). Otázky číslovat od 59.
 - 57 (Tomáš 2026-11-08): majitelka smí rezervaci smazat natrvalo (zlomyslné a testovací rezervace) → nový požadavek M-11 ve spec, fáze 6 (mimo rozsah fáze 5). Pro fázi 5 z toho plyne jen to, že seznam operací v testu R-10/AK1 (T8) musí v budoucnu přijmout i smazání jako operaci jen pro přihlášenou majitelku.
+- 58 (Tomáš 2026-11-08): hromadné zrušení dne nebo rozmezí (M-12, fáze 6, případ nemoci), hromadné smazání ne. Druhý názor Codexu (scratchpad `codex-2026-11-08-bulk-delete`, 18 169 tokenů) doporučil totéž.
 
 ## Cíl
 
