@@ -26,8 +26,7 @@ export async function ServicesSection() {
           <section key={service.id} aria-label={service.name} data-testid="managed-service">
             <h2>{service.name}</h2>
             <p>{service.active ? t.active : t.inactive}</p>
-            {/* key: after a save the form starts again from the stored values */}
-            <ServiceForm key={JSON.stringify(service)} service={service} />
+            <ServiceForm service={service} />
             <ServiceActions service={service} />
           </section>
         ))

@@ -11,13 +11,13 @@ export async function SettingsSection() {
   const settings = await getOwnerSettings(await sessionToken());
   if (!settings.ok) return <LoginForm />;
   const { schedule, rules, contactPhone } = settings.data;
-  // key: after a save each form starts again from the stored values
+  // No key from the values: a new key would rebuild the form after a save and drop its "Uloženo." message.
   return (
     <>
       <AdminNav />
-      <ScheduleForm key={JSON.stringify(schedule)} schedule={schedule} />
-      <RulesForm key={JSON.stringify(rules)} rules={rules} />
-      <ContactForm key={contactPhone} phone={contactPhone} />
+      <ScheduleForm schedule={schedule} />
+      <RulesForm rules={rules} />
+      <ContactForm phone={contactPhone} />
     </>
   );
 }
