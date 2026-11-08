@@ -6,8 +6,8 @@ Data jsou jen vymyšlená.
 
 ## Navázat
 
-- Stav (2026-11-08): fáze 1–4 uzavřené; fáze 5 kroky 1–5 hotové (kritéria a rozhodnutí 50–59 ve spec; krok 2 dokumentace; krok 3 migrace 0010 s místy, adresou, poznámkou a jednotným telefonem; krok 4 limit rezervací na telefon, migrace 0011; krok 5 modul protection s ALTCHA a limitem na IP, migrace 0012). Kroky 2–5 jen v lokálních commitech, na GitHubu je `04c049b` (CI zelené); aplikace běží na https://massage-booking-psi.vercel.app. Migrace 0010–0012 na Neon pustit až s nasazením (krok 9–10).
-- Další krok: fáze 5, krok 6 (klientský formulář: místo bez předvolby, adresa, poznámka, widget ALTCHA, kontakt v hláškách). Do té doby rezervace v prohlížeči nefungují (viz plán). Otázky číslovat od 60. Podrobnosti v `docs/plany/plan-phase-5.md`, část „Kde navázat“.
+- Stav (2026-11-08): fáze 1–4 uzavřené; fáze 5 kroky 1–5 hotové, odpovědi 60–61 přijaté (kritéria a rozhodnutí 50–59 ve spec; krok 2 dokumentace; krok 3 migrace 0010 s místy, adresou, poznámkou a jednotným telefonem; krok 4 limit rezervací na telefon, migrace 0011; krok 5 modul protection s ALTCHA a limitem na IP, migrace 0012). Kroky 2–5 jen v lokálních commitech, na GitHubu je `04c049b` (CI zelené); aplikace běží na https://massage-booking-psi.vercel.app. Migrace 0010–0012 na Neon pustit až s nasazením (krok 9–10).
+- Další krok: úklid testovacích pomocníků podle odpovědí 60 a 61 (S-10 + `tests/integration/support.ts`, nové A-21, A-20 jen pro `src/`, bez obálky `createBooking`), samostatný commit; pak fáze 5, krok 6 (klientský formulář s widgetem ALTCHA). Do kroku 6 rezervace v prohlížeči nefungují. Otázky číslovat od 62. Podrobnosti v `docs/plany/plan-phase-5.md`, část „Kde navázat“.
 - Spustit z: `C:\git\massage-booking`
 
 ## Spuštění (Windows, PowerShell)
