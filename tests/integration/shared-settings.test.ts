@@ -135,11 +135,23 @@ describe("schedule", () => {
     expect(checkSchedule(weekdays().slice(0, 6))).toEqual({ ok: false, error: "INVALID_INPUT" });
   });
 
-  test("L-1/AK4 changing only the times kept on a closed day writes no audit entry (the offer does not change)", async () => {
-    await saveSchedule(token, withWednesday(closed));
+  test("L-1/AK4 closing a day, changing the times it keeps and dropping them are each audited with the changed values only", async () => {
     const start = await lastAuditId();
-    await saveSchedule(token, withWednesday({ closed: true, opensAt: "10:00", closesAt: "18:00" }));
-    expect(await auditSince(start)).toEqual([]);
+    await saveSchedule(token, withWednesday({ closed: true, opensAt: "09:00", closesAt: "17:00" }));
+    await saveSchedule(token, withWednesday({ closed: true, opensAt: "10:00", closesAt: "17:00" }));
+    await saveSchedule(token, withWednesday(closed));
+    const entry = (before: Record<string, string>, after: Record<string, string>) => ({
+      action: "schedule.updated",
+      actor: "owner",
+      entity_id: "3",
+      before,
+      after,
+    });
+    expect(await auditSince(start)).toEqual([
+      entry({ closed: "no" }, { closed: "yes" }),
+      entry({ opensAt: "09:00" }, { opensAt: "10:00" }),
+      entry({ opensAt: "10:00", closesAt: "17:00" }, { opensAt: "", closesAt: "" }),
+    ]);
   });
 });
 
@@ -232,15 +244,15 @@ describe("login and audit", () => {
 
   test("L-1/AK4 changes of the schedule, rules and contact write entries with the changed values only; no change, no entry", async () => {
     const start = await lastAuditId();
-    await saveSchedule(token, withWednesday(open("10:00", "18:00")));
-    await saveSchedule(token, withWednesday(open("10:00", "18:00")));
+    await saveSchedule(token, withWednesday(open("10:00", "17:00")));
+    await saveSchedule(token, withWednesday(open("10:00", "17:00")));
     await saveRules(token, rules({ cutoffHour: "12" }));
     await saveRules(token, rules({ cutoffHour: "12" }));
     await saveContact(token, { phone: "777 888 999" });
     await saveContact(token, { phone: "777 888 999" });
 
     expect(await auditSince(start)).toEqual([
-      { action: "schedule.updated", actor: "owner", entity_id: "3", before: { hours: "09:00-17:00" }, after: { hours: "10:00-18:00" } },
+      { action: "schedule.updated", actor: "owner", entity_id: "3", before: { opensAt: "09:00" }, after: { opensAt: "10:00" } },
       { action: "rules.updated", actor: "owner", entity_id: "booking_rules", before: { cutoffHour: "18" }, after: { cutoffHour: "12" } },
       { action: "contact.updated", actor: "owner", entity_id: "contact", before: { phone: "+420 123 456 789" }, after: { phone: "777 888 999" } },
     ]);

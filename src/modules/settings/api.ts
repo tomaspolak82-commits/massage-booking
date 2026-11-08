@@ -79,8 +79,9 @@ export function checkSchedule(input: unknown): Result<ScheduleProblem[], "INVALI
   return parsed.success ? ok(scheduleProblems(parsed.data)) : fail("INVALID_INPUT");
 }
 
-// The audit records what the offer uses; times kept on a closed day change nothing for clients.
-const dayValue = (day: DayHours) => ({ hours: day ? `${day.opensAt}-${day.closesAt}` : "closed" });
+// Each stored value on its own, so the audit keeps only what changed (L-1/AK4), also times kept on a closed day.
+type StoredDay = { closed: boolean; opensAt: string | null; closesAt: string | null };
+const dayValue = (day: StoredDay) => ({ closed: day.closed ? "yes" : "no", opensAt: day.opensAt ?? "", closesAt: day.closesAt ?? "" });
 
 // All seven days at once, so the schedule is never saved half changed. One audit entry per changed day.
 export async function saveSchedule(sessionToken: string | undefined, input: unknown): Promise<Result<null, SettingsError>> {
@@ -93,18 +94,18 @@ export async function saveSchedule(sessionToken: string | undefined, input: unkn
 
   return withTransaction(async (tx) => {
     await lockSettingsWrites(tx);
-    const current = await getAvailabilitySettings(tx);
-    if (!current.ok) return current;
+    const current = await findSchedule(tx);
+    if (current.length !== 7) throw new Error("settings rows are missing");
     for (const [index, day] of parsed.data.entries()) {
-      const stored = storedDay(day);
-      const next: DayHours = day.closed ? null : { opensAt: day.opensAt, closesAt: day.closesAt };
+      const before = current[index];
+      const next = storedDay(day);
       const weekday = index + 1;
-      await updateDay(tx, weekday, stored);
+      await updateDay(tx, weekday, next);
       await recordChange(tx, {
         action: "schedule.updated",
         actor: "owner",
         entityId: String(weekday),
-        before: dayValue(current.data.schedule[index]),
+        before: dayValue({ closed: before.closed, opensAt: hhmm(before.opensAt), closesAt: hhmm(before.closesAt) }),
         after: dayValue(next),
       });
     }

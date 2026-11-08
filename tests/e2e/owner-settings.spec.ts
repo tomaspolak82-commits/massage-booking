@@ -308,6 +308,16 @@ test("M-7/AK3 without a login the services and settings pages show only the logi
   }
 });
 
+test("M-7/AK3 Z-2 a wrong schedule sent after the login expired says only that the login expired, nothing about the days", async ({ page, context }) => {
+  await logIn(page, "/sprava/nastaveni");
+  const schedule = page.getByRole("form", { name: "Pracovní doba" });
+  await schedule.getByRole("group", { name: "Středa" }).getByLabel("Do").fill("");
+  await context.clearCookies();
+  await schedule.getByRole("button", { name: "Uložit" }).click();
+  await expect(schedule.getByRole("alert")).toContainText("Přihlášení vypršelo.");
+  await expect(schedule.getByTestId("day-error")).toHaveCount(0);
+});
+
 // Foreign Origin, Origin "null" and no Origin at all (spec Z-3/AK1, M-7/AK3); same technique as booking-flow.spec.ts.
 const FOREIGN_ORIGINS = ["https://evil.example", "null", undefined];
 async function submitWithOrigin(page: Page, click: () => Promise<void>, origin: string | undefined) {

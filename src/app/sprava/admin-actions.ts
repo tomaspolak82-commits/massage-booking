@@ -77,7 +77,9 @@ export async function deleteServiceAction(_previous: AdminFormState, form: FormD
 }
 
 // Seven days, Monday first. Times go along also for a closed day, which keeps them (spec M-8/AK6).
-// Wrong days are found first, so the page can say what is wrong at each of them (M-8/AK2).
+// When the module refuses a day (after checking the login, Z-2), every wrong day is named, so the page can say
+// what is wrong at each of them (M-8/AK2).
+const DAY_ERRORS = new Set<AdminErrorCode>(["DAY_TIMES_MISSING", "DAY_TIME_FORMAT", "CLOSES_BEFORE_OPENS"]);
 export async function saveScheduleAction(_previous: AdminFormState, form: FormData): Promise<AdminFormState> {
   const days = [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({
     closed: form.get(`closed-${weekday}`) === "on",
@@ -85,12 +87,12 @@ export async function saveScheduleAction(_previous: AdminFormState, form: FormDa
     closesAt: text(form, `closesAt-${weekday}`),
   }));
   return run("settings.save", "/sprava/nastaveni", form, async (token) => {
+    const saved = await saveSchedule(token, days);
+    if (saved.ok || !DAY_ERRORS.has(saved.error)) return saved;
     const problems = checkSchedule(days);
-    if (problems.ok && problems.data.length > 0) {
-      const byDay: DayErrors = Object.fromEntries(problems.data.map(({ weekday, error }) => [weekday, error]));
-      return { ok: false, error: "SCHEDULE_DAYS", days: byDay };
-    }
-    return saveSchedule(token, days);
+    if (!problems.ok) return problems;
+    const byDay: DayErrors = Object.fromEntries(problems.data.map(({ weekday, error }) => [weekday, error]));
+    return { ok: false, error: "SCHEDULE_DAYS", days: byDay };
   });
 }
 
