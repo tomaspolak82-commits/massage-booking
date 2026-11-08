@@ -23,6 +23,9 @@ export function RulesForm({ rules }: { rules: OwnerSettings["rules"] }) {
   // The example follows the chosen hour right away; without JavaScript it shows the saved hour.
   const [cutoffHour, setCutoffHour] = useState(rules.cutoffHour);
   const t = texts.settings;
+  // After an error the fields show what was sent (React resets the form to its default values).
+  const sent = state.status === "error" ? state.values : null;
+  const value = (name: keyof typeof rules) => (sent ? (sent[name] ?? "") : String(rules[name]));
 
   return (
     <form action={action} aria-labelledby="rules-heading">
@@ -30,15 +33,16 @@ export function RulesForm({ rules }: { rules: OwnerSettings["rules"] }) {
       <FormMessage state={state} />
       <p>
         <label htmlFor="travelPauseMinutes">{t.travelPause}</label>
-        <input id="travelPauseMinutes" name="travelPauseMinutes" inputMode="numeric" required defaultValue={rules.travelPauseMinutes} />
+        <input id="travelPauseMinutes" name="travelPauseMinutes" inputMode="numeric" required defaultValue={value("travelPauseMinutes")} />
       </p>
       <p>
         <label htmlFor="homePauseMinutes">{t.homePause}</label>
-        <input id="homePauseMinutes" name="homePauseMinutes" inputMode="numeric" required defaultValue={rules.homePauseMinutes} />
+        <input id="homePauseMinutes" name="homePauseMinutes" inputMode="numeric" required defaultValue={value("homePauseMinutes")} />
       </p>
       <p>
         <label htmlFor="slotIntervalMinutes">{t.interval}</label>
-        <select id="slotIntervalMinutes" name="slotIntervalMinutes" defaultValue={String(rules.slotIntervalMinutes)}>
+        {/* A select takes its default value only when it is created: a new key re-creates it with the sent value. */}
+        <select key={value("slotIntervalMinutes")} id="slotIntervalMinutes" name="slotIntervalMinutes" defaultValue={value("slotIntervalMinutes")}>
           {INTERVALS.map((minutes) => (
             <option key={minutes} value={minutes}>
               {minutes} {t.intervalUnit}
@@ -48,11 +52,14 @@ export function RulesForm({ rules }: { rules: OwnerSettings["rules"] }) {
       </p>
       <p>
         <label htmlFor="cutoffHour">{t.cutoff}</label>
+        {/* Not a controlled select: the form reset after an error would put back the saved hour while the example
+            kept the chosen one. Same re-creation by key as the interval; the state only drives the example. */}
         <select
+          key={value("cutoffHour")}
           id="cutoffHour"
           name="cutoffHour"
           aria-describedby="cutoff-example"
-          value={String(cutoffHour)}
+          defaultValue={value("cutoffHour")}
           onChange={(event) => setCutoffHour(Number(event.target.value))}
         >
           {HOURS.map((hour) => (
@@ -65,7 +72,7 @@ export function RulesForm({ rules }: { rules: OwnerSettings["rules"] }) {
       <p id="cutoff-example">{cutoffExample(cutoffHour)}</p>
       <p>
         <label htmlFor="maxDaysAhead">{t.maxDays}</label>
-        <input id="maxDaysAhead" name="maxDaysAhead" inputMode="numeric" required defaultValue={rules.maxDaysAhead} />
+        <input id="maxDaysAhead" name="maxDaysAhead" inputMode="numeric" required defaultValue={value("maxDaysAhead")} />
       </p>
       <button type="submit" disabled={pending}>
         {t.save}

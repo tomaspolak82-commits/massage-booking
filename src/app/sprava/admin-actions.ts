@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createService, deleteService, setServiceActive, updateService } from "@/modules/services";
-import { saveContact, saveRules, saveSchedule } from "@/modules/settings";
+import { checkSchedule, type ScheduleDayError, saveContact, saveRules, saveSchedule } from "@/modules/settings";
 import { type LogOperation, logError } from "@/shared/log";
 import type { AdminErrorCode } from "@/texts/cs";
 import { isFromThisSite } from "../request-guard";
@@ -11,20 +11,41 @@ import { sessionToken } from "../session";
 // Server actions of the owner's pages (spec M-7, M-8). Every export is a public endpoint: each one refuses a
 // request from another site (Z-3) and the module checks the login on the server (Z-2).
 
-export type AdminFormState = { status: "idle" } | { status: "saved" } | { status: "error"; code: AdminErrorCode };
+// Wrong days of the schedule, by ISO weekday (spec M-8/AK2).
+type DayErrors = Partial<Record<number, ScheduleDayError>>;
 
-type Outcome = { ok: true } | { ok: false; error: AdminErrorCode };
+// After an error the form shows what was sent, not the saved values: React resets a form after its action
+// and puts back each field's default value (react.dev, useActionState, "preserving form values").
+export type AdminFormState =
+  | { status: "idle" }
+  | { status: "saved" }
+  | { status: "error"; code: AdminErrorCode; values: Record<string, string>; days?: DayErrors };
 
-async function run(operation: LogOperation, path: string, work: (token: string | undefined) => Promise<Outcome>): Promise<AdminFormState> {
-  if (!(await isFromThisSite())) return { status: "error", code: "FOREIGN_REQUEST" };
+type Outcome = { ok: true } | { ok: false; error: AdminErrorCode; days?: DayErrors };
+
+// Fields as sent; React's own hidden fields (names starting with "$") are left out.
+function sentValues(form: FormData): Record<string, string> {
+  const values: Record<string, string> = {};
+  for (const [name, value] of form) if (typeof value === "string" && !name.startsWith("$")) values[name] = value;
+  return values;
+}
+
+async function run(
+  operation: LogOperation,
+  path: string,
+  form: FormData,
+  work: (token: string | undefined) => Promise<Outcome>,
+): Promise<AdminFormState> {
+  const values = sentValues(form);
+  if (!(await isFromThisSite())) return { status: "error", code: "FOREIGN_REQUEST", values };
   let result: Outcome;
   try {
     result = await work(await sessionToken());
   } catch (error) {
     logError("OPERATION_FAILED", operation, error);
-    return { status: "error", code: "UNEXPECTED" };
+    return { status: "error", code: "UNEXPECTED", values };
   }
-  if (!result.ok) return { status: "error", code: result.error };
+  if (!result.ok) return { status: "error", code: result.error, values, days: result.days };
   // The client page reads services and settings at request time; the owner's page shows the saved state.
   revalidatePath(path);
   return { status: "saved" };
@@ -40,27 +61,37 @@ const serviceInput = (form: FormData) => ({
 
 export async function saveServiceAction(_previous: AdminFormState, form: FormData): Promise<AdminFormState> {
   const id = text(form, "serviceId");
-  return run("services.manage", "/sprava/sluzby", (token) =>
+  return run("services.manage", "/sprava/sluzby", form, (token) =>
     id ? updateService(token, id, serviceInput(form)) : createService(token, serviceInput(form)),
   );
 }
 
 export async function setServiceActiveAction(_previous: AdminFormState, form: FormData): Promise<AdminFormState> {
-  return run("services.manage", "/sprava/sluzby", (token) => setServiceActive(token, text(form, "serviceId"), text(form, "active") === "true"));
+  return run("services.manage", "/sprava/sluzby", form, (token) =>
+    setServiceActive(token, text(form, "serviceId"), text(form, "active") === "true"),
+  );
 }
 
 export async function deleteServiceAction(_previous: AdminFormState, form: FormData): Promise<AdminFormState> {
-  return run("services.manage", "/sprava/sluzby", (token) => deleteService(token, text(form, "serviceId")));
+  return run("services.manage", "/sprava/sluzby", form, (token) => deleteService(token, text(form, "serviceId")));
 }
 
-// Seven days, Monday first; a checked "closed" box wins over any times typed in.
+// Seven days, Monday first. Times go along also for a closed day, which keeps them (spec M-8/AK6).
+// Wrong days are found first, so the page can say what is wrong at each of them (M-8/AK2).
 export async function saveScheduleAction(_previous: AdminFormState, form: FormData): Promise<AdminFormState> {
-  const days = [1, 2, 3, 4, 5, 6, 7].map((weekday) =>
-    form.get(`closed-${weekday}`) === "on"
-      ? { closed: true }
-      : { closed: false, opensAt: text(form, `opensAt-${weekday}`).trim(), closesAt: text(form, `closesAt-${weekday}`).trim() },
-  );
-  return run("settings.save", "/sprava/nastaveni", (token) => saveSchedule(token, days));
+  const days = [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({
+    closed: form.get(`closed-${weekday}`) === "on",
+    opensAt: text(form, `opensAt-${weekday}`),
+    closesAt: text(form, `closesAt-${weekday}`),
+  }));
+  return run("settings.save", "/sprava/nastaveni", form, async (token) => {
+    const problems = checkSchedule(days);
+    if (problems.ok && problems.data.length > 0) {
+      const byDay: DayErrors = Object.fromEntries(problems.data.map(({ weekday, error }) => [weekday, error]));
+      return { ok: false, error: "SCHEDULE_DAYS", days: byDay };
+    }
+    return saveSchedule(token, days);
+  });
 }
 
 export async function saveRulesAction(_previous: AdminFormState, form: FormData): Promise<AdminFormState> {
@@ -71,9 +102,9 @@ export async function saveRulesAction(_previous: AdminFormState, form: FormData)
     cutoffHour: text(form, "cutoffHour"),
     maxDaysAhead: text(form, "maxDaysAhead"),
   };
-  return run("settings.save", "/sprava/nastaveni", (token) => saveRules(token, input));
+  return run("settings.save", "/sprava/nastaveni", form, (token) => saveRules(token, input));
 }
 
 export async function saveContactAction(_previous: AdminFormState, form: FormData): Promise<AdminFormState> {
-  return run("settings.save", "/sprava/nastaveni", (token) => saveContact(token, { phone: text(form, "phone") }));
+  return run("settings.save", "/sprava/nastaveni", form, (token) => saveContact(token, { phone: text(form, "phone") }));
 }

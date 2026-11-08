@@ -24,7 +24,7 @@ let pool: pg.Pool;
 async function restoreDefaults() {
   await pool.query("delete from bookings where service_id in (select id from services where name like 'E2E Služba%') or customer_name like 'E2E Nastavení%'");
   await pool.query("delete from services where name like 'E2E Služba%'");
-  await pool.query(`update weekly_schedule set opens_at = case when weekday <= 5 then time '09:00' end,
+  await pool.query(`update weekly_schedule set closed = weekday > 5, opens_at = case when weekday <= 5 then time '09:00' end,
     closes_at = case when weekday <= 5 then time '17:00' end`);
   await pool.query(`update booking_rules set travel_pause_minutes = 30, home_pause_minutes = 0, slot_interval_minutes = 30,
     cutoff_hour = 18, max_days_ahead = 90`);
@@ -156,7 +156,8 @@ test("M-8/AK1 M-8/AK2 changed working hours show in the client's offer; a closed
   await day.getByLabel("Od").fill("18:00");
   await day.getByLabel("Do").fill("10:00");
   await schedule.getByRole("button", { name: "Uložit" }).click();
-  await expect(schedule.getByRole("alert")).toContainText("Pracovní doba musí začínat dřív, než končí.");
+  await expect(schedule.getByRole("alert")).toContainText("Opravte prosím dny označené níže.");
+  await expect(day).toContainText("Středa: pracovní doba musí začínat dřív, než končí.");
 
   await day.getByLabel("Od").fill("10:00");
   await day.getByLabel("Do").fill("18:00");
@@ -176,12 +177,116 @@ test("M-8/AK1 M-8/AK2 changed working hours show in the client's offer; a closed
   await expect(page.getByRole("radio")).toHaveCount(0);
 });
 
+const scheduleRows = async () =>
+  (await pool.query("select weekday, closed, to_char(opens_at, 'HH24:MI') as opens, to_char(closes_at, 'HH24:MI') as closes from weekly_schedule order by weekday")).rows;
+
+test("M-8/AK7 a refused schedule keeps what was sent, also an unchecked Zavřeno, and says what is wrong at each day", async ({ page }) => {
+  await logIn(page, "/sprava/nastaveni");
+  const before = await scheduleRows();
+  const schedule = page.getByRole("form", { name: "Pracovní doba" });
+  const wednesday = schedule.getByRole("group", { name: "Středa" });
+  const thursday = schedule.getByRole("group", { name: "Čtvrtek" });
+  const saturday = schedule.getByRole("group", { name: "Sobota" });
+
+  // Tomáš's case from step 11: a closed day opened with only one time, next to valid changes.
+  await wednesday.getByLabel("Od").fill("10:00");
+  await thursday.getByLabel("Od").fill("18:00");
+  await thursday.getByLabel("Do").fill("10:00");
+  await saturday.getByLabel("Zavřeno").uncheck();
+  await saturday.getByLabel("Do").fill("14:00");
+  await schedule.getByRole("button", { name: "Uložit" }).click();
+
+  await expect(schedule.getByRole("alert")).toContainText("Pracovní doba se neuložila. Opravte prosím dny označené níže.");
+  await expect(saturday).toContainText("Sobota: vyplňte čas od a do, nebo zaškrtněte Zavřeno.");
+  await expect(thursday).toContainText("Čtvrtek: pracovní doba musí začínat dřív, než končí.");
+  await expect(schedule.getByTestId("day-error")).toHaveCount(2);
+  await expect(saturday.getByLabel("Zavřeno")).not.toBeChecked();
+  await expect(saturday.getByLabel("Od")).toHaveValue("");
+  await expect(saturday.getByLabel("Do")).toHaveValue("14:00");
+  await expect(saturday.getByLabel("Do")).toHaveAttribute("aria-invalid", "true");
+  await expect(thursday.getByLabel("Od")).toHaveValue("18:00");
+  await expect(wednesday.getByLabel("Od")).toHaveValue("10:00");
+  await expect(wednesday.getByLabel("Od")).not.toHaveAttribute("aria-invalid");
+  expect(await scheduleRows()).toEqual(before);
+
+  // Fixing the two days saves everything that was sent.
+  await saturday.getByLabel("Od").fill("09:00");
+  await thursday.getByLabel("Do").fill("19:00");
+  await schedule.getByRole("button", { name: "Uložit" }).click();
+  await expect(schedule.getByRole("status")).toContainText("Uloženo.");
+  await expect(schedule.getByTestId("day-error")).toHaveCount(0);
+  expect((await scheduleRows()).slice(2, 6)).toEqual([
+    { weekday: 3, closed: false, opens: "10:00", closes: "17:00" },
+    { weekday: 4, closed: false, opens: "18:00", closes: "19:00" },
+    { weekday: 5, closed: false, opens: "09:00", closes: "17:00" },
+    { weekday: 6, closed: false, opens: "09:00", closes: "14:00" },
+  ]);
+});
+
+test("M-8/AK6 a closed day keeps its working hours; unchecking Zavřeno brings them back and the offer follows", async ({ page }) => {
+  const wednesday = await offeredWednesday(page);
+  await logIn(page, "/sprava/nastaveni");
+  const schedule = page.getByRole("form", { name: "Pracovní doba" });
+  await schedule.getByRole("group", { name: "Středa" }).getByLabel("Od").fill("10:00");
+  await schedule.getByRole("group", { name: "Středa" }).getByLabel("Zavřeno").check();
+  await schedule.getByRole("button", { name: "Uložit" }).click();
+  await expect(schedule.getByRole("status")).toContainText("Uloženo.");
+  await page.goto(`/?den=${wednesday}`);
+  await expect(page.getByRole("radio")).toHaveCount(0);
+
+  await page.goto("/sprava/nastaveni");
+  const day = page.getByRole("form", { name: "Pracovní doba" }).getByRole("group", { name: "Středa" });
+  await expect(day.getByLabel("Zavřeno")).toBeChecked();
+  await expect(day.getByLabel("Od")).toHaveValue("10:00");
+  await expect(day.getByLabel("Do")).toHaveValue("17:00");
+  await day.getByLabel("Zavřeno").uncheck();
+  await page.getByRole("form", { name: "Pracovní doba" }).getByRole("button", { name: "Uložit" }).click();
+  await expect(page.getByRole("form", { name: "Pracovní doba" }).getByRole("status")).toContainText("Uloženo.");
+  await page.goto(`/?den=${wednesday}`);
+  await expect(page.getByRole("group", { name: "Čas" }).getByRole("radio").first()).toHaveAttribute("value", "10:00");
+});
+
+test("M-8/AK7 refused rules keep what was sent, also the chosen interval and cutoff", async ({ page }) => {
+  await logIn(page, "/sprava/nastaveni");
+  const rules = page.getByRole("form", { name: "Pravidla rezervací" });
+  await rules.getByLabel("Pauza na přesun").fill("61");
+  await rules.getByLabel("Masáž může začínat každých").selectOption("15");
+  await rules.getByLabel("Uzávěrka").selectOption("12");
+  await rules.getByLabel("Nejdál dopředu").fill("100");
+  await rules.getByRole("button", { name: "Uložit" }).click();
+  await expect(rules.getByRole("alert")).toContainText("mimo povolený rozsah");
+  await expect(rules.getByLabel("Pauza na přesun")).toHaveValue("61");
+  await expect(rules.getByLabel("Masáž může začínat každých")).toHaveValue("15");
+  await expect(rules.getByLabel("Uzávěrka")).toHaveValue("12");
+  await expect(rules.getByLabel("Nejdál dopředu")).toHaveValue("100");
+  expect((await pool.query("select travel_pause_minutes, slot_interval_minutes, cutoff_hour, max_days_ahead from booking_rules")).rows).toEqual([
+    { travel_pause_minutes: 30, slot_interval_minutes: 30, cutoff_hour: 18, max_days_ahead: 90 },
+  ]);
+});
+
+test("M-7/AK5 a refused service edit keeps what was sent, not the saved values", async ({ page }) => {
+  const name = `E2E Služba ${randomUUID().slice(0, 8)}`;
+  await pool.query("insert into services (name, description, duration_minutes, price_czk) values ($1, 'Popis z testu.', 60, 500)", [name]);
+  await logIn(page, "/sprava/sluzby");
+  const card = page.getByRole("region", { name });
+  await card.getByLabel("Popis").fill("Nový popis.");
+  await card.getByLabel("Délka v minutách").fill("17");
+  await card.getByLabel("Cena v Kč").fill("999");
+  await card.getByRole("button", { name: "Uložit změny" }).click();
+  await expect(card.getByRole("alert")).toContainText("mimo povolený rozsah");
+  await expect(card.getByLabel("Popis")).toHaveValue("Nový popis.");
+  await expect(card.getByLabel("Délka v minutách")).toHaveValue("17");
+  await expect(card.getByLabel("Cena v Kč")).toHaveValue("999");
+  expect(await servicesNamed(name)).toEqual([{ name, price_czk: 500, active: true }]);
+});
+
 test("M-8/AK4 a changed contact phone shows on the booking confirmation", async ({ page }) => {
   await logIn(page, "/sprava/nastaveni");
   const contact = page.getByRole("form", { name: "Kontakt pro klienty" });
   await contact.getByLabel("Telefon pro zrušení nebo změnu termínu").fill("12345");
   await contact.getByRole("button", { name: "Uložit" }).click();
   await expect(contact.getByRole("alert")).toContainText("mimo povolený rozsah");
+  await expect(contact.getByLabel("Telefon pro zrušení nebo změnu termínu"), "M-8/AK7 keeps what was sent").toHaveValue("12345");
   await contact.getByLabel("Telefon pro zrušení nebo změnu termínu").fill("777 888 999");
   await contact.getByRole("button", { name: "Uložit" }).click();
   await expect(contact.getByRole("status")).toContainText("Uloženo.");

@@ -18,7 +18,8 @@ export function ContactForm({ phone }: { phone: string }) {
       <FormMessage state={state} />
       <p>
         <label htmlFor="contactPhone">{t.contactPhone}</label>
-        <input id="contactPhone" name="phone" type="tel" required defaultValue={phone} />
+        {/* After an error the field shows what was sent (React resets the form to its default values). */}
+        <input id="contactPhone" name="phone" type="tel" required defaultValue={state.status === "error" ? (state.values.phone ?? "") : phone} />
       </p>
       <button type="submit" disabled={pending}>
         {t.save}

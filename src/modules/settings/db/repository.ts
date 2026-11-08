@@ -37,8 +37,8 @@ export function findBlocks(tx: Tx, from: Date, to: Date) {
     .orderBy(asc(blocks.startsAt));
 }
 
-export async function updateDay(tx: Tx, weekday: number, opensAt: string | null, closesAt: string | null) {
-  await queries(tx).update(weeklySchedule).set({ opensAt, closesAt }).where(eq(weeklySchedule.weekday, weekday));
+export async function updateDay(tx: Tx, weekday: number, day: { closed: boolean; opensAt: string | null; closesAt: string | null }) {
+  await queries(tx).update(weeklySchedule).set(day).where(eq(weeklySchedule.weekday, weekday));
 }
 
 type RuleValues = {

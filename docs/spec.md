@@ -156,12 +156,15 @@ Každé pravidlo má číslo. Testy se na čísla odkazují.
 | M-7/AK2 | Úprava služby se hned projeví v nabídce. Délka 15 a 240 min projde, 10, 245 a 17 min ne (krok 5 min); cena 0 a 20 000 Kč projde, −1 a 20 001 ne; název 1–80 a popis 1–500 znaků, prázdný nebo jen z mezer neprojde. | 4 |
 | M-7/AK3 | Úpravy služeb a nastavení smí jen přihlášená majitelka; bez přihlášení nebo s cizím Origin server vrátí chybu a nic nezmění. | 4 |
 | M-7/AK4 | Deaktivovanou službu jde znovu aktivovat; pak se zase nabízí. | 4 |
+| M-7/AK5 | Když se úprava nebo nová služba neuloží, formulář ukáže hlášku a hodnoty, které majitelka odeslala, ne původní. | 4 |
 | M-8 | Rozvrh a nastavení (kapitola 8). | 4 |
 | M-8/AK1 | Změna pracovní doby dne (např. středa 10:00–18:00) se hned projeví v nabídce; zavření dne nabídku toho dne vyprázdní. | 4 |
 | M-8/AK2 | Den s vyplněným jen jedním časem, se začátkem, který není před koncem, s časem mimo krok 5 minut nebo se sekundami se neuloží; databáze ho odmítne i mimo aplikaci. 0:00–24:00 projde. | 4 |
 | M-8/AK3 | Pauza u nás 0 a 60 min projde, 61 a −1 ne; interval jen 10, 15, 20, 30 nebo 60 min; uzávěrka celá hodina 0–23; nejzazší termín 1 a 365 projde, 0 a 366 ne. Totéž odmítne i databáze. | 4 |
 | M-8/AK4 | Změna kontaktního telefonu se projeví na obrazovce potvrzení rezervace; neplatný formát se neuloží. | 4 |
 | M-8/AK5 | U uzávěrky obrazovka nastavení ukáže větu s příkladem pro zvolenou hodinu („Rezervaci na středu lze poslat nejpozději v úterý do 18:00“; u hodiny 0 „v pondělí do 24:00“). | 4 |
+| M-8/AK6 | Zavřený den si pamatuje poslední pracovní dobu: po zrušení „Zavřeno“ jsou časy zpět. Nabídka ho bere jako zavřený. | 4 |
+| M-8/AK7 | Když se rozvrh, pravidla nebo kontakt neuloží, formulář ukáže hodnoty, které majitelka odeslala (včetně „Zavřeno“), ne původní. U rozvrhu je hláška u každého chybného dne („Pátek: vyplňte čas od a do, nebo zaškrtněte Zavřeno.“). | 4 |
 | M-9 | Auditní log: čitelný výpis změn. | 6 |
 | M-10 | Změna rozvrhu, po které by existující rezervace ležela mimo pracovní dobu: aplikace upozorní majitelku a vypíše dotčené rezervace (obdoba R-14). Nic sama neruší (Tomáš 2026-11-07, odloženo z fáze 4). | 6 |
 
@@ -301,4 +304,5 @@ Potom: testovací strategie, testy a experiment s vloženými chybami (samostatn
 | 2026-11-07 | Chodící kostra: majitelka vidí seznam a potvrdí rezervaci (M-2/AK1, M-3/AK1 ve fázi 2), zbytek správy ve fázi 6. |
 | 2026-11-07 | Z-4 hlídá gitleaks (pevná verze) v testu, lokálně i v CI. |
 | 2026-11-07 | Fáze 4: rozsahy nastavení a služeb (M-7/AK2, M-8/AK3), snímek služby v rezervaci už ve fázi 4 (R-13), znovu aktivovat a smazat službu bez rezervací (R-15), kontaktní telefon v nastavení, limit na telefon až s R-06; upozornění na rezervace mimo nový rozvrh až ve fázi 6 (M-10). Otázky 36–41 v plan-phase-4.md. |
+| 2026-11-08 | Fáze 4: formuláře správy po chybě ukážou odeslané hodnoty, chyba rozvrhu u konkrétního dne, zavřený den si pamatuje časy (M-7/AK5, M-8/AK6, M-8/AK7). Nález z ověření na internetu, otázka 44 v plan-phase-4.md. |
 | 2026-11-07 | Fáze 2: přihlášení vlastní v databázi (scrypt, session 12 h, limit pokusů na IP i na účet), povinná hlavička Origin, výběr času bez kontroly obsazenosti, jediná služba migrací. Shoda s Codexem ve dvou kolech; Tomáš rozhodnutí svěřil (plan-phase-2.md). |

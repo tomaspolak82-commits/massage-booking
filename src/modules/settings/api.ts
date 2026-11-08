@@ -11,6 +11,7 @@ import {
   type OwnerSettings,
   RulesInput,
   ScheduleInput,
+  type ScheduleProblem,
   type SettingsError,
 } from "./contracts";
 import {
@@ -24,7 +25,7 @@ import {
   updateRules,
   withTransaction,
 } from "./db/repository";
-import { opensBeforeCloses } from "./domain/schedule";
+import { scheduleProblems, storedDay } from "./domain/schedule";
 
 const hhmm = (value: string | null) => value?.slice(0, 5) ?? null;
 
@@ -33,10 +34,11 @@ const hhmm = (value: string | null) => value?.slice(0, 5) ?? null;
 export async function getAvailabilitySettings(tx: Tx): Promise<Result<AvailabilitySettings, never>> {
   const [days, rules] = await Promise.all([findSchedule(tx), findRules(tx)]);
   if (days.length !== 7 || !rules) throw new Error("settings rows are missing");
+  // A closed day may keep its last times for the owner (M-8/AK6); for the offer it is closed.
   const schedule = days.map((day): DayHours => {
     const opensAt = hhmm(day.opensAt);
     const closesAt = hhmm(day.closesAt);
-    return opensAt && closesAt ? { opensAt, closesAt } : null;
+    return !day.closed && opensAt && closesAt ? { opensAt, closesAt } : null;
   });
   const { travelPauseMinutes, homePauseMinutes, slotIntervalMinutes, cutoffHour, maxDaysAhead } = rules;
   return ok({ schedule, rules: { travelPauseMinutes, homePauseMinutes, slotIntervalMinutes, cutoffHour, maxDaysAhead } });
@@ -62,12 +64,22 @@ export async function getOwnerSettings(sessionToken: string | undefined): Promis
   if (!owner.ok) return fail(owner.error);
   return withTransaction(async (tx) => {
     const settings = await getAvailabilitySettings(tx);
+    const days = await findSchedule(tx);
     const phone = await findContactPhone(tx);
     if (!settings.ok || !phone) throw new Error("settings rows are missing");
-    return ok({ ...settings.data, contactPhone: phone });
+    const schedule = days.map((day) => ({ closed: day.closed, opensAt: hhmm(day.opensAt), closesAt: hhmm(day.closesAt) }));
+    return ok({ schedule, rules: settings.data.rules, contactPhone: phone });
   });
 }
 
+// Which days of a schedule from the settings page are wrong and why (spec M-8/AK2), so the page can say it at
+// each day. Input that is not a schedule at all has no day to point at: INVALID_INPUT.
+export function checkSchedule(input: unknown): Result<ScheduleProblem[], "INVALID_INPUT"> {
+  const parsed = ScheduleInput.safeParse(input);
+  return parsed.success ? ok(scheduleProblems(parsed.data)) : fail("INVALID_INPUT");
+}
+
+// The audit records what the offer uses; times kept on a closed day change nothing for clients.
 const dayValue = (day: DayHours) => ({ hours: day ? `${day.opensAt}-${day.closesAt}` : "closed" });
 
 // All seven days at once, so the schedule is never saved half changed. One audit entry per changed day.
@@ -76,16 +88,18 @@ export async function saveSchedule(sessionToken: string | undefined, input: unkn
   if (!owner.ok) return fail(owner.error);
   const parsed = ScheduleInput.safeParse(input);
   if (!parsed.success) return fail("INVALID_INPUT");
-  if (!opensBeforeCloses(parsed.data)) return fail("CLOSES_BEFORE_OPENS");
+  const [problem] = scheduleProblems(parsed.data);
+  if (problem) return fail(problem.error);
 
   return withTransaction(async (tx) => {
     await lockSettingsWrites(tx);
     const current = await getAvailabilitySettings(tx);
     if (!current.ok) return current;
     for (const [index, day] of parsed.data.entries()) {
+      const stored = storedDay(day);
       const next: DayHours = day.closed ? null : { opensAt: day.opensAt, closesAt: day.closesAt };
       const weekday = index + 1;
-      await updateDay(tx, weekday, next?.opensAt ?? null, next?.closesAt ?? null);
+      await updateDay(tx, weekday, stored);
       await recordChange(tx, {
         action: "schedule.updated",
         actor: "owner",

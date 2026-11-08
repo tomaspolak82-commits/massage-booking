@@ -26,8 +26,9 @@ async function asRuntime(statement: string) {
   }
 }
 
+// A fixed far-future time: "tomorrow" collided with bookings the browser tests leave for tomorrow.
 const booking = `insert into bookings (service_id, service_name, service_duration_minutes, service_price_czk, starts_at, ends_at, customer_name, customer_phone, form_token)
-  values ('${SERVICE_ID}', 'Klasická masáž zad', 60, 700, now() + interval '1 day', now() + interval '1 day 1 hour', 'Role Test', '777000111', gen_random_uuid())`;
+  values ('${SERVICE_ID}', 'Klasická masáž zad', 60, 700, '2035-01-08 09:00+01', '2035-01-08 10:00+01', 'Role Test', '777000111', gen_random_uuid())`;
 
 describe("restricted application role massage_runtime", () => {
   test.each([

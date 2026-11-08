@@ -25,25 +25,30 @@ async function outcome(statement: string, values: unknown[] = []): Promise<strin
   }
 }
 
-const setDay = (opensAt: string | null, closesAt: string | null) =>
-  outcome("update weekly_schedule set opens_at = $1, closes_at = $2 where weekday = 3", [opensAt, closesAt]);
+const setDay = (closed: boolean, opensAt: string | null, closesAt: string | null) =>
+  outcome("update weekly_schedule set closed = $1, opens_at = $2, closes_at = $3 where weekday = 3", [closed, opensAt, closesAt]);
 
-describe("M-8/AK2 the database refuses a schedule day that is not closed or a proper interval", () => {
+describe("M-8/AK2 M-8/AK6 the database refuses a schedule day that is not a proper interval or closed without times", () => {
   test.each([
-    [null, null, "ok"],
-    ["09:00", "17:00", "ok"],
-    ["00:00", "24:00", "ok"],
-    ["09:05", "16:55", "ok"],
-    ["09:00", null, "weekly_schedule_open_or_closed"],
-    [null, "17:00", "weekly_schedule_open_or_closed"],
-    ["17:00", "17:00", "weekly_schedule_open_or_closed"],
-    ["17:00", "09:00", "weekly_schedule_open_or_closed"],
-    ["09:01", "17:00", "weekly_schedule_five_minute_step"],
-    ["09:00", "16:58", "weekly_schedule_five_minute_step"],
-    ["09:00:30", "17:00", "weekly_schedule_five_minute_step"],
-    ["09:00", "17:00:00.5", "weekly_schedule_five_minute_step"],
-  ])("M-8/AK2 opens %s, closes %s -> %s", async (opensAt, closesAt, expected) => {
-    expect(await setDay(opensAt, closesAt)).toBe(expected);
+    [true, null, null, "ok"],
+    [false, "09:00", "17:00", "ok"],
+    [false, "00:00", "24:00", "ok"],
+    [false, "09:05", "16:55", "ok"],
+    [true, "09:00", "17:00", "ok"],
+    [false, null, null, "weekly_schedule_open_or_closed"],
+    [false, "09:00", null, "weekly_schedule_open_or_closed"],
+    [false, null, "17:00", "weekly_schedule_open_or_closed"],
+    [true, "09:00", null, "weekly_schedule_open_or_closed"],
+    [false, "17:00", "17:00", "weekly_schedule_open_or_closed"],
+    [false, "17:00", "09:00", "weekly_schedule_open_or_closed"],
+    [true, "17:00", "09:00", "weekly_schedule_open_or_closed"],
+    [false, "09:01", "17:00", "weekly_schedule_five_minute_step"],
+    [false, "09:00", "16:58", "weekly_schedule_five_minute_step"],
+    [false, "09:00:30", "17:00", "weekly_schedule_five_minute_step"],
+    [false, "09:00", "17:00:00.5", "weekly_schedule_five_minute_step"],
+    [true, "09:01", "17:00", "weekly_schedule_five_minute_step"],
+  ])("closed %s, opens %s, closes %s -> %s", async (closed, opensAt, closesAt, expected) => {
+    expect(await setDay(closed, opensAt, closesAt)).toBe(expected);
   });
 });
 

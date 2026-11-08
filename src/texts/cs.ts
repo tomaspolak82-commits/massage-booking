@@ -63,6 +63,12 @@ export const texts = {
     closed: "Zavřeno",
     opensAt: "Od",
     closesAt: "Do",
+    // What is wrong with one day (spec M-8/AK2); {day} is replaced by the day's name.
+    dayErrors: {
+      DAY_TIMES_MISSING: "{day}: vyplňte čas od a do, nebo zaškrtněte Zavřeno.",
+      DAY_TIME_FORMAT: "{day}: čas pište jako 09:00, po 5 minutách, nejpozději 24:00.",
+      CLOSES_BEFORE_OPENS: "{day}: pracovní doba musí začínat dřív, než končí.",
+    },
     rulesHeading: "Pravidla rezervací",
     travelPause: "Pauza na přesun ke klientovi (0–60 minut)",
     homePause: "Pauza mezi masážemi u nás (0–60 minut)",
@@ -80,6 +86,9 @@ export const texts = {
   // Errors of the owner's forms; codes from the services and settings modules (contracts.ts).
   adminErrors: {
     INVALID_INPUT: "Některá hodnota je mimo povolený rozsah nebo chybí. Zkontrolujte prosím vyplněná pole.",
+    SCHEDULE_DAYS: "Pracovní doba se neuložila. Opravte prosím dny označené níže.",
+    DAY_TIMES_MISSING: "U otevřeného dne vyplňte čas od a do, nebo zaškrtněte Zavřeno.",
+    DAY_TIME_FORMAT: "Čas pište jako 09:00, po 5 minutách, nejpozději 24:00.",
     CLOSES_BEFORE_OPENS: "Pracovní doba musí začínat dřív, než končí.",
     SERVICE_IN_USE: "Službu už někdo rezervoval, můžete ji jen vypnout.",
     SERVICE_NOT_FOUND: "Služba už neexistuje. Načtěte prosím stránku znovu.",

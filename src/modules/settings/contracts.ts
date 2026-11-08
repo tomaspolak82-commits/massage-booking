@@ -20,21 +20,22 @@ export type AvailabilitySettings = { schedule: WeeklySchedule; rules: BookingRul
 
 export type Block = { startsAt: Date; endsAt: Date };
 
-// What the owner edits on the settings page (spec M-8, ch. 8).
-export type OwnerSettings = AvailabilitySettings & { contactPhone: string };
+// One day as the owner sees it: a closed day keeps its last times, if it had any (spec M-8/AK6).
+type OwnerDay = { closed: boolean; opensAt: string | null; closesAt: string | null };
+
+// What the owner edits on the settings page (spec M-8, ch. 8). Schedule index 0 = Monday … 6 = Sunday.
+export type OwnerSettings = { schedule: OwnerDay[]; rules: BookingRules; contactPhone: string };
 
 // --- Inputs of the settings page. Form fields arrive as text; the database checks the same ranges (migrations/0006).
 
-// "HH:MM" on a 5-minute step, 00:00 to 24:00 (spec M-8/AK2).
-const clockTime = z.string().regex(/^(([01][0-9]|2[0-3]):[0-5][05]|24:00)$/);
 const wholeNumber = z.string().trim().regex(/^[0-9]{1,6}$/);
 
-const ScheduleDay = z.discriminatedUnion("closed", [
-  z.object({ closed: z.literal(true) }),
-  z.object({ closed: z.literal(false), opensAt: clockTime, closesAt: clockTime }),
-]);
+// Times as typed, possibly empty. What they must look like is checked day by day in domain/schedule.ts,
+// so the owner learns which day is wrong (spec M-8/AK2).
+const typedTime = z.string().trim().max(20).default("");
+const ScheduleDay = z.object({ closed: z.boolean(), opensAt: typedTime, closesAt: typedTime });
 
-// Monday … Sunday. That a day opens before it closes is checked in domain/schedule.ts.
+// Monday … Sunday.
 export const ScheduleInput = z.array(ScheduleDay).length(7);
 
 // Ranges: spec M-8/AK3 (pauses also R-02/AK5).
@@ -51,4 +52,8 @@ export const ContactInput = z.object({
   phone: z.string().trim().regex(/^(\+420 ?)?[1-9][0-9]{2} ?[0-9]{3} ?[0-9]{3}$/),
 });
 
-export type SettingsError = "NOT_LOGGED_IN" | "INVALID_INPUT" | "CLOSES_BEFORE_OPENS";
+// What is wrong with one day of the schedule (spec M-8/AK2).
+export type ScheduleDayError = "DAY_TIMES_MISSING" | "DAY_TIME_FORMAT" | "CLOSES_BEFORE_OPENS";
+export type ScheduleProblem = { weekday: number; error: ScheduleDayError };
+
+export type SettingsError = "NOT_LOGGED_IN" | "INVALID_INPUT" | ScheduleDayError;

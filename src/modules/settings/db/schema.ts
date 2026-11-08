@@ -1,25 +1,27 @@
 import { sql } from "drizzle-orm";
-import { check, integer, pgTable, smallint, text, time, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, integer, pgTable, smallint, text, time, timestamp, uuid } from "drizzle-orm/pg-core";
 
 // Owned by the settings module (docs/architecture.md: schedule, blocks, parameters).
 // Edited in the app: schedule, rules and contact from phase 4, blocks from phase 6. Defaults come from migrations.
 
 // Working hours for each day of the week (ISO: 1 = Monday … 7 = Sunday), Prague wall-clock time.
-// Both times empty = closed that day. Times on a 5-minute step without seconds, 0:00–24:00 (spec M-8/AK2).
+// A closed day keeps its last times, so reopening it brings them back (spec M-8/AK6); it may also have none.
+// Times on a 5-minute step without seconds, 0:00–24:00 (spec M-8/AK2).
 export const weeklySchedule = pgTable(
   "weekly_schedule",
   {
     weekday: smallint("weekday").primaryKey(),
+    closed: boolean("closed").notNull().default(false),
     opensAt: time("opens_at"),
     closesAt: time("closes_at"),
   },
   (table) => [
     check("weekly_schedule_weekday_iso", sql`${table.weekday} between 1 and 7`),
-    // Both empty, or both filled and in order. "opens_at < closes_at" alone is not enough: with one time empty the
-    // comparison is unknown and a check passes on unknown (deferred from the phase 3 review).
+    // Both times filled and in order, or both empty on a closed day. "opens_at < closes_at" alone is not enough:
+    // with one time empty the comparison is unknown and a check passes on unknown (deferred from the phase 3 review).
     check(
       "weekly_schedule_open_or_closed",
-      sql`(${table.opensAt} is null and ${table.closesAt} is null) or (${table.opensAt} is not null and ${table.closesAt} is not null and ${table.opensAt} < ${table.closesAt})`,
+      sql`(${table.opensAt} is null and ${table.closesAt} is null and ${table.closed}) or (${table.opensAt} is not null and ${table.closesAt} is not null and ${table.opensAt} < ${table.closesAt})`,
     ),
     check(
       "weekly_schedule_five_minute_step",

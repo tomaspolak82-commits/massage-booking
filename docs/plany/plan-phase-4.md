@@ -2,7 +2,7 @@
 
 Diagram: [plan-phase-4.html](plan-phase-4.html)
 
-## Kde navázat (stav 2026-11-07)
+## Kde navázat (stav 2026-11-08)
 
 - Fáze 3 uzavřena a pushnutá (`main` = `origin/main`). Plán fáze 4 napsán (commit `8ba1075`, jen lokálně).
 - Tomáš odpověděl (2026-11-07): 36 souhlas, uzávěrka v hodině 0 musí být na obrazovce vysvětlená; 37 souhlas; 38 souhlas a navíc „aby šla i smazat“ (otázka 41); 39 souhlas; 40 souhlas s odkladem, pokud to později nebude předělávka („děláme úpravy, ne záplaty“).
@@ -15,7 +15,9 @@ Diagram: [plan-phase-4.html](plan-phase-4.html)
 - Kroky 9–10 hotové (2026-11-08): Tomáš spustil `npm run db:setup-deployed` (migrace 0006–0008 na Neonu bez nálezu v datech), push `4a5129d` na jeho „push“ (otázka 42), CI zelené (run 42453574578), Vercel nasadil (`/sprava/sluzby` odpovídá 200, `/api/health` app ok, database ok). Krok 11 částečně: Playwright jen pro čtení proti veřejné adrese 7/7.
 - Krok 11 hotový (2026-11-08): Tomáš měnil pracovní dobu na veřejném webu, nabídka ji sleduje (veřejný web četl i Claude: středa 9:00–19:00, čtvrtek jen 9:00 = Tomášovy pokusné hodnoty). „Už to funguje.“
 - **Nález (střední), otázka 44 otevřená:** formuláře správy po chybě vrátí všechna pole na hodnoty z načtení stránky (React: po „úspěšné“ akci resetuje neřízená pole; naše akce chybu vrací jako výsledek). U rozvrhu: odškrtnutý zavřený den bez časů → obecná chyba nahoře a „Zavřeno“ se samo znovu zaškrtne; Tomáš kvůli tomu nepoznal, že v pátku chybí začátek. Ověřeno lokálním pokusem a dokumentací Reactu (react.dev, form, action). Návrh opravy: (1) při chybě ukázat odeslané hodnoty ve všech formulářích správy, (2) chyba rozvrhu u konkrétního dne („Pátek: vyplňte čas od a do, nebo zaškrtněte Zavřeno.“), (3) zavřený den si pamatuje poslední časy (změna databáze: sloupec zavřeno), (4) testy v prohlížeči pro tyto případy. Menší varianta: 1, 2, 4. Pak push, nasazení, kontrola Tomášem.
-- Další: odpověď na otázku 44 (oprava), pak krok 12 (review Codexem: rozsahy, práva, audit, zámek – zmínit, že test souběhu u služeb a nastavení rozdíl neprokáže, nadbytečný kód) a krok 13 (Tomášovo schválení, „Uzavřené fáze: 1, 2, 3, 4.“ ve spec.md).
+- **Otázka 44: Tomáš 2026-11-08 „b“ = celá oprava 1–4.** Hotovo lokálně (krok 11a): migrace 0009 (sloupec `closed`, stávající dny bez časů = zavřené), zavřený den si pamatuje časy (M-8/AK6), formuláře správy po chybě ukážou odeslané hodnoty (M-7/AK5, M-8/AK7), chyba rozvrhu u každého dne (`checkSchedule` v modulu `settings`, kódy `DAY_TIMES_MISSING`, `DAY_TIME_FORMAT`, `CLOSES_BEFORE_OPENS`). Nález při testu: `<select>` (interval, uzávěrka) po chybě React vrátil na uloženou hodnotu, oprava `key` (decisions.md). Vložené chyby chycené: formulář bez odeslaných hodnot („Zavřeno“ se znovu zaškrtne), zavřený den zapomene časy, výběr bez `key`. Nález (nízká) opravený: `runtime-role.test.ts` vkládal rezervaci na „zítra“ a kolidoval se zbytky testů v prohlížeči. `npm run check` 366 testů, `--phase 4` projde, Playwright lokálně 23 + 1 přeskočený, `check:build-output` ok.
+- Na Neon a Vercel: Tomáš spustí `npm run db:setup-deployed` (migrace 0009) a hned push. Mezi migrací a nasazením stará verze neumí zavřít den (kontrola chce `closed`), Tomáš mezitím rozvrh nemění. Pak Tomáš ověří na webu svůj případ (den bez začátku → hláška u dne, „Zavřeno“ zůstane odškrtnuté).
+- Další: krok 12 (review Codexem: rozsahy, práva, audit, zámek – zmínit, že test souběhu u služeb a nastavení rozdíl neprokáže, nadbytečný kód) a krok 13 (Tomášovo schválení, „Uzavřené fáze: 1, 2, 3, 4.“ ve spec.md).
 - Otázky Tomášovi číslovat od 45.
 
 

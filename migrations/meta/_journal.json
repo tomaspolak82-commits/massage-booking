@@ -64,6 +64,13 @@
       "when": 1794083021413,
       "tag": "0008_contact",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1794122052878,
+      "tag": "0009_weekly-schedule-closed",
+      "breakpoints": true
     }
   ]
 }

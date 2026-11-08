@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
 import { getDb } from "@/db/client";
 import { login } from "@/modules/auth";
 import { bookingOptions, createBooking } from "@/modules/bookings";
-import { getContactPhone, getOwnerSettings, saveContact, saveRules, saveSchedule } from "@/modules/settings";
+import { checkSchedule, getContactPhone, getOwnerSettings, saveContact, saveRules, saveSchedule } from "@/modules/settings";
 import { setOwnerPassword } from "../../scripts/owner-set-password.mjs";
 
 // The owner's settings page (spec M-8, R-02/AK5, R-03/AK3, R-05/AK5, L-1/AK4). Changes the schedule, rules and
@@ -29,7 +29,7 @@ beforeAll(async () => {
   token = session.data.token;
 });
 afterEach(async () => {
-  await getDb().execute(sql`update weekly_schedule set opens_at = case when weekday <= 5 then time '09:00' end,
+  await getDb().execute(sql`update weekly_schedule set closed = weekday > 5, opens_at = case when weekday <= 5 then time '09:00' end,
     closes_at = case when weekday <= 5 then time '17:00' end`);
   await getDb().execute(sql`update booking_rules set travel_pause_minutes = 30, home_pause_minutes = 0, slot_interval_minutes = 30,
     cutoff_hour = 18, max_days_ahead = 90`);
@@ -80,13 +80,13 @@ describe("schedule", () => {
   test.each([
     [open("00:00", "24:00"), "ok"],
     [open("09:05", "16:55"), "ok"],
-    [{ closed: false, opensAt: "09:00" }, "INVALID_INPUT"],
-    [{ closed: false, closesAt: "17:00" }, "INVALID_INPUT"],
+    [{ closed: false, opensAt: "09:00" }, "DAY_TIMES_MISSING"],
+    [{ closed: false, closesAt: "17:00" }, "DAY_TIMES_MISSING"],
     [open("17:00", "09:00"), "CLOSES_BEFORE_OPENS"],
     [open("17:00", "17:00"), "CLOSES_BEFORE_OPENS"],
-    [open("09:03", "17:00"), "INVALID_INPUT"],
-    [open("09:00:30", "17:00"), "INVALID_INPUT"],
-    [open("24:05", "24:00"), "INVALID_INPUT"],
+    [open("09:03", "17:00"), "DAY_TIME_FORMAT"],
+    [open("09:00:30", "17:00"), "DAY_TIME_FORMAT"],
+    [open("24:05", "24:00"), "DAY_TIME_FORMAT"],
   ])("M-8/AK2 Wednesday %j -> %s", async (day, expected) => {
     const result = await saveSchedule(token, withWednesday(day));
     expect(result.ok ? "ok" : result.error).toBe(expected);
@@ -94,6 +94,52 @@ describe("schedule", () => {
 
   test("M-8/AK2 a schedule without all seven days is not saved", async () => {
     expect(await saveSchedule(token, weekdays().slice(0, 6))).toEqual({ ok: false, error: "INVALID_INPUT" });
+  });
+
+  test("M-8/AK6 a closed day keeps its times for the owner, offers nothing, and reopening brings the times back", async () => {
+    const wednesday = async () => {
+      const settings = await getOwnerSettings(token);
+      if (!settings.ok) throw new Error(settings.error);
+      return settings.data.schedule[2];
+    };
+    expect(await saveSchedule(token, withWednesday({ closed: true, opensAt: "10:00", closesAt: "18:00" }))).toEqual({ ok: true, data: null });
+    expect(await wednesday()).toEqual({ closed: true, opensAt: "10:00", closesAt: "18:00" });
+    expect((await offered()).times).toEqual([]);
+    expect(await book(WEDNESDAY, "10:00")).toEqual({ ok: false, error: "DAY_CLOSED" });
+
+    expect(await saveSchedule(token, withWednesday(open("10:00", "18:00")))).toEqual({ ok: true, data: null });
+    expect(await wednesday()).toEqual({ closed: false, opensAt: "10:00", closesAt: "18:00" });
+    expect((await offered()).times[0]).toBe("10:00");
+  });
+
+  test.each([
+    [{ closed: true, opensAt: "10:00", closesAt: "" }],
+    [{ closed: true, opensAt: "18:00", closesAt: "10:00" }],
+    [{ closed: true, opensAt: "nesmysl", closesAt: "10:00" }],
+  ])("M-8/AK6 a closed day with unusable times %j is saved closed, without them", async (day) => {
+    expect(await saveSchedule(token, withWednesday(day))).toEqual({ ok: true, data: null });
+    const settings = await getOwnerSettings(token);
+    if (!settings.ok) throw new Error(settings.error);
+    expect(settings.data.schedule[2]).toEqual({ closed: true, opensAt: null, closesAt: null });
+  });
+
+  test("M-8/AK7 checkSchedule names every wrong day, so the page can say it at each of them", () => {
+    const days = weekdays().map((d, i) => (i === 1 ? { closed: false, opensAt: "09:00", closesAt: "" } : i === 4 ? open("18:00", "09:00") : d));
+    expect(checkSchedule(days)).toEqual({
+      ok: true,
+      data: [
+        { weekday: 2, error: "DAY_TIMES_MISSING" },
+        { weekday: 5, error: "CLOSES_BEFORE_OPENS" },
+      ],
+    });
+    expect(checkSchedule(weekdays().slice(0, 6))).toEqual({ ok: false, error: "INVALID_INPUT" });
+  });
+
+  test("L-1/AK4 changing only the times kept on a closed day writes no audit entry (the offer does not change)", async () => {
+    await saveSchedule(token, withWednesday(closed));
+    const start = await lastAuditId();
+    await saveSchedule(token, withWednesday({ closed: true, opensAt: "10:00", closesAt: "18:00" }));
+    expect(await auditSince(start)).toEqual([]);
   });
 });
 
