@@ -12,8 +12,10 @@ Diagram: [plan-phase-4.html](plan-phase-4.html)
 - Zámek u služeb a nastavení: test souběhu rozdíl neprokáže, protože výsledek bez zámku odpovídá pořadí „rezervace první“. Zámek zůstává jako levná jistota pořadí; zmínit v review (krok 12).
 - Krok 7 hotový (`f958a9e`, 2026-11-08): stránky `/sprava/sluzby` a `/sprava/nastaveni`, navigace správy, serverové akce v `src/app/sprava/admin-actions.ts` (Origin, přihlášení, technický log), věta s příkladem u uzávěrky, kontaktní telefon na potvrzení z databáze. Časy rozvrhu jsou textová pole, protože pole typu čas v prohlížeči neumí 24:00.
 - Krok 8 hotový (2026-11-08): `tests/e2e/owner-settings.spec.ts` (7 testů, jen lokálně s testovací databází). Nález v mém kódu opravený: klíč formuláře podle uložených hodnot po uložení formulář vytvořil znovu a smazal hlášku „Uloženo.“ (4 testy padaly). Playwright lokálně 19 prošlo, 1 přeskočený záměrně (jen proti Vercelu). `npm run check` 341 testů, `--phase 4` projde, `check:build-output` ok. Vložená chyba „bez kontroly Origin v akcích správy“ chycená.
-- Další: krok 9 (Tomáš spustí `npm run db:setup-deployed`, migrace 0006–0008, a hned potom „push“), krok 10 CI a Vercel, krok 11 ověření na internetu.
-- Otázky Tomášovi číslovat od 42.
+- Kroky 9–10 hotové (2026-11-08): Tomáš spustil `npm run db:setup-deployed` (migrace 0006–0008 na Neonu bez nálezu v datech), push `4a5129d` na jeho „push“ (otázka 42), CI zelené (run 42453574578), Vercel nasadil (`/sprava/sluzby` odpovídá 200, `/api/health` app ok, database ok). Krok 11 částečně: Playwright jen pro čtení proti veřejné adrese 7/7.
+- Další: krok 11 dokončit – Tomáš na veřejném webu ve Správě → Nastavení změní pracovní dobu jednoho dne (např. středa 10:00–18:00), ověří nabídku časů na úvodní stránce a vrátí 9:00–17:00. Pak krok 12 (review Codexem: rozsahy, práva, audit, zámek – zmínit, že test souběhu u služeb a nastavení rozdíl neprokáže, nadbytečný kód) a krok 13 (Tomášovo schválení, „Uzavřené fáze: 1, 2, 3, 4.“ ve spec.md).
+- Otázky Tomášovi číslovat od 43.
+
 
 ## Cíl
 
