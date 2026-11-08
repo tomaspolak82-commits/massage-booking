@@ -12,7 +12,7 @@ const NOW = new Date("2026-12-01T10:00:00Z");
 const MONDAY = "2026-12-07";
 // Instant of a Prague wall-clock time in winter (UTC+1), for building bookings and blocks.
 const at = (date: string, time: string) => new Date(`${date}T${time}:00+01:00`);
-const booking = (from: string, to: string, location: Location = "at_home", date = MONDAY) => ({
+const booking = (from: string, to: string, location: Location = "studio", date = MONDAY) => ({
   startsAt: at(date, from),
   endsAt: at(date, to),
   location,
@@ -25,7 +25,7 @@ function day(overrides: Partial<DayInput> = {}): DayInput {
     schedule: SCHEDULE,
     rules: RULES,
     durationMinutes: 60,
-    location: "at_home",
+    location: "studio",
     bookings: [],
     blocks: [],
     now: NOW,
@@ -119,15 +119,15 @@ describe("pauses between massages (R-02)", () => {
   });
 
   test("R-02/AK2 one of them at the client, travel pause 30: a gap of 29 minutes fails, 30 minutes passes", () => {
-    const input = day({ rules: everyMinute, bookings: [booking("09:00", "10:00", "at_client")] });
+    const input = day({ rules: everyMinute, bookings: [booking("09:00", "10:00", "client_home")] });
     expect(error(input, "10:29")).toBe("SLOT_TAKEN");
     expect(error(input, "10:30")).toBe("ok");
   });
 
   test("R-02/AK3 the travel pause applies both ways: client → home and home → client", () => {
-    const clientThenHome = day({ rules: everyMinute, bookings: [booking("09:00", "10:00", "at_client")] });
-    const homeThenClient = day({ rules: everyMinute, location: "at_client", bookings: [booking("09:00", "10:00")] });
-    const clientBeforeHome = day({ rules: everyMinute, bookings: [booking("11:00", "12:00", "at_client")] });
+    const clientThenHome = day({ rules: everyMinute, bookings: [booking("09:00", "10:00", "client_home")] });
+    const homeThenClient = day({ rules: everyMinute, location: "client_home", bookings: [booking("09:00", "10:00")] });
+    const clientBeforeHome = day({ rules: everyMinute, bookings: [booking("11:00", "12:00", "client_home")] });
     expect(error(clientThenHome, "10:15")).toBe("SLOT_TAKEN");
     expect(error(homeThenClient, "10:15")).toBe("SLOT_TAKEN");
     expect(error(clientBeforeHome, "09:45")).toBe("SLOT_TAKEN");
@@ -135,17 +135,17 @@ describe("pauses between massages (R-02)", () => {
   });
 
   test("R-02/AK4 a massage at the client right at the start and right at the end of the day passes", () => {
-    const atClient = day({ location: "at_client" });
+    const atClient = day({ location: "client_home" });
     expect(error(atClient, "09:00")).toBe("ok");
     expect(error(atClient, "16:00")).toBe("ok");
-    expect(error(day({ location: "at_client", bookings: [booking("09:00", "10:00", "at_client")] }), "16:00")).toBe("ok");
+    expect(error(day({ location: "client_home", bookings: [booking("09:00", "10:00", "client_home")] }), "16:00")).toBe("ok");
   });
 
   test("R-02/AK4 no pause is needed towards the previous or next day, also when the working day reaches midnight (Codex review)", () => {
     const wholeDay = Array(7).fill({ opensAt: "00:00", closesAt: "24:00" });
-    const lateYesterday = { startsAt: at("2026-12-06", "23:00"), endsAt: at("2026-12-06", "23:50"), location: "at_client" as const };
-    const earlyTomorrow = { startsAt: at("2026-12-08", "00:10"), endsAt: at("2026-12-08", "01:00"), location: "at_client" as const };
-    const input = day({ schedule: wholeDay, location: "at_client", bookings: [lateYesterday, earlyTomorrow] });
+    const lateYesterday = { startsAt: at("2026-12-06", "23:00"), endsAt: at("2026-12-06", "23:50"), location: "client_home" as const };
+    const earlyTomorrow = { startsAt: at("2026-12-08", "00:10"), endsAt: at("2026-12-08", "01:00"), location: "client_home" as const };
+    const input = day({ schedule: wholeDay, location: "client_home", bookings: [lateYesterday, earlyTomorrow] });
     expect(error(input, "00:00")).toBe("ok");
     expect(error(input, "23:00")).toBe("ok");
   });
@@ -158,8 +158,8 @@ describe("pauses between massages (R-02)", () => {
   });
 
   test("R-02/AK7 no pause is needed between a massage and a block: at the client until 12:00 before a block from 12:00", () => {
-    expect(error(day({ location: "at_client", blocks: [block("12:00", "13:00")] }), "11:00")).toBe("ok");
-    expect(error(day({ location: "at_client", blocks: [block("08:00", "09:00")] }), "09:00")).toBe("ok");
+    expect(error(day({ location: "client_home", blocks: [block("12:00", "13:00")] }), "11:00")).toBe("ok");
+    expect(error(day({ location: "client_home", blocks: [block("08:00", "09:00")] }), "09:00")).toBe("ok");
   });
 });
 

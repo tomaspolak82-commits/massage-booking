@@ -25,10 +25,13 @@ export async function createBookingAction(_previous: BookingState, form: FormDat
     const result = await createBooking(
       {
         serviceId: form.get("serviceId"),
+        location: form.get("location"),
         date: form.get("date"),
         time: form.get("time"),
         name: form.get("name"),
         phone: form.get("phone"),
+        address: form.get("address"),
+        note: form.get("note"),
         formToken: form.get("formToken"),
       },
       // Read after the booking lock, not now (see createBooking).

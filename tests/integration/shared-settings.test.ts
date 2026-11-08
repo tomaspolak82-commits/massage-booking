@@ -51,12 +51,12 @@ const rules = (overrides: Record<string, string> = {}) => ({
   ...overrides,
 });
 const offered = async (date = WEDNESDAY, now = NOW) => {
-  const options = await bookingOptions(SERVICE_ID, date, now);
+  const options = await bookingOptions(SERVICE_ID, "studio", date, now);
   if (!options.ok) throw new Error(options.error);
   return options.data;
 };
 const book = (date: string, time: string, now = NOW) =>
-  createBooking({ serviceId: SERVICE_ID, date, time, name: "Test Nastavení", phone: "777000111", formToken: randomUUID() }, () => now);
+  createBooking({ serviceId: SERVICE_ID, location: "studio", date, time, name: "Test Nastavení", phone: "777000111", formToken: randomUUID() }, () => now);
 const currentRules = async () => {
   const settings = await getOwnerSettings(token);
   if (!settings.ok) throw new Error(settings.error);

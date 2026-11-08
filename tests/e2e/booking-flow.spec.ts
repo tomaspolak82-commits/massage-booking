@@ -80,7 +80,9 @@ test("F-6/AK2 after sending, the client sees the summary, the pending sentence a
   await expect(confirmation).toContainText("Klasická masáž zad");
   await expect(confirmation).toContainText(chosen.time);
   await expect(confirmation).toContainText(name);
-  await expect(confirmation).toContainText("+420 777 000 111");
+  // The phone is shown as stored, "777 000 111", however the client wrote it (F-6/AK2, question 59).
+  await expect(confirmation).toContainText("777 000 111");
+  await expect(confirmation).not.toContainText("+420 777 000 111");
   await expect(confirmation).toContainText("Rezervace čeká na potvrzení, ozveme se vám telefonicky.");
   await expect(confirmation.getByRole("link", { name: "+420 123 456 789" })).toBeVisible();
   expect(await bookingsNamed(name)).toEqual([{ status: "pending" }]);

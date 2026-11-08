@@ -6,8 +6,8 @@ Data jsou jen vymyšlená.
 
 ## Navázat
 
-- Stav (2026-11-08): fáze 1–4 uzavřené; fáze 5 krok 2 hotový (dokumentace: fakta a rozhodnutí v decisions.md, A-20 a P-3 v architecture.md, lokální commit), krok 1 hotový (kritéria a rozhodnutí 50–58 ve spec, druhý názor Codexu zapracovaný, M-11 a M-12 přidané do fáze 6), pushnuto `04c049b`, CI zelené; aplikace běží na https://massage-booking-psi.vercel.app.
-- Další krok: fáze 5, krok 3 (telefon, místo, adresa, poznámka: migrace a normalizace telefonu); kroky 1 a 2 hotové, otázky číslovat od 59. Podrobnosti v `docs/plany/plan-phase-5.md`, část „Kde navázat“.
+- Stav (2026-11-08): fáze 1–4 uzavřené; fáze 5 kroky 1–3 hotové (kritéria a rozhodnutí 50–59 ve spec; krok 2 dokumentace; krok 3 migrace 0010 s místy, adresou, poznámkou a jednotným telefonem). Kroky 2 a 3 jen v lokálních commitech, na GitHubu je `04c049b` (CI zelené); aplikace běží na https://massage-booking-psi.vercel.app. Migraci 0010 na Neon pustit až s nasazením (krok 9–10).
+- Další krok: fáze 5, krok 4 (limit na telefon: sloupec v pravidlech, počítání pod zámkem, formulář pravidel, audit); otázky číslovat od 60. Podrobnosti v `docs/plany/plan-phase-5.md`, část „Kde navázat“.
 - Spustit z: `C:\git\massage-booking`
 
 ## Spuštění (Windows, PowerShell)

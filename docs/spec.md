@@ -151,7 +151,7 @@ Každé pravidlo má číslo. Testy se na čísla odkazují.
 | F-5/AK1 | ALTCHA se vyřeší sama bez kliknutí na hádanku; během výpočtu formulář ukazuje „Ověřujeme…“. | 5 |
 | F-6 | Potvrzení na obrazovce: shrnutí, „Rezervace čeká na potvrzení, ozveme se vám telefonicky“, kontakt pro zrušení. | 2 |
 | F-6/AK1 | Po odeslání se rezervace uloží ve stavu `čeká na potvrzení`. | 2 |
-| F-6/AK2 | Obrazovka potvrzení ukáže shrnutí (služba, den, čas, jméno, telefon), větu „Rezervace čeká na potvrzení, ozveme se vám telefonicky“ a kontaktní telefon pro zrušení. | 2 |
+| F-6/AK2 | Obrazovka potvrzení ukáže shrnutí (služba, den, čas, jméno, telefon), větu „Rezervace čeká na potvrzení, ozveme se vám telefonicky“ a kontaktní telefon pro zrušení. Telefon klienta se od fáze 5 ukazuje v uloženém tvaru `777 123 456`, ať ho klient napsal jakkoli (Tomáš 2026-11-08, otázka 59). | 2 |
 | F-6/AK3 | Dvojí odeslání téhož formuláře (dvojklik, opakované odeslání) uloží jedinou rezervaci. | 2 |
 
 ## 7. Správa (majitelka)
@@ -330,4 +330,5 @@ Potom: testovací strategie, testy a experiment s vloženými chybami (samostatn
 | 2026-11-08 | Fáze 4: formuláře správy po chybě ukážou odeslané hodnoty, chyba rozvrhu u konkrétního dne, zavřený den si pamatuje časy (M-7/AK5, M-8/AK6, M-8/AK7). Nález z ověření na internetu, otázka 44 v plan-phase-4.md. |
 | 2026-11-08 | Fáze 5: místo se volí před dnem a časem a není předvolené; hláška o limitu na telefon je přijaté zbytkové riziko (kap. 15); bez JavaScriptu rezervace přes web nejde, jen věta s telefonem; klíč ALTCHA vygeneruje Tomáš; vnitřní názvy míst `studio` a `client_home`; z jedné IP nejvýš 10 uložených rezervací za hodinu. Otázky 50–56 v plan-phase-5.md, nálezy Codexu ověřené. |
 | 2026-11-08 | Majitelka smí rezervaci smazat natrvalo (M-11, fáze 6): zlomyslné a testovací rezervace z ručního testování. Automatické testy si databázi čistí samy a mazání v aplikaci nepotřebují. Uchování a anonymizace údajů (GDPR) zůstává v kap. 15. Otázka 57 v plan-phase-5.md. Hromadné zrušení dne nebo rozmezí dní (M-12, fáze 6, případ nemoci); hromadné smazání ne (výběr podle dne neplatné rezervace neoddělí, smazání je nevratné), znovu zvážit až při opakovaném problému s úklidem. Otázka 58 v plan-phase-5.md, Codex doporučil totéž. |
+| 2026-11-08 | Fáze 5: telefon klienta se ukládá a všude ukazuje v jednom tvaru `777 123 456` (R-06/AK2, F-6/AK2); otázka 59 v plan-phase-5.md. |
 | 2026-11-07 | Fáze 2: přihlášení vlastní v databázi (scrypt, session 12 h, limit pokusů na IP i na účet), povinná hlavička Origin, výběr času bez kontroly obsazenosti, jediná služba migrací. Shoda s Codexem ve dvou kolech; Tomáš rozhodnutí svěřil (plan-phase-2.md). |

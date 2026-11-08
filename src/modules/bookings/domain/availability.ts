@@ -4,7 +4,7 @@ import { pragueDate, pragueTime, pragueToUtc } from "./prague-time";
 // Which start times a client may book (spec R-01 to R-05, R-16). One function decides both what is offered
 // and what a submission may save, so the two can never disagree (plan phase 3, T3).
 
-export type Location = "at_home" | "at_client";
+export type Location = "studio" | "client_home";
 type DayHours = { opensAt: string; closesAt: string } | null;
 type Rules = {
   travelPauseMinutes: number;
@@ -106,7 +106,7 @@ export function checkStart(input: DayInput, time: string): Result<TimeRange, Sta
   // Pause between two massages of the same day: travel pause when either is at the client, else the pause at home.
   // Before the day's first and after its last massage no pause is needed, also towards another day (R-02, R-02/AK4).
   const clash = input.bookings.some((booking) => {
-    const atClient = input.location === "at_client" || booking.location === "at_client";
+    const atClient = input.location === "client_home" || booking.location === "client_home";
     const sameDay = pragueDate(booking.startsAt) === date;
     const pause = !sameDay ? 0 : atClient ? rules.travelPauseMinutes : rules.homePauseMinutes;
     return overlaps(wanted, booking, pause * MINUTE_MS);

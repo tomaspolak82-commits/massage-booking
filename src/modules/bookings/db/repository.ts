@@ -26,8 +26,11 @@ const columns = {
   id: bookings.id,
   serviceName: bookings.serviceName,
   startsAt: bookings.startsAt,
+  location: bookings.location,
   customerName: bookings.customerName,
   customerPhone: bookings.customerPhone,
+  customerAddress: bookings.customerAddress,
+  note: bookings.note,
   status: bookings.status,
 };
 
@@ -45,6 +48,8 @@ type NewBooking = {
   endsAt: Date;
   customerName: string;
   customerPhone: string;
+  customerAddress: string | null;
+  note: string | null;
   location: string;
   formToken: string;
 };

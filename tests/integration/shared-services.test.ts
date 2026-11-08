@@ -57,7 +57,7 @@ async function newService(overrides: Record<string, string> = {}) {
   return result.data;
 }
 const book = (serviceId: string, time = "10:00", formToken = randomUUID()) =>
-  createBooking({ serviceId, date: DAY, time, name: "Test Správa", phone: "777000111", formToken }, () => NOW);
+  createBooking({ serviceId, location: "studio", date: DAY, time, name: "Test Správa", phone: "777000111", formToken }, () => NOW);
 const offeredNames = async () => {
   const active = await listActiveServices();
   return active.ok ? active.data.map((s) => s.name) : [];
@@ -69,7 +69,7 @@ describe("owner manages services", () => {
     const service = await newService();
     expect(service).toMatchObject({ name: "Test správa masáž", durationMinutes: 30, priceCzk: 500, active: true });
     expect(await offeredNames()).toContain("Test správa masáž");
-    const options = await bookingOptions(service.id, DAY, NOW);
+    const options = await bookingOptions(service.id, "studio", DAY, NOW);
     expect(options.ok && options.data.times).toContain("16:30");
     expect(await book(service.id)).toMatchObject({ ok: true, data: { serviceName: "Test správa masáž" } });
   });
@@ -78,7 +78,7 @@ describe("owner manages services", () => {
     const service = await newService();
     expect(await updateService(token, service.id, input({ name: "Test správa delší", durationMinutes: "90" }))).toMatchObject({ ok: true });
     expect(await offeredNames()).toContain("Test správa delší");
-    const options = await bookingOptions(service.id, DAY, NOW);
+    const options = await bookingOptions(service.id, "studio", DAY, NOW);
     expect(options.ok && options.data.times).toContain("15:30");
     expect(options.ok && options.data.times).not.toContain("16:00");
   });
@@ -128,12 +128,12 @@ describe("owner manages services", () => {
     const before = await book(service.id, "10:00");
     expect(before.ok).toBe(true);
     // The client loaded the page while the service was active ...
-    const loaded = await bookingOptions(service.id, DAY, NOW);
+    const loaded = await bookingOptions(service.id, "studio", DAY, NOW);
     expect(loaded.ok && loaded.data.times).toContain("14:00");
 
     expect(await setServiceActive(token, service.id, false)).toMatchObject({ ok: true, data: { active: false } });
     expect(await offeredNames()).not.toContain("Test správa masáž");
-    expect(await bookingOptions(service.id, DAY, NOW)).toEqual({ ok: false, error: "SERVICE_NOT_FOUND" });
+    expect(await bookingOptions(service.id, "studio", DAY, NOW)).toEqual({ ok: false, error: "SERVICE_NOT_FOUND" });
     // ... and sends the form after the deactivation.
     expect(await book(service.id, "14:00")).toEqual({ ok: false, error: "SERVICE_NOT_FOUND" });
     expect(await rows(sql`select status from bookings where service_id = ${service.id}`)).toEqual([{ status: "pending" }]);

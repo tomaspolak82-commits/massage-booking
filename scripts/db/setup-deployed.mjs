@@ -82,6 +82,23 @@ export async function countOverlappingBookings(connectionString) {
   }
 }
 
+// Bookings that migration 0010 (phase 5) cannot take over: at the client's place under the old name (they have no
+// address, and the old app version would count client_home as the studio, plan phase 5, T1) and phones outside the
+// Czech format (T2). Same pattern as the migration; after 0010 both counts stay 0, so later runs pass.
+export const PHASE5_BLOCKERS_SQL = `
+  select count(*) filter (where location = 'at_client')::int as "atClient",
+         count(*) filter (where customer_phone !~ '^([+]420 ?)?[1-9][0-9]{2} ?[0-9]{3} ?[0-9]{3}$')::int as "badPhone"
+  from bookings`;
+
+export async function countPhase5Blockers(connectionString) {
+  const pool = new pg.Pool({ connectionString, max: 1 });
+  try {
+    return (await pool.query(PHASE5_BLOCKERS_SQL)).rows[0];
+  } finally {
+    await pool.end();
+  }
+}
+
 // A migration that adds a rule (check, exclusion, foreign key) fails when existing data already break it.
 // Drizzle runs all pending migrations in one transaction (drizzle-orm pg-core/dialect.js, migrate), so nothing
 // changed; say which rule, never the failed query (it is in the error message). Other errors: null.
@@ -125,6 +142,14 @@ async function main() {
   const overlaps = await countOverlappingBookings(adminUrl);
   if (overlaps > 0) {
     console.error(`x ${overlaps} pair(s) of bookings overlap; cancel one of each pair first. Nothing changed.`);
+    process.exit(1);
+  }
+  const blockers = await countPhase5Blockers(adminUrl);
+  if (blockers.atClient > 0 || blockers.badPhone > 0) {
+    console.error(
+      `x ${blockers.atClient} booking(s) at the client's place and ${blockers.badPhone} with a phone that is not Czech; ` +
+        "the phase 5 migration cannot take them over (plan phase 5, T1 and T2). Nothing changed.",
+    );
     process.exit(1);
   }
 

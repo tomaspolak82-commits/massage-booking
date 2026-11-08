@@ -124,7 +124,7 @@ test("R-15/AK2 deleting a service somebody booked shows that it can only be swit
   await pool.query(
     `insert into bookings (service_id, service_name, service_duration_minutes, service_price_czk, starts_at, ends_at,
        customer_name, customer_phone, status, form_token)
-     values ($1, $2, 60, 500, '2031-04-07 09:00+02', '2031-04-07 10:00+02', 'E2E Nastavení rezervace', '777000111', 'cancelled', gen_random_uuid())`,
+     values ($1, $2, 60, 500, '2031-04-07 09:00+02', '2031-04-07 10:00+02', 'E2E Nastavení rezervace', '777 000 111', 'cancelled', gen_random_uuid())`,
     [rows[0].id, name],
   );
   await logIn(page, "/sprava/sluzby");

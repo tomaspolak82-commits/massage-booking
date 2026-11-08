@@ -71,6 +71,13 @@
       "when": 1794122052878,
       "tag": "0009_weekly-schedule-closed",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1794162836550,
+      "tag": "0010_phase5-location-address-phone",
+      "breakpoints": true
     }
   ]
 }

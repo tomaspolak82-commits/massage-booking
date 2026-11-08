@@ -28,7 +28,7 @@ async function signIn(): Promise<string> {
 
 async function newBooking(): Promise<string> {
   const result = await createBooking(
-    { serviceId: SERVICE_ID, date: "2026-11-12", time: "11:00", name: "Test Klient", phone: "777000111", formToken: randomUUID() },
+    { serviceId: SERVICE_ID, location: "studio", date: "2026-11-12", time: "11:00", name: "Test Klient", phone: "777000111", formToken: randomUUID() },
     () => NOW,
   );
   if (!result.ok) throw new Error(result.error);

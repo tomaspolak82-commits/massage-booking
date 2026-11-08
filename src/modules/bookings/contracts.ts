@@ -1,18 +1,34 @@
 import { z } from "zod";
 
-// Input of the client booking form (spec F-1, F-3, F-6). The full form is phase 5 (F-4).
+// Where the massage takes place (F-2): at our place or at the client's. No default: the client must choose.
+export const BookingLocation = z.enum(["studio", "client_home"]);
+
+// Czech phone number: optional +420, then nine digits, the first not 0, spaces allowed between the groups (R-08).
+// The same rule as the owner's contact phone (settings, M-8/AK4); the database checks the stored form.
+const CzechPhone = z.string().trim().regex(/^(\+420 ?)?[1-9][0-9]{2} ?[0-9]{3} ?[0-9]{3}$/);
+
+// Address for a massage at the client's place (R-09/AK1); for the studio it is ignored, not checked (F-4/AK1).
+export const ClientAddress = z.string().trim().min(5).max(200);
+
+// Input of the client booking form (spec F-1 to F-6). An empty note means no note.
 export const CreateBookingInput = z.object({
   serviceId: z.uuid(),
+  location: BookingLocation,
   date: z.iso.date(),
   time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   name: z.string().trim().min(1).max(100),
-  phone: z.string().trim().regex(/^\+?[0-9 ]{9,20}$/),
+  phone: CzechPhone,
+  address: z.unknown().optional(),
+  note: z.string().trim().max(500).nullish(),
   formToken: z.uuid(),
 });
 
 // Rule codes come from domain/availability.ts (one code per rule that can fail, docs/architecture.md).
 export type BookingError =
   | "INVALID_INPUT"
+  | "INVALID_LOCATION" // no place chosen or an unknown one (F-2/AK2)
+  | "INVALID_PHONE" // not a Czech phone number (R-08)
+  | "INVALID_ADDRESS" // at the client's place without a usable address (R-09)
   | "SERVICE_NOT_FOUND"
   | "BOOKING_CLOSED"
   | "TOO_FAR_AHEAD"
@@ -33,8 +49,11 @@ export type BookingSummary = {
   id: string;
   serviceName: string;
   startsAt: Date;
+  location: "studio" | "client_home";
   customerName: string;
   customerPhone: string;
+  customerAddress: string | null;
+  note: string | null;
   status: BookingStatus;
 };
 

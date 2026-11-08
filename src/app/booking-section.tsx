@@ -7,6 +7,7 @@ import { formatDay } from "./format";
 
 export type BookingQuery = { sluzba?: string | string[]; den?: string | string[] };
 const single = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
+const STUDIO = "studio";
 
 // Read at request time: services, the free times of the chosen day and a new form token (spec F-1, F-3, F-6/AK3).
 export async function BookingSection({ searchParams }: { searchParams: Promise<BookingQuery> }) {
@@ -16,7 +17,8 @@ export async function BookingSection({ searchParams }: { searchParams: Promise<B
 
   const wanted = single(query.sluzba);
   const service = services.data.find((s) => s.id === wanted) ?? services.data[0];
-  const options = await bookingOptions(service.id, single(query.den), new Date());
+  // Until the client form gets the choice of place (plan phase 5, step 6), the offer is for our place.
+  const options = await bookingOptions(service.id, STUDIO, single(query.den), new Date());
   if (!options.ok) return <p>{texts.booking.noServices}</p>;
   const { days, date, times } = options.data;
   const t = texts.booking;

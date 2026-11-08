@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { PHASE5_BLOCKERS_SQL } from "../../scripts/db/setup-deployed.mjs";
 
 // The database itself rejects services, schedules and rules outside the allowed ranges, also when a write
 // bypasses the application (plan phase 4, T3). Every statement runs in a transaction that is always rolled back,
@@ -135,5 +137,112 @@ describe("M-7/AK2 the database refuses services outside their ranges", () => {
     ["description", "Text\n", "services_description_text"],
   ])("M-7/AK2 %s %j -> %s", async (column, value, expected) => {
     expect(await update(column, value)).toBe(expected);
+  });
+});
+
+describe("R-08 R-09 F-2 the database refuses bookings that break the client form rules, also when a write bypasses the app", () => {
+  // One valid booking far in the future (rolled back); each case changes one column.
+  const insert = (values: { location?: string; address?: string | null; name?: string; phone?: string; note?: string | null }) =>
+    outcome(
+      `insert into bookings (service_id, service_name, service_duration_minutes, service_price_czk, starts_at, ends_at,
+         customer_name, customer_phone, location, customer_address, note, form_token)
+       values ($1, 'Klasická masáž zad', 60, 700, '2039-01-03 09:00+01', '2039-01-03 10:00+01', $2, $3, $4, $5, $6, gen_random_uuid())`,
+      [SERVICE_ID, values.name ?? "Test Kontrola", values.phone ?? "777 123 456", values.location ?? "studio", values.address ?? null, values.note ?? null],
+    );
+
+  test.each([
+    [{}, "ok"],
+    [{ location: "client_home", address: "Dlouhá 12" }, "ok"],
+    [{ location: "client_home", address: null }, "bookings_address_by_location"],
+    [{ location: "client_home", address: "Dům1" }, "bookings_address_by_location"],
+    [{ location: "client_home", address: "ž".repeat(200) }, "ok"],
+    [{ location: "client_home", address: "ž".repeat(201) }, "bookings_address_by_location"],
+    [{ location: "client_home", address: " Dlouhá 12" }, "bookings_address_by_location"],
+    [{ location: "studio", address: "Dlouhá 12" }, "bookings_address_by_location"],
+  ])("F-2/AK2 R-09/AK1 %j -> %s", async (values, expected) => {
+    expect(await insert(values)).toBe(expected);
+  });
+
+  // An unknown place breaks two checks at once (the place and the address rule) and PostgreSQL names only one.
+  test.each(["at_home", "at_client", "garden"])("F-2/AK2 unknown place %j is refused by a check", async (location) => {
+    expect(["bookings_location_known", "bookings_address_by_location"]).toContain(await insert({ location }));
+    expect(["bookings_location_known", "bookings_address_by_location"]).toContain(await insert({ location, address: "Dlouhá 12" }));
+  });
+
+  test.each([
+    [{ name: "ř".repeat(100) }, "ok"],
+    [{ name: "ř".repeat(101) }, "bookings_name_text"],
+    [{ name: "" }, "bookings_name_text"],
+    [{ name: "Jana " }, "bookings_name_text"],
+    [{ note: "é".repeat(500) }, "ok"],
+    [{ note: "é".repeat(501) }, "bookings_note_text"],
+    [{ note: "" }, "bookings_note_text"],
+    [{ note: " dvě osoby" }, "bookings_note_text"],
+  ])("R-09/AK1 %j -> %s", async (values, expected) => {
+    expect(await insert(values)).toBe(expected);
+  });
+
+  test.each([
+    ["777 123 456", "ok"],
+    ["777123456", "bookings_phone_format"],
+    ["+420 777 123 456", "bookings_phone_format"],
+    ["077 123 456", "bookings_phone_format"],
+  ])("R-08/AK1 R-06/AK2 stored phone %j -> %s (only one spelling is stored)", async (phone, expected) => {
+    expect(await insert({ phone })).toBe(expected);
+  });
+});
+
+describe("migration 0010 takes over old bookings (plan phase 5, T1 and T2)", () => {
+  // The data statements of the real migration file run against a temporary table of the same name: in a session the
+  // temporary schema comes first, so "bookings" means the copy. Everything is rolled back.
+  const migration = readFileSync("migrations/0010_phase5-location-address-phone.sql", "utf8");
+  const dataStatements = migration
+    .split("--> statement-breakpoint")
+    .map((part) => part.replace(/^\s*--.*$/gm, "").trim())
+    .filter((statement) => statement.startsWith("UPDATE"));
+
+  async function migrateCopy(rows: [string, string][]) {
+    await client.query("begin");
+    try {
+      await client.query("create temp table bookings (id serial, location text, customer_phone text) on commit drop");
+      for (const [location, phone] of rows) await client.query("insert into bookings (location, customer_phone) values ($1, $2)", [location, phone]);
+      const before = (await client.query(PHASE5_BLOCKERS_SQL)).rows[0];
+      for (const statement of dataStatements) await client.query(statement);
+      const after = (await client.query("select location, customer_phone as phone from bookings order by id")).rows;
+      return { before, after };
+    } finally {
+      await client.query("rollback");
+    }
+  }
+
+  test("the migration has the two data statements", () => {
+    expect(dataStatements).toHaveLength(2);
+  });
+
+  test("R-06/AK2 old places get the new names and every valid spelling of a phone becomes 777 123 456", async () => {
+    const { before, after } = await migrateCopy([
+      ["at_home", "777123456"],
+      ["at_home", "+420 777 123 456"],
+      ["at_home", "+420777123456"],
+      ["at_home", "777 123456"],
+      ["at_client", "777 123 456"],
+    ]);
+    expect(before).toEqual({ atClient: 1, badPhone: 0 });
+    expect(after).toEqual([
+      { location: "studio", phone: "777 123 456" },
+      { location: "studio", phone: "777 123 456" },
+      { location: "studio", phone: "777 123 456" },
+      { location: "studio", phone: "777 123 456" },
+      { location: "client_home", phone: "777 123 456" },
+    ]);
+  });
+
+  test("a phone outside the Czech format is left as it is and counted by setup-deployed before the migration", async () => {
+    const { before, after } = await migrateCopy([
+      ["at_home", "+421 777 123 456"],
+      ["at_home", "12345678901"],
+    ]);
+    expect(before).toEqual({ atClient: 0, badPhone: 2 });
+    expect(after.map((row) => row.phone)).toEqual(["+421 777 123 456", "12345678901"]);
   });
 });

@@ -102,7 +102,10 @@ export const texts = {
     cancelled: "zrušená",
   },
   errors: {
-    INVALID_INPUT: "Zkontrolujte prosím jméno a telefon.",
+    INVALID_INPUT: "Zkontrolujte prosím vyplněná pole: jméno nejvýš 100 znaků, poznámka nejvýš 500 znaků.",
+    INVALID_LOCATION: "Vyberte prosím, kde masáž proběhne: u nás, nebo u vás.",
+    INVALID_PHONE: "Telefon napište jako 9 číslic, například 777 123 456, případně s +420 na začátku.",
+    INVALID_ADDRESS: "Napište prosím adresu, kam za vámi máme přijet (ulice, číslo domu, obec).",
     TIME_NOT_OFFERED: "Tento termín nelze vybrat. Zvolte prosím jiný den nebo čas.",
     SLOT_TAKEN: "Tento čas si mezitím rezervoval někdo jiný. Vyberte prosím jiný čas.",
     BOOKING_CLOSED: "Na tento den už rezervaci přijmout nemůžeme. Vyberte prosím pozdější den.",

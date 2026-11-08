@@ -48,6 +48,8 @@ export function BookingForm({ serviceId, date, times, formToken }: Props) {
       {state.status === "error" && <p role="alert">{texts.errors[state.code]}</p>}
       <input type="hidden" name="formToken" value={formToken} />
       <input type="hidden" name="serviceId" value={serviceId} />
+      {/* Until step 6 of phase 5 brings the choice of place, the form books at our place, as the offer does. */}
+      <input type="hidden" name="location" value="studio" />
       <input type="hidden" name="date" value={date} />
       <fieldset>
         <legend>{t.time}</legend>

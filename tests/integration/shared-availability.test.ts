@@ -18,11 +18,12 @@ const form = (time: string, date = MONDAY) => ({
   date,
   time,
   name: "Test Dostupnost",
+  location: "studio",
   phone: "777000111",
   formToken: randomUUID(),
 });
 const offered = async (date = MONDAY) => {
-  const options = await bookingOptions(SERVICE_ID, date, NOW);
+  const options = await bookingOptions(SERVICE_ID, "studio", date, NOW);
   if (!options.ok) throw new Error(options.error);
   return options.data.times;
 };
@@ -107,7 +108,7 @@ describe("occupied time in the database (R-01)", () => {
   test("R-01/AK6 the database refuses an overlapping booking even when the write bypasses the application", async () => {
     const insert = (from: string, to: string, status = "pending") =>
       getDb().execute(sql`insert into bookings (service_id, service_name, service_duration_minutes, service_price_czk, starts_at, ends_at, customer_name, customer_phone, status, form_token)
-        values (${SERVICE_ID}, 'Klasická masáž zad', 60, 700, ${`2026-12-08 ${from}+01`}, ${`2026-12-08 ${to}+01`}, 'Mimo aplikaci', '777000111', ${status}, gen_random_uuid())`);
+        values (${SERVICE_ID}, 'Klasická masáž zad', 60, 700, ${`2026-12-08 ${from}+01`}, ${`2026-12-08 ${to}+01`}, 'Mimo aplikaci', '777 000 111', ${status}, gen_random_uuid())`);
     await insert("10:00", "11:00");
     // 23P01 = exclusion_violation (PostgreSQL error codes)
     await expect(insert("10:59", "12:00")).rejects.toMatchObject({ cause: { code: "23P01" } });
@@ -133,7 +134,7 @@ describe("occupied time in the database (R-01)", () => {
 describe("what the client can pick (F-3)", () => {
   test("F-3/AK1 days from tomorrow to the furthest day; only free times of the chosen day for the chosen service", async () => {
     await book("13:00", "2026-12-11");
-    const options = await bookingOptions(SERVICE_ID, "2026-12-11", NOW);
+    const options = await bookingOptions(SERVICE_ID, "studio", "2026-12-11", NOW);
     expect(options.ok && options.data.days[0]).toBe("2026-12-02");
     expect(options.ok && options.data.days).toHaveLength(90);
     expect(options.ok && options.data.date).toBe("2026-12-11");
@@ -141,9 +142,9 @@ describe("what the client can pick (F-3)", () => {
       "09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "12:00", "14:00", "14:30", "15:00", "15:30", "16:00",
     ]);
     // an unknown day falls back to the first bookable day; a closed day offers nothing; an unknown service is refused
-    const fallback = await bookingOptions(SERVICE_ID, "2020-01-01", NOW);
+    const fallback = await bookingOptions(SERVICE_ID, "studio", "2020-01-01", NOW);
     expect(fallback.ok && fallback.data.date).toBe("2026-12-02");
     expect(await offered("2026-12-12")).toEqual([]);
-    expect(await bookingOptions("not-a-service", MONDAY, NOW)).toEqual({ ok: false, error: "SERVICE_NOT_FOUND" });
+    expect(await bookingOptions("not-a-service", "studio", MONDAY, NOW)).toEqual({ ok: false, error: "SERVICE_NOT_FOUND" });
   });
 });

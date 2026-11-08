@@ -15,6 +15,7 @@ const form = (overrides: Record<string, unknown> = {}) => ({
   date: "2026-11-17",
   time: "10:00",
   name: "Test Snímek",
+  location: "studio",
   phone: "777000111",
   formToken: randomUUID(),
   ...overrides,
