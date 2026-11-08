@@ -186,6 +186,7 @@ Každé pravidlo má číslo. Testy se na čísla odkazují.
 | M-8/AK7 | Když se rozvrh, pravidla nebo kontakt neuloží, formulář ukáže hodnoty, které majitelka odeslala (včetně „Zavřeno“), ne původní. U rozvrhu je hláška u každého chybného dne („Pátek: vyplňte čas od a do, nebo zaškrtněte Zavřeno.“). | 4 |
 | M-9 | Auditní log: čitelný výpis změn. | 6 |
 | M-10 | Změna rozvrhu, po které by existující rezervace ležela mimo pracovní dobu: aplikace upozorní majitelku a vypíše dotčené rezervace (obdoba R-14). Nic sama neruší (Tomáš 2026-11-07, odloženo z fáze 4). | 6 |
+| M-11 | Majitelka smaže rezervaci natrvalo (zlomyslná, nesmyslná nebo testovací rezervace); běžný konec rezervace je dál zrušení (M-3). Před smazáním se aplikace zeptá. Smazání zapíše auditní záznam bez osobních údajů (např. „Smazána rezervace 12. 11. 10:00“) a z dřívějších auditních záznamů té rezervace odstraní jméno, telefon, adresu a poznámku. Smazaný čas se znovu nabízí (Tomáš 2026-11-08). | 6 |
 
 ## 8. Nastavení (data, ne kód)
 
@@ -327,4 +328,5 @@ Potom: testovací strategie, testy a experiment s vloženými chybami (samostatn
 | 2026-11-07 | Fáze 4: rozsahy nastavení a služeb (M-7/AK2, M-8/AK3), snímek služby v rezervaci už ve fázi 4 (R-13), znovu aktivovat a smazat službu bez rezervací (R-15), kontaktní telefon v nastavení, limit na telefon až s R-06; upozornění na rezervace mimo nový rozvrh až ve fázi 6 (M-10). Otázky 36–41 v plan-phase-4.md. |
 | 2026-11-08 | Fáze 4: formuláře správy po chybě ukážou odeslané hodnoty, chyba rozvrhu u konkrétního dne, zavřený den si pamatuje časy (M-7/AK5, M-8/AK6, M-8/AK7). Nález z ověření na internetu, otázka 44 v plan-phase-4.md. |
 | 2026-11-08 | Fáze 5: místo se volí před dnem a časem a není předvolené; hláška o limitu na telefon je přijaté zbytkové riziko (kap. 15); bez JavaScriptu rezervace přes web nejde, jen věta s telefonem; klíč ALTCHA vygeneruje Tomáš; vnitřní názvy míst `studio` a `client_home`; z jedné IP nejvýš 10 uložených rezervací za hodinu. Otázky 50–56 v plan-phase-5.md, nálezy Codexu ověřené. |
+| 2026-11-08 | Majitelka smí rezervaci smazat natrvalo (M-11, fáze 6): zlomyslné a testovací rezervace z ručního testování. Automatické testy si databázi čistí samy a mazání v aplikaci nepotřebují. Uchování a anonymizace údajů (GDPR) zůstává v kap. 15. Otázka 57 v plan-phase-5.md. |
 | 2026-11-07 | Fáze 2: přihlášení vlastní v databázi (scrypt, session 12 h, limit pokusů na IP i na účet), povinná hlavička Origin, výběr času bez kontroly obsazenosti, jediná služba migrací. Shoda s Codexem ve dvou kolech; Tomáš rozhodnutí svěřil (plan-phase-2.md). |
