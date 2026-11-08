@@ -6,8 +6,8 @@ Data jsou jen vymyšlená.
 
 ## Navázat
 
-- Stav (2026-11-08): fáze 1–4 uzavřené; fáze 5 krok 1 hotový (kritéria a rozhodnutí 50–58 ve spec, druhý názor Codexu zapracovaný, M-11 a M-12 přidané do fáze 6), pushnuto `04c049b`, CI zelené; aplikace běží na https://massage-booking-psi.vercel.app.
-- Další krok: fáze 5, krok 2 (dokumentace: ALTCHA, Next.js, hlavička IP na Vercelu); krok 1 hotový, otázky číslovat od 59. Podrobnosti v `docs/plany/plan-phase-5.md`, část „Kde navázat“.
+- Stav (2026-11-08): fáze 1–4 uzavřené; fáze 5 krok 2 hotový (dokumentace: fakta a rozhodnutí v decisions.md, A-20 a P-3 v architecture.md, lokální commit), krok 1 hotový (kritéria a rozhodnutí 50–58 ve spec, druhý názor Codexu zapracovaný, M-11 a M-12 přidané do fáze 6), pushnuto `04c049b`, CI zelené; aplikace běží na https://massage-booking-psi.vercel.app.
+- Další krok: fáze 5, krok 3 (telefon, místo, adresa, poznámka: migrace a normalizace telefonu); kroky 1 a 2 hotové, otázky číslovat od 59. Podrobnosti v `docs/plany/plan-phase-5.md`, část „Kde navázat“.
 - Spustit z: `C:\git\massage-booking`
 
 ## Spuštění (Windows, PowerShell)

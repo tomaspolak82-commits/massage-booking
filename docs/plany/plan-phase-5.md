@@ -11,6 +11,8 @@ Diagram: [plan-phase-5.html](plan-phase-5.html)
 - Krok 1 hotový: kritéria fáze 5, riziko otázky 52 (kap. 15) a rozhodnutí (kap. 17) ve spec.md. Další: krok 2 (dokumentace). Otázky číslovat od 59.
 - 57 (Tomáš 2026-11-08): majitelka smí rezervaci smazat natrvalo (zlomyslné a testovací rezervace) → nový požadavek M-11 ve spec, fáze 6 (mimo rozsah fáze 5). Pro fázi 5 z toho plyne jen to, že seznam operací v testu R-10/AK1 (T8) musí v budoucnu přijmout i smazání jako operaci jen pro přihlášenou majitelku.
 - 58 (Tomáš 2026-11-08): hromadné zrušení dne nebo rozmezí (M-12, fáze 6, případ nemoci), hromadné smazání ne. Druhý názor Codexu (scratchpad `codex-2026-11-08-bulk-delete`, 18 169 tokenů) doporučil totéž.
+- Krok 2 hotový (2026-11-08): fakta a rozhodnutí v decisions.md (ALTCHA server, widget, co knihovna nehlídá; Vercel IP; PostgreSQL souběh unikátního klíče; Next.js data pro prohlížeč), A-20 a rozšíření P-3 v architecture.md. Nové otázky nevznikly. Další: krok 3 (telefon, místo, adresa, poznámka). Otázky číslovat od 59.
+- Dopady kroku 2 na další kroky: krok 5 musí odmítnout zadání bez `expiresAt` nebo s platností nad 10 min, krátký klíč, řešení z režimu `test` (`challenge: null`) a podepsat zadání vlastním `nonce` jako identitou; rozšířit P-3 a přidat A-20 do kontrol a trvalého testu. Krok 6: widget `auto: "onsubmit"`, zadání z `src/app/api/altcha/route.ts`, texty z `cs.ts` podle `statechange`, `humanInteractionSignature` vypnutý.
 
 ## Cíl
 

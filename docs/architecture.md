@@ -34,7 +34,7 @@ modules/<modul>/
   db/repository.ts    dotazy jen na vlastní tabulky
 ```
 
-Modul nemusí mít všechno (např. `protection` nemá databázi), ale nic jiného mít nesmí.
+Modul nemusí mít všechno (např. `services` nemá `domain/`), ale nic jiného mít nesmí. `protection` má od fáze 5 vlastní tabulky (použitá řešení ALTCHA, rezervace podle IP), plán fáze 5, T6.
 
 ## Jednotný výstup operací
 
@@ -111,6 +111,7 @@ Typ `Result` a pomocné funkce `ok()` a `fail()` jsou v `src/shared/result.ts` (
 | A-16 | Jediná výjimka z A-2 a A-7: stránka stavu `app/api/health/route.ts` smí načíst `src/db/health.ts` a nic jiného z databáze. | dependency-cruiser |
 | A-18 | `api.ts` smí ze `src/db` a databázových knihoven načíst jen `src/db/transaction.ts`, a to jen jako typ (`import type { Tx }`). | dependency-cruiser |
 | A-19 | `src/shared` načítá jen `src/shared` a vestavěné moduly Node.js; jeho testy navíc `vitest`. | dependency-cruiser |
+| A-20 | Knihovna `altcha`: serverovou část `altcha/lib` smí načíst jen `src/modules/protection/api.ts`, widget (`altcha`, `altcha/types/*`) jen klientská komponenta formuláře rezervace v `app/`. Nic jiného z balíčku nikde. (Fáze 5; kontrola a případ v trvalém testu: krok 5, přesný soubor widgetu krok 6.) | dependency-cruiser |
 | S-1 | V `src/` jen složky `app`, `modules`, `db`, `texts`, `shared`; v `texts/` jen `cs.ts`; v `shared/` jen `result.ts`, `log.ts`, `log.test.ts`. | scripts/check-structure.mjs |
 | S-2 | Jen moduly ze seznamu. | scripts/check-structure.mjs |
 | S-3 | V modulu jen povolené soubory. | scripts/check-structure.mjs |
@@ -124,7 +125,7 @@ Typ `Result` a pomocné funkce `ok()` a `fail()` jsou v `src/shared/result.ts` (
 | S-11 | V modulech nejde pravidla vypnout komentářem (`eslint-disable` nemá účinek). | ESLint (`noInlineConfig`) |
 | P-1 | Vercel nastavuje jen `vercel.json` (žádný `vercel.ts` apod.) a ten obsahuje jen `$schema` a `regions: ["fra1"]` (např. `public: true` by zveřejnilo zdrojový kód a záznamy sestavení). | scripts/check-public-config.mjs |
 | P-2 | Next.js nastavuje jen `next.config.ts` (jiný `next.config.*` by měl přednost), jako prostý objekt, jen s povolenými volbami a s `poweredByHeader: false` (např. `productionBrowserSourceMaps` by zveřejnilo zdrojový kód). | scripts/check-public-config.mjs |
-| P-3 | Proměnné prostředí čte jen `src/db/client.ts`, a to jen `process.env.DATABASE_URL`. Jinde v `src/` jsou slova `process`, `globalThis` a `global` zakázaná úplně (chytí běžné zápisy, server action i props). Žádné `NEXT_PUBLIC_` ani `import.meta.env`. **Heuristika:** textová kontrola nechytí záměrný trik (např. `eval`); to hlídá review. | scripts/check-public-config.mjs |
+| P-3 | Proměnné prostředí čtou jen dva soubory: `src/db/client.ts`, a to jen `process.env.DATABASE_URL`, a od fáze 5 `src/modules/protection/api.ts`, a to jen `process.env.ALTCHA_HMAC_KEY` (rozšíření kontroly a případ v trvalém testu: fáze 5, krok 5). Jinde v `src/` jsou slova `process`, `globalThis` a `global` zakázaná úplně (chytí běžné zápisy, server action i props). Žádné `NEXT_PUBLIC_` ani `import.meta.env`. **Heuristika:** textová kontrola nechytí záměrný trik (např. `eval`); to hlídá review. | scripts/check-public-config.mjs |
 | P-4 | Nic, co web posílá ven, neobsahuje heslo k databázi ani adresu s přihlašovacími údaji; zdrojové mapy, `/_src` a `/_logs` nejsou veřejné. | `scripts/check-build-output.mjs` (sken celého sestavení v CI po buildu; hledá heslo z `DATABASE_URL` daného prostředí, tedy CI heslo, ne produkční) + Playwright `tests/e2e/public-exposure.spec.ts` (zvenku, lokálně, v CI a proti veřejné adrese). **Rozsah:** proti veřejné adrese test produkční heslo nezná, hledá jen vzory (adresa s přihlašovacími údaji, `neon.tech`, `sslmode`), a prochází jen úvodní stránku, `/api/health`, stránku 404 a skripty z úvodní stránky. Sestavení na Vercelu se neskenuje. |
 | P-5 | `public/` (soubory pro každého, bez kontroly) obsahuje jen soubory ze seznamu; teď žádné. | scripts/check-public-config.mjs |
 | K-1 | Žádné nepoužívané soubory, exporty a závislosti. | knip |
