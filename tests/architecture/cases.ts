@@ -24,6 +24,12 @@ const C_API = "src/modules/clients/api.ts";
 const C_CONTRACTS = "src/modules/clients/contracts.ts";
 const DB_CLIENT = "src/db/client.ts";
 const SHARED_LOG = "src/shared/log.ts";
+const P_API = "src/modules/protection/api.ts";
+const WIDGET = "src/app/altcha-widget.tsx";
+const PROTECTION_API =
+  SERVER_ONLY +
+  'import { createChallenge } from "altcha/lib";\n' +
+  "export function issueChallenge() { return [createChallenge, process.env.ALTCHA_HMAC_KEY]; }\n";
 
 // A small project that follows every rule. It also covers the allowed exceptions:
 // the health route reading src/db/health.ts (A-16), a domain test using vitest (A-17) and the clock (S-7 ignores tests),
@@ -510,6 +516,43 @@ export const CASES: ArchitectureCase[] = [
   {
     name: "P-3 whole environment passed around",
     files: { [DB_CLIENT]: "const env = process.env;\nexport const client = { query: (statement: string) => statement + env.DATABASE_URL };\n" },
+    expect: [`P-3 ${DB_CLIENT}`],
+  },
+
+  // --- ALTCHA (plan phase 5, T6): the key only in protection/api.ts, the library parts only where allowed ---
+  {
+    name: "A-20 P-3 the allowed use: protection api reads the ALTCHA key and the server library, the widget file the widget",
+    files: {
+      [P_API]: PROTECTION_API,
+      [WIDGET]: '"use client";\nimport "altcha";\nexport function AltchaWidget() { return null; }\n',
+    },
+    expect: [],
+  },
+  {
+    name: "A-20 the ALTCHA server library used outside the protection module",
+    files: {
+      [B_API]: SERVER_ONLY + 'import { verifySolution } from "altcha/lib";\nexport function createBooking(now: Date) { return [now, verifySolution]; }\n',
+    },
+    expect: [`A-20 ${B_API}`],
+  },
+  {
+    name: "A-20 the ALTCHA widget imported by another page",
+    files: { [PROBE]: 'import "altcha";\nexport function GET() { return Response.json(1); }\n' },
+    expect: [`A-20 ${PROBE}`],
+  },
+  {
+    name: "A-20 the protection module imports the widget instead of the server library",
+    files: { [P_API]: PROTECTION_API.replace('"altcha/lib"', '"altcha"') },
+    expect: [`A-20 ${P_API}`],
+  },
+  {
+    name: "P-3 the protection module reads the database address",
+    files: { [P_API]: PROTECTION_API.replace("ALTCHA_HMAC_KEY", "DATABASE_URL") },
+    expect: [`P-3 ${P_API}`],
+  },
+  {
+    name: "P-3 the database client reads the ALTCHA key",
+    files: { [DB_CLIENT]: "export const client = { query: (statement: string) => statement + process.env.ALTCHA_HMAC_KEY };\n" },
     expect: [`P-3 ${DB_CLIENT}`],
   },
 

@@ -4,7 +4,7 @@ import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { getDb } from "@/db/client";
 import { login } from "@/modules/auth";
-import { bookingOptions, createBooking } from "@/modules/bookings";
+import { bookingOptions, createBooking as createGuardedBooking } from "@/modules/bookings";
 import {
   createService,
   deleteService,
@@ -14,9 +14,28 @@ import {
   updateService,
 } from "@/modules/services";
 import { setOwnerPassword } from "../../scripts/owner-set-password.mjs";
+import { createChallenge, pbkdf2, solveChallenge } from "altcha/lib";
+
+const { deriveKey } = pbkdf2;
 
 // Every booking gets its own phone: the limit per phone (R-06) would refuse a third booking of one number.
 const randomPhone = () => String(randomInt(700_000_000, 800_000_000));
+
+// Every booking needs a solved ALTCHA challenge and its own address (R-18). The challenge is signed here with the
+// test key and cost 1 so the tests stay fast; the server checks it like any other.
+async function guard() {
+  const challenge = await createChallenge({
+    algorithm: "PBKDF2/SHA-256",
+    cost: 1,
+    deriveKey,
+    expiresAt: new Date(Date.now() + 600_000),
+    hmacSignatureSecret: String(process.env.ALTCHA_HMAC_KEY),
+  });
+  const solution = await solveChallenge({ challenge, deriveKey });
+  return { altcha: Buffer.from(JSON.stringify({ challenge, solution })).toString("base64"), clientKey: `test-${randomUUID()}` };
+}
+const createBooking = async (input: unknown, clock: () => Date) => createGuardedBooking(input, clock, await guard());
+
 
 // Managing the catalogue (spec M-7, R-15, L-1/AK4). Changes services every client sees, so it is a shared-* file
 // (runs after all other files, one at a time). Services made here are named "Test správa …" and removed after

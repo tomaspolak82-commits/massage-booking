@@ -44,13 +44,16 @@ if (typeof nextConfig !== "object" || nextConfig === null || Array.isArray(nextC
   if (nextConfig.poweredByHeader !== false) violations.push("P-2 next.config.ts must set poweredByHeader: false");
 }
 
-// P-3: only src/db/client.ts reads the environment, and only process.env.DATABASE_URL.
+// P-3: only the files below read the environment, each only its own variables (allow-list):
+// src/db/client.ts the database address, src/modules/protection/api.ts the ALTCHA key (plan phase 5, T6).
 // Everywhere else in src/ the identifiers `process`, `globalThis` and `global` are not allowed at all,
 // which catches the usual spellings (process["env"], const { env } = process, globalThis["pro" + "cess"]).
 // Heuristic, not proof: a deliberate trick (e.g. eval) can still get around a text check; review covers that.
 // NEXT_PUBLIC_* would be copied into the JavaScript sent to every visitor.
-const ENV_READER = "src/db/client.ts";
-const ENV_NAMES = ["DATABASE_URL"];
+const ENV_READERS = {
+  "src/db/client.ts": ["DATABASE_URL"],
+  "src/modules/protection/api.ts": ["ALTCHA_HMAC_KEY"],
+};
 function walk(dir) {
   return readdirSync(dir).flatMap((name) => {
     const full = join(dir, name);
@@ -63,14 +66,15 @@ for (const file of walk(join(ROOT, "src")).filter((f) => /\.[cm]?[jt]sx?$/.test(
   if (/NEXT_PUBLIC_/.test(code)) violations.push(`P-3 NEXT_PUBLIC_ variables are not allowed: ${rel}`);
   if (/import\.meta\.env/.test(code)) violations.push(`P-3 import.meta.env is not allowed: ${rel}`);
   if (/\b(globalThis|global)\b/.test(code)) violations.push(`P-3 globalThis and global are not allowed: ${rel}`);
-  if (rel !== ENV_READER) {
-    if (/\bprocess\b/.test(code)) violations.push(`P-3 only ${ENV_READER} may use process: ${rel}`);
+  const allowed = ENV_READERS[rel];
+  if (!allowed) {
+    if (/\bprocess\b/.test(code)) violations.push(`P-3 only ${Object.keys(ENV_READERS).join(" and ")} may use process: ${rel}`);
     continue;
   }
   const uses = [...code.matchAll(/\bprocess\b(\.env\.(\w+))?/g)];
   for (const use of uses) {
     if (!use[2]) violations.push(`P-3 process must be used only as process.env.NAME: ${rel}`);
-    else if (!ENV_NAMES.includes(use[2])) violations.push(`P-3 environment variable not allowed: ${use[2]} in ${rel} (allowed: ${ENV_NAMES.join(", ")})`);
+    else if (!allowed.includes(use[2])) violations.push(`P-3 environment variable not allowed: ${use[2]} (allowed here: ${allowed.join(", ")}) in ${rel}`);
   }
 }
 

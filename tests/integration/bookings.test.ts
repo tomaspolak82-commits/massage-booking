@@ -4,11 +4,30 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { getDb } from "@/db/client";
 import { inTransaction, queries } from "@/db/transaction";
 import { recordAudit } from "@/modules/audit";
-import { bookingOptions, createBooking } from "@/modules/bookings";
+import { bookingOptions, createBooking as createGuardedBooking } from "@/modules/bookings";
 import { listActiveServices } from "@/modules/services";
+import { createChallenge, pbkdf2, solveChallenge } from "altcha/lib";
+
+const { deriveKey } = pbkdf2;
 
 // Every booking gets its own phone: the limit per phone (R-06) would refuse a third booking of one number.
 const randomPhone = () => String(randomInt(700_000_000, 800_000_000));
+
+// Every booking needs a solved ALTCHA challenge and its own address (R-18). The challenge is signed here with the
+// test key and cost 1 so the tests stay fast; the server checks it like any other.
+async function guard() {
+  const challenge = await createChallenge({
+    algorithm: "PBKDF2/SHA-256",
+    cost: 1,
+    deriveKey,
+    expiresAt: new Date(Date.now() + 600_000),
+    hmacSignatureSecret: String(process.env.ALTCHA_HMAC_KEY),
+  });
+  const solution = await solveChallenge({ challenge, deriveKey });
+  return { altcha: Buffer.from(JSON.stringify({ challenge, solution })).toString("base64"), clientKey: `test-${randomUUID()}` };
+}
+const createBooking = async (input: unknown, clock: () => Date) => createGuardedBooking(input, clock, await guard());
+
 
 // Every test uses its own form token, so tests can share the test database and run repeatedly.
 const SERVICE_ID = "6f1d2c3a-8b4e-4c5d-9a7f-2e3b4c5d6e7f"; // seeded by migrations/0001

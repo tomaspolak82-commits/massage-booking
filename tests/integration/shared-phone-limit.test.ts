@@ -4,9 +4,28 @@ import pg from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
 import { getDb } from "@/db/client";
 import { login } from "@/modules/auth";
-import { createBooking } from "@/modules/bookings";
+import { createBooking as createGuardedBooking } from "@/modules/bookings";
 import { saveRules } from "@/modules/settings";
 import { setOwnerPassword } from "../../scripts/owner-set-password.mjs";
+import { createChallenge, pbkdf2, solveChallenge } from "altcha/lib";
+
+const { deriveKey } = pbkdf2;
+
+// Every booking needs a solved ALTCHA challenge and its own address (R-18). The challenge is signed here with the
+// test key and cost 1 so the tests stay fast; the server checks it like any other.
+async function guard() {
+  const challenge = await createChallenge({
+    algorithm: "PBKDF2/SHA-256",
+    cost: 1,
+    deriveKey,
+    expiresAt: new Date(Date.now() + 600_000),
+    hmacSignatureSecret: String(process.env.ALTCHA_HMAC_KEY),
+  });
+  const solution = await solveChallenge({ challenge, deriveKey });
+  return { altcha: Buffer.from(JSON.stringify({ challenge, solution })).toString("base64"), clientKey: `test-${randomUUID()}` };
+}
+const createBooking = async (input: unknown, clock: () => Date) => createGuardedBooking(input, clock, await guard());
+
 
 // Limit of future web bookings per phone (spec R-06, L-1/AK5). Changes the rules the whole app uses, so it is a
 // shared-* file (runs after all other files, one at a time) and puts the defaults back after every test.

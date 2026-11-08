@@ -36,6 +36,8 @@ export async function createBookingAction(_previous: BookingState, form: FormDat
       },
       // Read after the booking lock, not now (see createBooking).
       () => new Date(),
+      // Protection against robots (R-18): the widget sends its solution as the field "altcha".
+      { altcha: form.get("altcha"), clientKey: await clientAddress() },
     );
     if (!result.ok) return { status: "error", code: result.error };
     const { serviceName, startsAt, customerName, customerPhone } = result.data;

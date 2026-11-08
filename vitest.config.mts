@@ -29,7 +29,8 @@ export default defineConfig({
     // Password hashing (scrypt, ~0.3 s each) and database tests run next to the CPU-heavy architecture test;
     // the 5 s default timed out under that load (2026-11-07). A time limit, not an assertion.
     testTimeout: 30_000,
-    env: { DATABASE_URL: testDatabaseUrl },
+    // ALTCHA key for tests only (plan phase 5, question 54): it protects nothing, the deployed app has its own.
+    env: { DATABASE_URL: testDatabaseUrl, ALTCHA_HMAC_KEY: "test-only-altcha-key-it-protects-nothing-the-deployed-app-has-its-own" },
     // Files named tests/integration/shared-*.test.ts change data the whole app shares (services, schedule, rules).
     // They run after every other file has finished, one at a time, so no other test reads those data meanwhile
     // (plan phase 4, Codex review). Projects inherit this config and merge arrays, so "include" is set only here.

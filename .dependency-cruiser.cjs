@@ -102,6 +102,20 @@ module.exports = {
       to: { pathNot: ["^src/shared/", "(^|/)node_modules/vitest/"] },
     },
     {
+      name: "A-20-altcha-server-part-only-in-protection-api",
+      comment: "the ALTCHA server library (altcha/lib) may be imported only by src/modules/protection/api.ts (plan phase 5, T6)",
+      severity: "error",
+      from: { pathNot: "^src/modules/protection/api\\.ts$" },
+      to: { path: "(^|/)node_modules/altcha/dist/lib/" },
+    },
+    {
+      name: "A-20-altcha-widget-only-in-booking-widget",
+      comment: "the ALTCHA widget (the rest of the altcha package) may be imported only by src/app/altcha-widget.tsx",
+      severity: "error",
+      from: { pathNot: "^src/app/altcha-widget\\.tsx$" },
+      to: { path: "(^|/)node_modules/altcha/", pathNot: "(^|/)node_modules/altcha/dist/lib/" },
+    },
+    {
       name: "A-8-index-reexports-api-and-contracts-only",
       comment: "index.ts may import only ./api.ts and ./contracts.ts of its own module",
       severity: "error",
@@ -162,5 +176,8 @@ module.exports = {
     doNotFollow: { path: "node_modules" },
     tsConfig: { fileName: "tsconfig.json" },
     tsPreCompilationDeps: true,
+    // Read "exports" of package.json like Node.js and Next.js do; without it "altcha/lib" (an exports subpath)
+    // cannot be resolved and A-20 could not see it (dependency-cruiser options reference, via Context7 2026-11-08).
+    enhancedResolveOptions: { exportsFields: ["exports"], conditionNames: ["import", "require", "node", "default"] },
   },
 };

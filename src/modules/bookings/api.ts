@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Tx } from "@/db/transaction";
 import { recordAudit } from "@/modules/audit";
 import { requireOwner } from "@/modules/auth";
+import { admitSubmission, checkSolution, recordSubmission } from "@/modules/protection";
 import { getActiveService } from "@/modules/services";
 import { type AvailabilitySettings, getAvailabilitySettings, listBlocks } from "@/modules/settings";
 import { fail, ok, type Result } from "@/shared/result";
@@ -82,10 +83,17 @@ export async function bookingOptions(
 // Client creates a booking; it waits for the owner's confirmation (spec F-6, L-1). The time must still be free
 // under every rule (R-01 to R-05). clock() is read only after the write lock, so waiting for it can never
 // let a submission past the cutoff hour (Codex review of the phase 3 plan).
-export async function createBooking(input: unknown, clock: () => Date): Promise<Result<BookingSummary, BookingError>> {
+// `guard` is what the protection against robots needs (R-18): the ALTCHA payload from the form and the address
+// the request came from. The proof of work is checked before the lock, so the lock is never held for it.
+export async function createBooking(
+  input: unknown,
+  clock: () => Date,
+  guard: { altcha: unknown; clientKey: string },
+): Promise<Result<BookingSummary, BookingError>> {
   const checked = checkBookingInput(input);
   if (!checked.ok) return checked;
   const { serviceId, location, date, time, name, phone, address, note, formToken } = checked.data;
+  const solution = await checkSolution(guard.altcha);
 
   return withTransaction(async (tx): Promise<Result<BookingSummary, BookingError>> => {
     // Submissions run one after another from here on (R-01/AK7, R-01/AK8).
@@ -95,15 +103,21 @@ export async function createBooking(input: unknown, clock: () => Date): Promise<
     // The same form sent again (double click, resend after an outage) answers with the booking already saved,
     // before the service and the time are checked: that booking itself now occupies the time (F-6/AK3), and the
     // owner may have edited or deactivated the service meanwhile (R-15/AK3).
+    // No ALTCHA check for it: the solution may be spent or expired by then, and only the sender knows the random
+    // form token (R-11/AK2, plan phase 5, T7).
     const earlier = await findByFormToken(tx, formToken);
     if (earlier) return summary(earlier);
+
+    const now = clock();
+    if (!solution.ok) return fail(solution.error);
+    const admitted = await admitSubmission(tx, solution.data, guard.clientKey, now);
+    if (!admitted.ok) return fail(admitted.error);
 
     const service = await getActiveService(tx, serviceId);
     if (!service.ok) return fail(service.error);
 
     const settings = await getAvailabilitySettings(tx);
     if (!settings.ok) return settings;
-    const now = clock();
     // The pauses are counted for the place that was sent, not for the one the offer was shown for (F-2/AK2).
     const start = checkStart(await dayInput(tx, settings.data, date, service.data.durationMinutes, location, now), time);
     if (!start.ok) return fail(start.error);
@@ -116,6 +130,9 @@ export async function createBooking(input: unknown, clock: () => Date): Promise<
     const client = { customerName: name, customerPhone: phone, customerAddress: address, note };
     const saved = await insertPending(tx, { serviceId, ...snapshot, startsAt, endsAt, ...client, location, formToken });
     if (!saved) throw new Error("booking with this form token appeared despite the write lock");
+    // Spent together with the booking: either both are stored, or neither (R-18/AK2).
+    const recorded = await recordSubmission(tx, solution.data, guard.clientKey, now);
+    if (!recorded.ok) throw new Error("ALTCHA solution was spent despite the write lock");
 
     await recordAudit(tx, {
       action: "booking.created",

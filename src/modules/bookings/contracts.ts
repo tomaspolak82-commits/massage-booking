@@ -37,7 +37,12 @@ export type BookingError =
   | "NOT_ON_GRID"
   | "TIME_NOT_OFFERED"
   | "SLOT_TAKEN"
-  | "PHONE_LIMIT"; // this phone already has the most future bookings allowed through the web (R-06)
+  | "PHONE_LIMIT" // this phone already has the most future bookings allowed through the web (R-06)
+  // protection against robots (R-18), codes of the protection module
+  | "BOT_CHECK_FAILED"
+  | "BOT_CHECK_USED"
+  | "IP_LIMIT"
+  | "PROTECTION_UNAVAILABLE";
 
 // What the client can pick (F-3): bookable days, the chosen day and its free start times (Prague "HH:MM").
 export type BookingOptions = { days: string[]; date: string; times: string[] };
