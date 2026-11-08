@@ -4,9 +4,11 @@ Rezervační systém pro jednu masérku (služby hlavně pro seniory). Cvičný 
 
 Data jsou jen vymyšlená.
 
-## Stav
+## Navázat
 
-2026-11-07: fáze 1 (příprava) uzavřená, fáze 2 (chodící kostra) nasazená na https://massage-booking-psi.vercel.app – objednávka, správa s přihlášením, potvrzení; čeká ruční zkouška a review.
+- Stav (2026-11-08): fáze 1–4 uzavřené a CI zelené (`docs/spec.md`: „Uzavřené fáze: 1, 2, 3, 4.“); aplikace běží na https://massage-booking-psi.vercel.app.
+- Další krok: plán fáze 5 (výběr místa, limit na telefon); otázky číslovat od 50. Podrobnosti v `docs/plany/plan-phase-4.md`, část „Kde navázat“.
+- Spustit z: `C:\git\massage-booking`
 
 ## Spuštění (Windows, PowerShell)
 
