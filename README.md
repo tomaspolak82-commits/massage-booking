@@ -7,7 +7,7 @@ Data jsou jen vymyšlená.
 ## Navázat
 
 - Stav (2026-11-08): fáze 1–4 uzavřené a CI zelené (`docs/spec.md`: „Uzavřené fáze: 1, 2, 3, 4.“); aplikace běží na https://massage-booking-psi.vercel.app.
-- Další krok: plán fáze 5 (výběr místa, limit na telefon); otázky číslovat od 50. Podrobnosti v `docs/plany/plan-phase-4.md`, část „Kde navázat“.
+- Další krok: fáze 5, krok 1 (otázky 50–54 zodpovězené; druhý názor Codexu, kritéria do spec.md); otázky číslovat od 55. Podrobnosti v `docs/plany/plan-phase-5.md`, část „Kde navázat“.
 - Spustit z: `C:\git\massage-booking`
 
 ## Spuštění (Windows, PowerShell)

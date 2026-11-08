@@ -1,0 +1,119 @@
+# Plán fáze 5: Rezervace úplně
+
+Diagram: [plan-phase-5.html](plan-phase-5.html)
+
+## Kde navázat (stav 2026-11-08)
+
+- Plán napsán, čeká na odpovědi 50–54 (krok 1). Pak druhý názor Codexu k T1–T9 a kritéria do spec.md.
+- Tomáš odpověděl (2026-11-08): 50 souhlas; 51 souhlas (po vysvětlení: místo před dnem a časem, bez předvolby); 52 souhlas (zbytkové riziko do spec kap. 15); 53 přijmout; 54 souhlas (klíč vygeneruje Tomáš, Claude ho neuvidí).
+- Další: diagram plánu, druhý názor Codexu k T1–T9, pak kritéria a rozhodnutí do spec.md. Otázky číslovat od 55.
+
+## Cíl
+
+Klient si v jednom formuláři vybere místo, vyplní jméno, telefon, adresu (jen u klienta) a poznámku. Odeslání ochrání ALTCHA bez hádanky a limit odeslání na serveru. Na jeden telefon smí být přes web nejvýš 2 budoucí rezervace. Klientská část nikdy nedostane cizí údaje a nic neruší ani nemění. Bez ručního zápisu, blokací a přehledu (fáze 6).
+
+## Požadavky fáze 5 (sloupec Fáze ve spec.md)
+
+R-06 limit na telefon, R-08 český telefon, R-09 adresa jen u klienta, R-10 klient nic neruší, R-11 hláška až po uložení, R-12 žádné cizí údaje, R-18 ochrana proti robotům, F-2 výběr místa, F-4 formulář, F-5 odeslání s ALTCHA. Žádný z nich zatím nemá kritérium ani test (`npm run check:requirements -- --phase 5`: 10 problémů, 2026-11-08).
+
+## Výchozí stav (ověřeno v kódu 2026-11-08)
+
+- Místo je pevné: `WEB_LOCATION = "at_home"` v `src/modules/bookings/api.ts`. Hodnoty v databázi `at_home` / `at_client` (kontrola `bookings_location_known`).
+- Formulář posílá službu, den, čas, jméno, telefon a `formToken`. Adresa ani poznámka v tabulce `bookings` nejsou.
+- Telefon klienta kontroluje volný vzor `^\+?[0-9 ]{9,20}$` (`src/modules/bookings/contracts.ts`). Kontaktní telefon v nastavení už má český formát (`src/modules/settings/contracts.ts`, fáze 4, T9).
+- Kontaktní telefon se načítá z databáze až po úspěšném uložení (`src/app/actions.ts`). Chybové hlášky klienta kontakt neobsahují.
+- Formuláře fungují bez JavaScriptu (serverové akce, GET formulář pro službu a den).
+- ALTCHA ani omezení počtu odeslání v kódu nejsou. Modul `protection` je v seznamu modulů (architecture.md), ale složka neexistuje. V decisions.md je `altcha 3.5.0` „až ve fázi 5“; `npm view altcha version` dnes vrací 3.5.0, serverová knihovna `altcha-lib` 2.8.0 (2026-11-08, ověřím v kroku 2, kterou z nich server potřebuje).
+- Souběh rezervací řadí zámek `lockAvailabilityWrites` (fáze 4), počítání limitu na telefon pod ním je tedy bezpečné i pro dvě současná odeslání.
+
+## Otázky pro Tomáše
+
+50. **Kritéria a rozsahy.** Souhlasíš s kritérii v tabulce níže, včetně čísel? **Návrh:** ano. Čísla, která spec neurčuje a navrhuji je já:
+    - Adresa 5–200 znaků, poznámka 0–500 znaků, jméno zůstává 1–100.
+    - Telefon: nepovinné `+420`, pak 9 číslic (první není 0), mezery mezi trojicemi povolené. Stejný vzor jako kontaktní telefon. `00420` a cizí čísla neprojdou (spec: „jen český“).
+    - Limit na telefon nastavitelný 1–10, výchozí 2 (kap. 8).
+    - Omezení odeslání: jedna IP adresa nejvýš 10 rezervací za hodinu. Počítají se jen odeslání s platnou ALTCHA, ne chyby ve formuláři, aby se senior, který třikrát špatně napíše telefon, nezablokoval.
+51. **Místo bez předvolby.** Místo mění volné časy (pauza na přesun, R-02), takže se musí vybrat před dnem a časem. Když bude předvolené „U nás“, senior, který chce masáž doma, ho snadno přehlédne a rezervuje bez adresy na špatné místo. **Návrh:** pořadí služba → místo → den → časy, místo bez předvolby; dokud není vybrané, časy se nezobrazí, jen věta „Vyberte, kde masáž proběhne“.
+52. **Hláška o limitu prozradí cizí rezervace.** Kdo zadá cizí telefon, z hlášky „Na toto číslo už nejde rezervovat další termín“ pozná, že majitel čísla má aspoň 2 budoucí rezervace. Jméno, čas ani službu nepozná. Úplně se tomu vyhnout nejde: rezervaci buď odmítnu (a tím to prozradím), nebo přijmu (a limit neplatí). **Návrh:** přijmout to jako zbytkové riziko, hláška bez čísel („Přes web už na toto číslo další termín rezervovat nejde. Zavolejte prosím na …“) a zapsat do spec kap. 15 (před ostrým provozem). Napadá mě i varianta, že limit hlídá jen majitelka v přehledu (fáze 6), ale to odporuje R-06.
+53. **Bez JavaScriptu rezervace nepůjde.** ALTCHA počítá úlohu v prohlížeči, bez JavaScriptu ji nikdo nevyřeší. Dnes formulář funguje i bez něj. **Návrh:** přijmout; bez JavaScriptu formulář ukáže větu „Rezervace přes web potřebuje zapnutý JavaScript. Objednat se můžete i telefonicky na …“. Výběr služby, místa a dne zůstane bez JavaScriptu funkční.
+54. **Tajný klíč ALTCHA.** Server podepisuje zadání ALTCHA tajným klíčem (HMAC), aby robot nemohl poslat vlastní, snadné zadání. Co to je: náhodný řetězec 32 bajtů. Kde bude: proměnná prostředí `ALTCHA_HMAC_KEY` ve Vercelu a v `.env.local` (Git ji nevidí, gitleaks ji hlídá); pro testy a CI pevný testovací klíč, který nic nechrání. Co hrozí při úniku: útočník si sám podepíše snadná zadání a ALTCHA přestane brzdit roboty; zůstane omezení odeslání na IP. Data nikdo nezíská. Náprava: vygenerovat nový klíč a nahradit ho ve Vercelu. **Návrh:** klíč vygeneruješ ty příkazem, který připravím (vypíše ho jen do tvého okna), a vložíš ho do Vercelu v kroku 9. Já ho neuvidím.
+
+### Kritéria k doplnění do spec.md (otázka 50)
+
+| ID | Kritérium | Fáze |
+|---|---|---|
+| F-2/AK1 | Klient vybere místo „U nás“ nebo „U klienta“; nabízené časy počítají s pauzou podle zvoleného místa (u klienta po masáži u nás 9:00–10:00 a pauze na přesun 30 se nabídne nejdřív 10:30). Bez zvoleného místa se časy nezobrazí (otázka 51). | 5 |
+| F-2/AK2 | Odeslání s místem, které klient nevybral nebo které neexistuje, neprojde; uložená rezervace má místo, které klient zvolil. | 5 |
+| F-4/AK1 | Formulář má jméno, telefon, poznámku a u místa „U klienta“ i adresu; u „U nás“ se adresa nezobrazí a server ji neuloží, ani když přijde. | 5 |
+| F-4/AK2 | Když se rezervace neuloží, formulář ukáže hlášku a hodnoty, které klient odeslal (jméno, telefon, adresa, poznámka), ne prázdná pole. | 5 |
+| F-5/AK1 | ALTCHA se vyřeší sama bez kliknutí na hádanku; během výpočtu formulář ukazuje „Ověřujeme…“. | 5 |
+| R-06/AK1 | S limitem 2: třetí budoucí rezervace na stejný telefon (čekající nebo potvrzená) neprojde; zrušená ani minulá rezervace se nepočítá. | 5 |
+| R-06/AK2 | Telefon se porovnává bez ohledu na zápis: `+420 777 123 456` a `777123456` jsou stejné číslo. | 5 |
+| R-06/AK3 | Dvě současná odeslání na stejný telefon, když zbývá místo na jednu: uloží se právě jedno. | 5 |
+| R-06/AK4 | Majitelka nastaví limit 1 až 10; 0 a 11 se neuloží, ani přímo v databázi. Změna se projeví u dalšího odeslání a zapíše se do auditního logu. | 5 |
+| R-08/AK1 | Projde `777123456`, `777 123 456`, `+420777123456`, `+420 777 123 456`; neprojde 8 ani 10 číslic, `00420…`, `+421…`, první číslice 0, písmena. Chybná hláška obsahuje kontaktní telefon majitelky. | 5 |
+| R-09/AK1 | U místa „U klienta“ neprojde prázdná adresa ani adresa jen z mezer nebo kratší než 5 znaků; 200 znaků projde, 201 ne. Jméno 1–100 znaků povinné vždy, poznámka nepovinná do 500 znaků. Délky hlídá aplikace i databáze. | 5 |
+| R-10/AK1 | Každá operace, která mění existující rezervaci, vyžaduje přihlášení majitelky; bez něj vrátí chybu a nic nezmění. Seznam operací modulu `bookings` hlídá test (nová operace bez zápisu do seznamu test shodí). | 5 |
+| R-11/AK1 | Hláška o přijetí rezervace se ukáže jen po potvrzeném uložení. Když uložení selže (výpadek databáze, selhání zápisu auditu), klient uvidí srozumitelnou hlášku s kontaktním telefonem a rezervace v databázi není. | 5 |
+| R-11/AK2 | Opakované odeslání téhož formuláře po chybě nebo výpadku nevytvoří druhou rezervaci a vrátí tu uloženou (navazuje na F-6/AK3). | 5 |
+| R-12/AK1 | Stránka s nabídkou (HTML i data pro prohlížeč) neobsahuje jméno, telefon, adresu, poznámku, službu ani čas cizí rezervace nebo blokace; obsazený čas v ní není ani skrytý. | 5 |
+| R-12/AK2 | Den bez volného času ukáže jen „V tento den není volný termín“, bez důvodu; hláška při obsazeném nebo nedostupném čase cizí údaje neobsahuje. | 5 |
+| R-18/AK1 | Odeslání bez ALTCHA, s neplatným, prošlým nebo už jednou použitým řešením server odmítne a nic neuloží. | 5 |
+| R-18/AK2 | Jedenácté odeslání s platnou ALTCHA z jedné IP adresy během hodiny server odmítne s hláškou a kontaktem; po hodině projde. Ani souběžná odeslání limit nepřekročí. | 5 |
+| L-1/AK5 | Vytvoření rezervace zapíše do auditu i místo; změna limitu na telefon se zapíše jako změna pravidel (navazuje na L-1/AK4). | 5 |
+
+## Technická rozhodnutí (Claude; druhý názor Codexu v kroku 1)
+
+- **T1 Názvy míst:** dnešní `at_home` znamená „u nás“, ale čte se jako „u klienta doma“. Ve fázi 5 se hodnota poprvé objeví v klientském formuláři, proto migrace přejmenuje hodnoty na `studio` a `client_home` (příklad ze spec, kap. 11, zásada 6) a upraví kontrolu. Texty „U nás“ / „U klienta“ zůstávají v cs.ts.
+- **T2 Telefon (R-08, R-06/AK2):** jedna funkce v `domain/` modulu `bookings` převede telefon na tvar `777 123 456`; ten se ukládá a podle něj se počítá limit. Vzor sdílí se `settings` (kontakt) jen tak, že `settings` dostane stejné pravidlo; moduly si nesahají do vnitřních souborů (A-pravidla), přesné umístění rozhodnu podle architecture.md v kroku 3. `db:setup-deployed` před migrací spočítá staré rezervace s telefonem, který novému vzoru neodpovídá, a při nálezu skončí bez změny (stejný postup jako ve fázi 4, T4).
+- **T3 Adresa a poznámka (R-09, F-4):** sloupce `customer_address` (prázdný u `studio`, povinný u `client_home`, kontrola v databázi) a `note` v `bookings`. Délky ve znacích v Zod i v databázi (`char_length`), stejně jako ve fázi 4.
+- **T4 Limit na telefon (R-06):** sloupec `max_bookings_per_phone` v `booking_rules` (1–10, výchozí 2), formulář pravidel a audit `rules.updated`. Počítá se pod zámkem `lockAvailabilityWrites` dotazem „budoucí čekající nebo potvrzené se stejným telefonem“. Počítají se všechny rezervace v tabulce; jiné než webové zatím neexistují (ruční zápis je fáze 6 a R-07 tam limit dovolí porušit).
+- **T5 Kontakt v chybových hláškách (R-08, R-11):** stránka s formulářem kontaktní telefon načte při zobrazení a předá ho formuláři. Chybová hláška ho vezme odtud, nemusí sahat do databáze, která může být zrovna nedostupná (R-11/AK1).
+- **T6 Modul `protection` (R-18):** nový modul ze seznamu ve spec. ALTCHA: server vydá zadání podepsané klíčem `ALTCHA_HMAC_KEY`, ověří řešení a uloží jeho otisk do tabulky použitých řešení do vypršení zadání, aby nešlo použít dvakrát. Omezení odeslání: tabulka pokusů podle IP (stejně jako limit přihlášení v `auth`, Z-1/AK3), počítá pod zámkem. Na Vercelu nejde držet stav v paměti, proto databáze. Konkrétní knihovnu a API ověřím v kroku 2 (Context7, `npm view`).
+- **T7 Pořadí kontrol v odeslání:** Origin (Z-3) → ALTCHA a limit IP (`protection`) → vstup (Zod) → zámek → stejný `formToken` vrátí uloženou rezervaci (F-6/AK3, R-11/AK2) → služba, čas, limit na telefon → uložení a audit. Opakované odeslání stejného formuláře proto potřebuje platnou ALTCHA jen jednou: řešení se spotřebuje až s uloženou rezervací, ve stejné transakci.
+- **T8 R-10 jako kontrola skriptem:** test vypíše veřejné operace modulu `bookings` a porovná je se seznamem povolených; u každé operace, která mění existující rezervaci, ověří odmítnutí bez přihlášení. Seznam povoleného, ne hledání zakázaného (architecture.md).
+- **T9 R-12 test:** Playwright načte nabídku dne s cizí rezervací a blokací a v odpovědi serveru (HTML i data serverových komponent) hledá jméno, telefon, adresu, poznámku a obsazené časy. Vložená chyba: posílat do prohlížeče celý seznam rezervací dne.
+
+## Hotovo, když (kontroluje skript, ne dojem)
+
+1. `npm run check` zelený lokálně i v CI, uzavřené fáze 1–4 dál procházejí.
+2. `npm run check:requirements -- --phase 5` projde.
+3. Integrační testy pod rolí aplikace: limit na telefon i při souběhu, adresa a délky odmítnuté i databází, použité řešení ALTCHA odmítnuté.
+4. Playwright lokálně: klient vybere místo, vyplní formulář včetně adresy, ALTCHA proběhne sama, rezervace se uloží; R-12 v odpovědi serveru.
+5. Vložené chyby (limit o 1, telefon bez normalizace, adresa u „U nás“ uložená, ALTCHA bez kontroly opakovaného použití, limit IP bez zámku, cizí rezervace v datech stránky, hláška „přijata“ před uložením) nějaký test chytí; vypíšu všechny provedené a výsledek.
+6. Na veřejné adrese projdou testy jen pro čtení a Tomáš ručně ověří rezervaci u klienta s adresou.
+
+## Kroky
+
+| # | Krok | Typ | Co se děje | Hotovo, když |
+|---|---|---|---|---|
+| 1 | Rozhodnutí a kritéria | čeká na Tomáše | Odpovědi 50–54, druhý názor Codexu k T1–T9, kritéria do spec.md. | Kritéria ve spec.md, rozhodnutí v tomto plánu |
+| 2 | Dokumentace | ověřování | Context7: ALTCHA (server i widget, automatické řešení, vypršení), Next.js (serverová akce s chybou a odeslanými hodnotami, data serverových komponent pro R-12), Zod, PostgreSQL. `npm view` u nových balíčků. | Fakta v decisions.md, knihovny doplněné do architecture.md |
+| 3 | Telefon, místo, adresa, poznámka | práce | Migrace (názvy míst, sloupce, kontroly), normalizace telefonu, kontrola starých dat v `db:setup-deployed`. | Integrační testy R-08, R-09, F-2/AK2; commit |
+| 4 | Limit na telefon | práce | Sloupec v pravidlech, počítání pod zámkem, formulář pravidel, audit. | Testy R-06/AK1–AK4, L-1/AK5; commit |
+| 5 | Modul `protection` | práce | ALTCHA (zadání, ověření, použitá řešení), limit odeslání na IP, práva role. | Testy R-18/AK1–AK2; commit |
+| 6 | Klientský formulář | práce | Místo bez předvolby, adresa jen u klienta, poznámka, ALTCHA, odeslané hodnoty po chybě, kontakt v hláškách, věta bez JavaScriptu. | Build projde; commit |
+| 7 | R-10, R-11, R-12 | práce | Seznam operací `bookings`, selhání uložení s hláškou, kontrola dat stránky. | Testy R-10/AK1, R-11, R-12; commit |
+| 8 | Testy a kontrola | ověřování | Playwright lokálně, `--phase 5`, vložené chyby. | Vše zelené, vložené chyby chycené |
+| 9 | Klíč a databáze na internetu | čeká na Tomáše | Tomáš vygeneruje `ALTCHA_HMAC_KEY` a vloží ho do Vercelu; `npm run db:setup-deployed`. | Skript skončí ✔, proměnná ve Vercelu |
+| 10 | Push a nasazení | čeká na Tomáše | Push na „push“, CI, Vercel. | CI zelené, Vercel nasadil |
+| 11 | Ověření na internetu | čeká na Tomáše | Testy jen pro čtení; Tomáš udělá rezervaci u klienta s adresou a zkusí třetí rezervaci na stejný telefon. | Testy projdou, Tomáš potvrdí |
+| 12 | Review Codexem | ověřování | Ochrana, limit, únik dat (R-12), odchylky od spec, nadbytečný kód. | Žádný otevřený nález vysoké závažnosti |
+| 13 | Schválení fáze | hotovo | Shrnutí, důkazy, `--phase 5`. | Tomášovo OK, „Uzavřené fáze: 1, 2, 3, 4, 5.“ |
+
+## Commity
+
+Lokální commit po každém kroku 3–7 se zelenou kontrolou. Push až po kroku 9 (kód potřebuje migrace a klíč ALTCHA).
+
+## Rizika
+
+- Mezi migrací na Neonu a nasazením kódu stará verze zapisuje `at_home`, které nová kontrola nezná: rezervace na webu selže. Stejné okno jako ve fázi 4: migrace a hned push, Tomáš mezitím nerezervuje.
+- ALTCHA na pomalém telefonu seniora může počítat několik sekund. Obtížnost nastavím tak, aby výpočet na běžném telefonu trval do 1–2 s; ověřím v kroku 8 (zpomalení procesoru v Playwrightu), číslo zapíšu do decisions.md.
+- Za jednou IP adresou může být víc lidí (domov seniorů, mobilní operátor). Limit 10 za hodinu na rezervace s platnou ALTCHA by je neměl zasáhnout; otázka 50.
+- Staré rezervace na Neonu mají telefon ve volném formátu z fáze 2–4. Když neprojde novým vzorem, migrace se zastaví (T2) a rozhodneme, co s ním.
+
+## Čas (jen pro nás)
+
+| Krok | Začátek | Konec | Poznámka |
+|---|---|---|---|
+| | | | |
