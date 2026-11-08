@@ -96,12 +96,23 @@ Každé pravidlo má číslo. Testy se na čísla odkazují.
 | R-05/AK7 | Uzávěrka se počítá podle kalendářního dne, i přes víkend a zavřené dny: rezervace na pondělí odeslaná v neděli v 17:59 projde, v 18:00 neprojde (Tomáš 2026-11-07). | 3 |
 | R-05/AK8 | Je-li den „dnes + 90 dní“ zavřený, nenabídne se žádný čas; den „dnes + 91 dní“ se nenabídne ani tak. | 3 |
 | R-06 | Na jeden telefon smí být přes web nejvýš 2 budoucí rezervace ve stavu `čeká` nebo `potvrzená` (nastavitelné). Platí i při dvou současných odesláních. | 5 |
+| R-06/AK1 | S limitem 2: třetí budoucí rezervace na stejný telefon (čekající nebo potvrzená) neprojde; zrušená ani minulá rezervace se nepočítá. Budoucí = začátek je později než okamžik odeslání; probíhající masáž se nepočítá. | 5 |
+| R-06/AK2 | Telefon se porovnává bez ohledu na zápis: `+420 777 123 456` a `777123456` jsou stejné číslo. | 5 |
+| R-06/AK3 | Dvě současná odeslání na stejný telefon, když zbývá místo na jednu: uloží se právě jedno. | 5 |
+| R-06/AK4 | Majitelka nastaví limit 1 až 10; 0 a 11 se neuloží, ani přímo v databázi. Změna se projeví u dalšího odeslání a zapíše se do auditního logu. Snížení pod počet, který už číslo má, existující rezervace nezruší, jen další neprojde. | 5 |
 | R-07 | Majitelka smí při ručním zápisu porušit R-03 až R-06; aplikace ji upozorní. R-01 (překryv) porušit nesmí. | 6 |
 | R-08 | Telefon jen český, kontrolovaný formát. U chyby hláška s kontaktem na majitelku. | 5 |
+| R-08/AK1 | Projde `777123456`, `777 123 456`, `+420777123456`, `+420 777 123 456`; neprojde 8 ani 10 číslic, `00420…`, `+421…`, první číslice 0, písmena. Chybná hláška obsahuje kontaktní telefon majitelky. | 5 |
 | R-09 | Adresa je povinná jen u místa „u klienta“. Jméno a telefon vždy, poznámka nepovinně. | 5 |
+| R-09/AK1 | U místa „U klienta“ neprojde prázdná adresa ani adresa jen z mezer nebo kratší než 5 znaků; 200 znaků projde, 201 ne. Jméno 1–100 znaků povinné vždy, poznámka nepovinná do 500 znaků. Délky hlídá aplikace i databáze. | 5 |
 | R-10 | Klient přes web nic neruší ani nemění. Zrušení po telefonu nebo SMS majitelce, provede ho majitelka. | 5 |
+| R-10/AK1 | Každá operace, která mění existující rezervaci, vyžaduje přihlášení majitelky; bez něj vrátí chybu a nic nezmění. Seznam operací modulu `bookings` hlídá test (nová operace bez zápisu do seznamu test shodí). | 5 |
 | R-11 | Hláška „Rezervace přijata“ se ukáže, až když databáze potvrdí uložení. Při chybě srozumitelná hláška a kontakt. Opakované odeslání (dvojklik, opakování po výpadku) nevytvoří druhou rezervaci. | 5 |
+| R-11/AK1 | Hláška o přijetí rezervace se ukáže jen po potvrzeném uložení. Když se uložení vrátí zpět (výpadek databáze před potvrzením, selhání zápisu auditu), klient uvidí srozumitelnou hlášku s kontaktním telefonem a rezervace v databázi není. Po uložení už akce nic z databáze nečte, takže uloženou rezervaci neohlásí jako chybu. Když se ztratí jen odpověď po potvrzeném uložení, řeší to R-11/AK2. | 5 |
+| R-11/AK2 | Opakované odeslání téhož formuláře po chybě nebo výpadku nevytvoří druhou rezervaci a vrátí tu uloženou (navazuje na F-6/AK3), i když je jeho ALTCHA už spotřebovaná nebo prošlá. | 5 |
 | R-12 | Klientská část nikdy nedostane údaje o cizích rezervacích ani blokacích, ani skryté v kódu stránky. Dostane jen volné časy. Den bez volného času zobrazí jen „V tento den není volný termín“, bez důvodu a bez údajů. | 5 |
+| R-12/AK1 | Stránka s nabídkou (HTML i data pro prohlížeč) a odpověď serverové akce neobsahují jméno, telefon, adresu, poznámku, službu ani čas cizí rezervace nebo blokace; obsazený čas v ní není ani skrytý. Test používá jednoznačné testovací údaje a obsazený čas volí tak, aby se nekryl s žádným volným časem dne. | 5 |
+| R-12/AK2 | Den bez volného času ukáže jen „V tento den není volný termín“, bez důvodu; hláška při obsazeném nebo nedostupném čase cizí údaje neobsahuje. | 5 |
 | R-13 | Rezervace si při vzniku uloží název, délku a cenu služby. Pozdější změna služby nebo rozvrhu existující rezervace nemění. | 4 |
 | R-13/AK1 | Rezervace si při vzniku uloží název, délku a cenu služby; pozdější úprava služby je nezmění v přehledu majitelky ani na potvrzení. | 4 |
 | R-14 | (Jen správa.) Blokace přes existující rezervace: aplikace upozorní majitelku a vypíše dotčené rezervace (jméno, čas, telefon). Nic sama neruší. | 6 |
@@ -116,6 +127,9 @@ Každé pravidlo má číslo. Testy se na čísla odkazují.
 | R-16/AK4 | Ve dnech přechodu (2026-03-29, 2026-10-25) se nabízí stejná mřížka v pražském čase jako v jiné dny; čas, který v Praze neexistuje nebo se opakuje, se nenabízí. | 3 |
 | R-17 | Nepotvrzená rezervace se nikdy neruší automaticky. | 6 |
 | R-18 | Ochrana proti robotům: ALTCHA (bez externí služby) a omezení počtu odeslání na serveru. Senior nesmí řešit žádnou hádanku. | 5 |
+| R-18/AK1 | Odeslání bez ALTCHA, s neplatným, prošlým nebo už jednou použitým řešením server odmítne a nic neuloží. | 5 |
+| R-18/AK2 | Jedno řešení ALTCHA uloží nejvýš jednu rezervaci, i když přijde dvakrát současně s různým `formToken` nebo v jiném zápisu. | 5 |
+| R-18/AK3 | Z jedné IP adresy se během hodiny uloží nejvýš 10 rezervací; jedenácté odeslání server odmítne s hláškou a kontaktem, po hodině projde. Počítají se jen uložené rezervace, ne odmítnutá odeslání (obsazený čas, limit na telefon, chyba ve formuláři); ta brzdí ALTCHA, protože každé nové odeslání potřebuje nový výpočet. Ani souběžná odeslání limit nepřekročí. | 5 |
 | R-19 | Patička každé stránky: „Ukázkový projekt – rezervace nejsou skutečné.“ | 2 |
 | R-20 | Testy nikdy nezapisují do databáze nasazené ukázky. Testy proti veřejné adrese jen čtou. | 1 |
 
@@ -126,10 +140,15 @@ Každé pravidlo má číslo. Testy se na čísla odkazují.
 | F-1 | Výběr služby (název, popis, délka, cena). | 2 |
 | F-1/AK1 | Úvodní stránka ukáže aktivní službu: název, popis, délku a cenu. Cena a délka rezervace se berou z databáze, ne z formuláře. | 2 |
 | F-2 | Výběr místa (u nás / u klienta). | 5 |
+| F-2/AK1 | Klient vybere místo „U nás“ nebo „U klienta“; nabízené časy počítají s pauzou podle zvoleného místa (u klienta po masáži u nás 9:00–10:00 a pauze na přesun 30 se nabídne nejdřív 10:30). Bez zvoleného místa se časy nezobrazí (Tomáš 2026-11-08). | 5 |
+| F-2/AK2 | Odeslání s místem, které klient nevybral nebo které neexistuje, neprojde; uložená rezervace má místo, které klient zvolil. Server ověří čas podle odeslaného místa: čas nabídnutý pro „U nás“ a odeslaný s „U klienta“, kde pauza na přesun nestačí, neprojde. | 5 |
 | F-3 | Výběr dne. Zobrazí se jen volné časy jako velká tlačítka; obsazené se nezobrazují. | 3 |
 | F-3/AK1 | Klient vybere službu a den (od zítřka do nejzazšího termínu); zobrazí se jen volné časy pro tuto službu jako tlačítka, obsazené ani nedostupné se nezobrazí. | 3 |
 | F-4 | Formulář: jméno, telefon, adresa (jen u klienta), poznámka (třeba „budou dvě osoby“). | 5 |
+| F-4/AK1 | Formulář má jméno, telefon, poznámku a u místa „U klienta“ i adresu; u „U nás“ se adresa nezobrazí a server ji neuloží, ani když přijde. | 5 |
+| F-4/AK2 | Když se rezervace neuloží, formulář ukáže hlášku a hodnoty, které klient odeslal (jméno, telefon, adresa, poznámka), ne prázdná pole. | 5 |
 | F-5 | Odeslání. Ověření ALTCHA proběhne samo („Ověřujeme…“). | 5 |
+| F-5/AK1 | ALTCHA se vyřeší sama bez kliknutí na hádanku; během výpočtu formulář ukazuje „Ověřujeme…“. | 5 |
 | F-6 | Potvrzení na obrazovce: shrnutí, „Rezervace čeká na potvrzení, ozveme se vám telefonicky“, kontakt pro zrušení. | 2 |
 | F-6/AK1 | Po odeslání se rezervace uloží ve stavu `čeká na potvrzení`. | 2 |
 | F-6/AK2 | Obrazovka potvrzení ukáže shrnutí (služba, den, čas, jméno, telefon), větu „Rezervace čeká na potvrzení, ozveme se vám telefonicky“ a kontaktní telefon pro zrušení. | 2 |
@@ -191,6 +210,7 @@ Každá změna nastavení se zapíše do auditního logu.
 | L-1/AK2 | Potvrzení zapíše záznam se stavem před a po („čeká na potvrzení → potvrzená“) a s tím, že to byla majitelka. | 2 |
 | L-1/AK3 | Když se změna neuloží, auditní záznam nevznikne; když selže zápis auditu, neuloží se ani změna. | 2 |
 | L-1/AK4 | Změna služby (včetně aktivace, deaktivace a smazání), rozvrhu, pravidel a kontaktu zapíše auditní záznam se stavem před a po, jen se změněnými hodnotami, ve stejné transakci; uložení beze změny nezapíše nic; když selže zápis auditu, změna se neuloží. | 4 |
+| L-1/AK5 | Vytvoření rezervace zapíše do auditu i místo; změna limitu na telefon se zapíše jako změna pravidel (navazuje na L-1/AK4). | 5 |
 | L-2 | **Technický log** (pro správce): chyby a pády serveru, bez osobních údajů. | 2 |
 | L-2/AK1 | Do technického logu jdou jen povolená pole (kód události, operace, náhodné ID); jméno, telefon, heslo, token ani adresa databáze nastražené v chybě se v logu neobjeví. | 2 |
 | L-3 | **Uložení:** auditní log je tabulka v databázi s indexem podle data a typu záznamu, ne soubor. Prohlíží se po stránkách s filtrem (období, typ, rezervace, klient); nikdy se nenačítá celý. Stejně se v něm hledá i s AI: dotazem na období a typ. Technický log ukládá hosting s dobou uchování (např. 30 dní, ověří se u zvoleného hostingu). | 6 |
@@ -282,6 +302,7 @@ Potom: testovací strategie, testy a experiment s vloženými chybami (samostatn
 4. Zálohy databáze a jejich obnova (Neon Free drží historii jen 6 hodin; potřeba pravidelný automatický export).
 5. Hosting: Vercel Hobby zakazuje komerční použití; při skutečných rezervacích placený tarif nebo jiný hosting.
 6. Technický log: Vercel Hobby drží logy 1 hodinu; pro ostrý provoz je potřeba jejich ukládání jinde.
+7. Limit na telefon (R-06) prozradí, že cizí číslo už limit vyčerpalo (jméno, čas ani službu ne). Přijato jako zbytkové riziko pro ukázku (Tomáš 2026-11-08, otázka 52 v plan-phase-5.md); před ostrým provozem posoudit znovu.
 
 ## 16. Otevřené otázky
 
@@ -305,4 +326,5 @@ Potom: testovací strategie, testy a experiment s vloženými chybami (samostatn
 | 2026-11-07 | Z-4 hlídá gitleaks (pevná verze) v testu, lokálně i v CI. |
 | 2026-11-07 | Fáze 4: rozsahy nastavení a služeb (M-7/AK2, M-8/AK3), snímek služby v rezervaci už ve fázi 4 (R-13), znovu aktivovat a smazat službu bez rezervací (R-15), kontaktní telefon v nastavení, limit na telefon až s R-06; upozornění na rezervace mimo nový rozvrh až ve fázi 6 (M-10). Otázky 36–41 v plan-phase-4.md. |
 | 2026-11-08 | Fáze 4: formuláře správy po chybě ukážou odeslané hodnoty, chyba rozvrhu u konkrétního dne, zavřený den si pamatuje časy (M-7/AK5, M-8/AK6, M-8/AK7). Nález z ověření na internetu, otázka 44 v plan-phase-4.md. |
+| 2026-11-08 | Fáze 5: místo se volí před dnem a časem a není předvolené; hláška o limitu na telefon je přijaté zbytkové riziko (kap. 15); bez JavaScriptu rezervace přes web nejde, jen věta s telefonem; klíč ALTCHA vygeneruje Tomáš; vnitřní názvy míst `studio` a `client_home`; z jedné IP nejvýš 10 uložených rezervací za hodinu. Otázky 50–56 v plan-phase-5.md, nálezy Codexu ověřené. |
 | 2026-11-07 | Fáze 2: přihlášení vlastní v databázi (scrypt, session 12 h, limit pokusů na IP i na účet), povinná hlavička Origin, výběr času bez kontroly obsazenosti, jediná služba migrací. Shoda s Codexem ve dvou kolech; Tomáš rozhodnutí svěřil (plan-phase-2.md). |
