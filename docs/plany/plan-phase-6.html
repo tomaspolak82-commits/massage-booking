@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fáze 3: Dostupnost a rozvrh</title>
+<style>
+  :root {
+    --bg: #ffffff; --ink: #1a1a1a; --muted: #595959; --line: #b0b0b0;
+    --work-bg: #ececec; --work-bd: #8a8a7e;
+    --check-bg: #d3f1ee; --check-bd: #259d92;
+    --wait-bg: #ffe1c4; --wait-bd: #cc7830;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 16px; background: var(--bg); color: var(--ink);
+         font: 18px/1.5 system-ui, "Segoe UI", Arial, sans-serif; }
+  main { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 28px; padding: 0; list-style: none; }
+  .legend li { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+  .sw { width: 22px; height: 22px; border-radius: 6px; border: 2px solid; }
+  .phase { display: grid; grid-template-columns: 260px 1fr; gap: 20px; align-items: start; }
+  .box { border: 2px solid; border-radius: 10px; padding: 12px 14px; font-weight: 700; }
+  .box small { display: block; font-weight: 700; margin-top: 4px; }
+  .work  { background: var(--work-bg);  border-color: var(--work-bd); }
+  .check { background: var(--check-bg); border-color: var(--check-bd); }
+  .wait  { background: var(--wait-bg);  border-color: var(--wait-bd); }
+  .desc { margin: 0; padding: 8px 0 0 18px; color: var(--muted); }
+  .arrow { width: 260px; text-align: center; color: var(--line); font-size: 26px; line-height: 1; padding: 6px 0; }
+  @media (max-width: 640px) {
+    .phase { grid-template-columns: 1fr; gap: 6px; }
+    .desc { padding-top: 0; }
+    .arrow { width: 100%; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">Název plánu</h1>
+  <p class="sub" id="subtitle">Krátký popis cíle plánu.</p>
+  <ul class="legend">
+    <li><span class="sw work" style="border-color:var(--work-bd)"></span>Moje práce (Claude)</li>
+    <li><span class="sw check" style="border-color:var(--check-bd)"></span>Ověřování (testy, build, zdroje)</li>
+    <li><span class="sw wait" style="border-color:var(--wait-bd)"></span>Čeká na tebe</li>
+  </ul>
+  <div id="phases"></div>
+</main>
+<script>
+  // Fill in only this list for each new plan. type: "work" | "check" | "wait"
+  const plan = {
+    title: "Fáze 6: Správa",
+    subtitle: "Majitelka má přehled dne a týdne s lištou čekajících rezervací, rezervaci potvrdí, zruší, upraví nebo smaže, zapíše ručně, blokuje čas, hromadně zruší při nemoci a čte auditní log. Nic se neruší samo.",
+    phases: [
+      { name: "Rozhodnutí a kritéria", type: "wait", lines: [
+        "Otázky 70–79 (stav ručního zápisu, kdo zrušil, smazání a audit, hranice modulů).",
+        "Druhý názor Codexu.",
+        "Zapsat kritéria do spec.md."
+      ] },
+      { name: "Dokumentace", type: "check", lines: [
+        "PostgreSQL: funkce s právy vlastníka. Next.js: stránka s parametrem v adrese.",
+        "Fakta do decisions.md, pravidla do architecture.md."
+      ] },
+      { name: "Přehled a lišta", type: "work", lines: [
+        "Týden a den, stavy barvou i textem.",
+        "Lišta čekajících s tlačítkem Potvrdit."
+      ] },
+      { name: "Detail rezervace", type: "work", lines: [
+        "Zrušení s údajem, kdo zrušil.",
+        "Úprava se stejnými kontrolami jako ruční zápis."
+      ] },
+      { name: "Ruční zápis", type: "work", lines: [
+        "Majitelka smí porušit pravidla po upozornění, překryv nikdy."
+      ] },
+      { name: "Blokace", type: "work", lines: [
+        "Hodiny i celé dny, upozornění na dotčené rezervace.",
+        "Klient blokaci nikdy neuvidí."
+      ] },
+      { name: "Rozvrh přes rezervace", type: "work", lines: [
+        "Upozornění, když by rezervace ležela mimo nový rozvrh."
+      ] },
+      { name: "Smazání a hromadné zrušení", type: "work", lines: [
+        "Smazání po otázce, osobní údaje zmizí i z auditu.",
+        "Hromadné zrušení při nemoci: všechno, nebo nic."
+      ] },
+      { name: "Auditní log", type: "work", lines: [
+        "Čitelný česky, po stránkách, filtr období, typu a rezervace."
+      ] },
+      { name: "Testy a kontrola", type: "check", lines: [
+        "Playwright lokálně, kontrola požadavků fáze 6.",
+        "Vložené chyby musí testy chytit."
+      ] },
+      { name: "Review Codexem", type: "check", lines: [
+        "Práva k auditu, souběh, odchylky od zadání."
+      ] },
+      { name: "Databáze na internetu", type: "wait", lines: [
+        "Spustíš migraci databáze na Neonu."
+      ] },
+      { name: "Push a nasazení", type: "wait", lines: [
+        "Push na tvoje „push“, CI zelené, Vercel nasadí."
+      ] },
+      { name: "Ověření na internetu", type: "wait", lines: [
+        "Testy jen pro čtení, projdeš správu na webu."
+      ] },
+      { name: "Schválení fáze", type: "wait", lines: [
+        "Shrnutí s důkazy.",
+        "Tvoje OK → „Uzavřené fáze: 1, 2, 3, 4, 5, 6.“"
+      ] }
+    ]
+  };
+
+  document.getElementById("title").textContent = plan.title;
+  document.getElementById("subtitle").textContent = plan.subtitle;
+  document.title = plan.title;
+  const root = document.getElementById("phases");
+  plan.phases.forEach((p, i) => {
+    if (i > 0) {
+      const a = document.createElement("div");
+      a.className = "arrow"; a.textContent = "↓"; a.setAttribute("aria-hidden", "true");
+      root.appendChild(a);
+    }
+    const row = document.createElement("section");
+    row.className = "phase";
+    const box = document.createElement("div");
+    box.className = "box " + p.type;
+    box.textContent = (i + 1) + ". " + p.name;
+    if (p.type === "wait") {
+      const s = document.createElement("small"); s.textContent = "Čeká na tebe"; box.appendChild(s);
+    }
+    const ul = document.createElement("ul");
+    ul.className = "desc";
+    p.lines.forEach(t => { const li = document.createElement("li"); li.textContent = t; ul.appendChild(li); });
+    row.append(box, ul);
+    root.appendChild(row);
+  });
+</script>
+</body>
+</html>
