@@ -1,16 +1,49 @@
-import { listBookings } from "@/modules/bookings";
+import Link from "next/link";
+import { type OwnerBooking, ownerOverview } from "@/modules/bookings";
 import { texts } from "@/texts/cs";
 import { confirmAction, logoutAction } from "../actions";
-import { formatDateTime } from "../format";
+import { formatDateTime, formatDay, formatTime, pragueDayOf } from "../format";
 import { sessionToken } from "../session";
 import { AdminNav } from "./admin-nav";
 import { LoginForm } from "./login-form";
 
-// The list is loaded only with a valid login; the module checks it on the server (spec Z-2).
-export async function AdminSection() {
-  const bookings = await listBookings(await sessionToken());
-  if (!bookings.ok) return <LoginForm />;
+export type OverviewQuery = { pohled?: string; den?: string };
+
+// Every state has its own colour and always its text too, never colour alone (spec M-2/AK3, N-2).
+const STATUS_CLASS = {
+  pending: "bg-amber-100 text-amber-900",
+  confirmed: "bg-green-100 text-green-900",
+  cancelled: "bg-gray-100 text-gray-700 line-through",
+} as const;
+
+function ConfirmButton({ booking }: { booking: OwnerBooking }) {
+  return (
+    <form action={confirmAction}>
+      <input type="hidden" name="bookingId" value={booking.id} />
+      <button type="submit" aria-label={`${texts.admin.confirm}: ${booking.customerName}`}>
+        {texts.admin.confirm}
+      </button>
+    </form>
+  );
+}
+
+function Status({ booking }: { booking: OwnerBooking }) {
+  return (
+    <span className={STATUS_CLASS[booking.status]} data-testid="booking-status">
+      {texts.status[booking.status]}
+    </span>
+  );
+}
+
+// The overview is loaded only with a valid login; the module checks it on the server (spec Z-2).
+// The view and day travel in the address (?pohled=den|tyden&den=YYYY-MM-DD), so it works without JavaScript.
+export async function AdminSection({ searchParams }: { searchParams: Promise<OverviewQuery> }) {
+  const query = await searchParams;
+  const overview = await ownerOverview(await sessionToken(), { view: query.pohled === "den" ? "day" : "week", date: query.den });
+  if (!overview.ok) return <LoginForm />;
   const t = texts.admin;
+  const { view, days, previous, next, pending, bookings, blocks } = overview.data;
+  const viewParam = view === "day" ? "den" : "tyden";
 
   return (
     <>
@@ -18,43 +51,72 @@ export async function AdminSection() {
       <form action={logoutAction}>
         <button type="submit">{t.logout}</button>
       </form>
-      {bookings.data.length === 0 ? (
-        <p>{t.empty}</p>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">{t.columns.when}</th>
-              <th scope="col">{t.columns.service}</th>
-              <th scope="col">{t.columns.name}</th>
-              <th scope="col">{t.columns.phone}</th>
-              <th scope="col">{t.columns.status}</th>
-              <th scope="col">{t.columns.action}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {bookings.data.map((booking) => (
-              <tr key={booking.id} data-testid="booking-row">
-                <td>{formatDateTime(booking.startsAt)}</td>
-                <td>{booking.serviceName}</td>
-                <td>{booking.customerName}</td>
-                <td>{booking.customerPhone}</td>
-                <td>{texts.status[booking.status]}</td>
-                <td>
-                  {booking.status === "pending" && (
-                    <form action={confirmAction}>
-                      <input type="hidden" name="bookingId" value={booking.id} />
-                      <button type="submit" aria-label={`${t.confirm}: ${booking.customerName}`}>
-                        {t.confirm}
-                      </button>
-                    </form>
-                  )}
-                </td>
-              </tr>
+
+      {/* M-1/AK1: every pending booking, whatever days are shown below. */}
+      <section aria-labelledby="pending-heading" className="border-2 border-amber-500 p-4">
+        <h2 id="pending-heading">{t.pendingHeading}</h2>
+        {pending.length === 0 ? (
+          <p>{t.noPending}</p>
+        ) : (
+          <ul>
+            {pending.map((booking) => (
+              <li key={booking.id} data-testid="pending-row">
+                {formatDateTime(booking.startsAt)} · {booking.serviceName} · {booking.customerName} · {booking.customerPhone}{" "}
+                <ConfirmButton booking={booking} />
+              </li>
             ))}
-          </tbody>
-        </table>
-      )}
+          </ul>
+        )}
+      </section>
+
+      <nav aria-label={t.overviewLabel}>
+        <ul>
+          <li>
+            <Link href={`/sprava?pohled=${viewParam}&den=${previous}`}>{view === "day" ? t.previousDay : t.previousWeek}</Link>
+          </li>
+          <li>
+            <Link href={`/sprava?pohled=${viewParam}`}>{t.today}</Link>
+          </li>
+          <li>
+            <Link href={`/sprava?pohled=${viewParam}&den=${next}`}>{view === "day" ? t.nextDay : t.nextWeek}</Link>
+          </li>
+          <li>
+            {view === "day" ? (
+              <Link href={`/sprava?pohled=tyden&den=${days[0]}`}>{t.week}</Link>
+            ) : (
+              <Link href={`/sprava?pohled=den&den=${days[0]}`}>{t.day}</Link>
+            )}
+          </li>
+        </ul>
+      </nav>
+
+      {days.map((day) => {
+        const dayBookings = bookings.filter((booking) => pragueDayOf(booking.startsAt) === day);
+        const dayBlocks = blocks.filter((block) => pragueDayOf(block.startsAt) <= day && pragueDayOf(new Date(block.endsAt.getTime() - 1)) >= day);
+        return (
+          <section key={day} aria-label={formatDay(day)} data-testid="overview-day">
+            <h2>{formatDay(day)}</h2>
+            {dayBookings.length === 0 && dayBlocks.length === 0 ? (
+              <p>{t.dayEmpty}</p>
+            ) : (
+              <ul>
+                {dayBlocks.map((block) => (
+                  <li key={`${block.startsAt.toISOString()}-${block.endsAt.toISOString()}`} data-testid="block-row">
+                    {t.blocked} {formatTime(block.startsAt)}–{formatTime(block.endsAt)}
+                  </li>
+                ))}
+                {dayBookings.map((booking) => (
+                  <li key={booking.id} data-testid="booking-row">
+                    {formatTime(booking.startsAt)}–{formatTime(booking.endsAt)} · {booking.serviceName} · {t.places[booking.location]} ·{" "}
+                    {booking.customerName} · {booking.customerPhone} · <Status booking={booking} />
+                    {booking.status === "pending" && <ConfirmButton booking={booking} />}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        );
+      })}
     </>
   );
 }

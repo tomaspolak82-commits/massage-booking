@@ -99,7 +99,7 @@ test("F-6/AK2 after sending, the client sees the summary, the pending sentence a
 
 test("M-2/AK1 M-3/AK1 Z-1/AK4 the owner logs in with a secure cookie, sees the booking and confirms it", async ({ page, context }) => {
   const name = uniqueName();
-  await fillBooking(page, name);
+  const chosen = await fillBooking(page, name);
   await page.getByRole("button", { name: "Odeslat rezervaci" }).click();
   await expect(page.getByTestId("confirmation")).toBeVisible();
 
@@ -110,6 +110,9 @@ test("M-2/AK1 M-3/AK1 Z-1/AK4 the owner logs in with a secure cookie, sees the b
 
   await page.getByLabel("Heslo").fill(PASSWORD);
   await page.getByRole("button", { name: "Přihlásit" }).click();
+  // Since phase 6 the overview shows one week (M-2/AK3); the booking may fall into the next one.
+  await expect(page.getByRole("button", { name: "Odhlásit" })).toBeVisible();
+  await page.goto(`/sprava?pohled=tyden&den=${chosen.day}`);
   const row = page.getByTestId("booking-row").filter({ hasText: name });
   await expect(row).toContainText("čeká na potvrzení");
 
@@ -123,6 +126,42 @@ test("M-2/AK1 M-3/AK1 Z-1/AK4 the owner logs in with a secure cookie, sees the b
 
   await page.getByRole("button", { name: "Odhlásit" }).click();
   await expect(page.getByLabel("Heslo")).toBeVisible();
+});
+
+test("M-1/AK1 M-2/AK2 M-2/AK3 the pending bar confirms a booking; the week and the day show its state in colour and text", async ({ page }) => {
+  const name = uniqueName();
+  const chosen = await fillBooking(page, name);
+  await page.getByRole("button", { name: "Odeslat rezervaci" }).click();
+  await expect(page.getByTestId("confirmation")).toBeVisible();
+
+  await page.goto("/sprava");
+  await page.getByLabel("Heslo").fill(PASSWORD);
+  await page.getByRole("button", { name: "Přihlásit" }).click();
+  const bar = page.getByRole("region", { name: "Čeká na potvrzení" });
+  const pendingRow = bar.getByTestId("pending-row").filter({ hasText: name });
+  await expect(pendingRow).toContainText(chosen.time);
+
+  await page.goto(`/sprava?pohled=tyden&den=${chosen.day}`);
+  await expect(page.getByTestId("overview-day")).toHaveCount(7);
+  const weekRow = page.getByTestId("booking-row").filter({ hasText: name });
+  await expect(weekRow).toContainText("čeká na potvrzení");
+
+  await page.getByRole("navigation", { name: "Přehled" }).getByRole("link", { name: "Den", exact: true }).click();
+  await expect(page.getByTestId("overview-day")).toHaveCount(1);
+  await page.goto(`/sprava?pohled=den&den=${chosen.day}`);
+  await expect(page.getByTestId("overview-day")).toHaveCount(1);
+  await expect(weekRow).toContainText(chosen.time);
+  const status = weekRow.getByTestId("booking-status");
+  const colour = () => status.evaluate((element) => getComputedStyle(element).backgroundColor);
+  const pendingColour = await colour();
+  expect(pendingColour).not.toBe("rgba(0, 0, 0, 0)");
+
+  // Confirmed from the bar: it leaves the bar, the day shows it confirmed in another colour and in text.
+  await pendingRow.getByRole("button", { name: `Potvrdit: ${name}` }).click();
+  await expect(bar.getByTestId("pending-row").filter({ hasText: name })).toHaveCount(0);
+  await expect(status).toHaveText("potvrzená");
+  expect(await colour()).not.toBe(pendingColour);
+  expect(await bookingsNamed(name)).toEqual([{ status: "confirmed" }]);
 });
 
 test("F-3/AK1 R-01/AK1 the client sees only free times of the chosen day; a booked time disappears", async ({ page }) => {
@@ -160,7 +199,9 @@ async function submitWithOrigin(page: Page, button: string, origin: string | und
     return route.fulfill({ response });
   });
   const answered = page.waitForResponse((response) => response.request().method() === "POST");
-  await page.getByRole("button", { name: button }).click();
+  // Since phase 6 a pending booking has its Confirm button twice, in the bar (M-1) and in the overview (M-2);
+  // both send the same form, so the first one is enough.
+  await page.getByRole("button", { name: button }).first().click();
   await answered;
   await page.unroute("**/*");
 }

@@ -63,14 +63,28 @@ export type BookingSummary = {
   status: BookingStatus;
 };
 
-// One row of the owner's list (M-2/AK1). The service name is the one saved with the booking (R-13).
-export type BookingListItem = {
+// One booking in the owner's overview (M-1, M-2). The service name is the one saved with the booking (R-13).
+export type OwnerBooking = {
   id: string;
   startsAt: Date;
+  endsAt: Date;
   serviceName: string;
+  location: "studio" | "client_home";
   customerName: string;
   customerPhone: string;
   status: BookingStatus;
+};
+
+// The owner's overview (M-1/AK1, M-2/AK3): every pending booking whatever the shown days, and the bookings
+// of all states and the blocks of the shown day or week. Days are Prague calendar days "YYYY-MM-DD".
+export type OwnerOverview = {
+  view: "day" | "week";
+  days: string[];
+  previous: string;
+  next: string;
+  pending: OwnerBooking[];
+  bookings: OwnerBooking[];
+  blocks: { startsAt: Date; endsAt: Date }[];
 };
 
 export type ConfirmError = "NOT_LOGGED_IN" | "BOOKING_NOT_FOUND" | "NOT_PENDING";

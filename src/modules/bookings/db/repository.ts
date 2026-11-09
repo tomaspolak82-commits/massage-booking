@@ -1,5 +1,4 @@
 import { and, asc, count, eq, gt, lt, ne } from "drizzle-orm";
-import { getDb } from "@/db/client";
 import { inTransaction, lockAvailabilityWrites, queries, type Tx } from "@/db/transaction";
 import { bookings } from "./schema";
 
@@ -74,20 +73,33 @@ export async function insertPending(tx: Tx, booking: NewBooking) {
   return rows[0];
 }
 
-// Phase 2 bare list (M-2/AK1), soonest first. Days, weeks and filters are phase 6.
-export function listAll() {
-  return getDb()
-    .select({
-      id: bookings.id,
-      startsAt: bookings.startsAt,
-      serviceName: bookings.serviceName,
-      customerName: bookings.customerName,
-      customerPhone: bookings.customerPhone,
-      status: bookings.status,
-    })
+const overviewColumns = {
+  id: bookings.id,
+  startsAt: bookings.startsAt,
+  endsAt: bookings.endsAt,
+  serviceName: bookings.serviceName,
+  location: bookings.location,
+  customerName: bookings.customerName,
+  customerPhone: bookings.customerPhone,
+  status: bookings.status,
+};
+
+// Bookings of every state that touch [from, to), soonest first (M-2/AK3: cancelled ones are shown too).
+export function listTouching(tx: Tx, from: Date, to: Date) {
+  return queries(tx)
+    .select(overviewColumns)
     .from(bookings)
-    .orderBy(asc(bookings.startsAt))
-    .limit(500);
+    .where(and(lt(bookings.startsAt, to), gt(bookings.endsAt, from)))
+    .orderBy(asc(bookings.startsAt), asc(bookings.id));
+}
+
+// Every pending booking, past ones too: nothing cancels them on its own (M-1/AK1, R-17/AK1). Oldest term first.
+export function listPending(tx: Tx) {
+  return queries(tx)
+    .select(overviewColumns)
+    .from(bookings)
+    .where(eq(bookings.status, "pending"))
+    .orderBy(asc(bookings.startsAt), asc(bookings.id));
 }
 
 // The condition on status makes a second, parallel confirmation change nothing (M-3/AK4).

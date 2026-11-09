@@ -1,4 +1,5 @@
 import { fail, ok, type Result } from "@/shared/result";
+import { addDays, dayNumber, weekdayIndex } from "./calendar";
 import { pragueDate, pragueTime, pragueToUtc } from "./prague-time";
 
 // Which start times a client may book (spec R-01 to R-05, R-16). One function decides both what is offered
@@ -37,20 +38,10 @@ export type StartError =
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
-const DAY_MS = 24 * HOUR_MS;
 const pad = (n: number) => String(n).padStart(2, "0");
 
 const toMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 const toTime = (minutes: number) => `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
-const dayNumber = (date: string) => Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10))) / DAY_MS;
-
-function addDays(date: string, days: number): string {
-  const shifted = new Date((dayNumber(date) + days) * DAY_MS);
-  return `${shifted.getUTCFullYear()}-${pad(shifted.getUTCMonth() + 1)}-${pad(shifted.getUTCDate())}`;
-}
-
-// 0 = Monday … 6 = Sunday
-const weekdayIndex = (date: string) => (new Date(dayNumber(date) * DAY_MS).getUTCDay() + 6) % 7;
 
 // Days the client can pick (F-3/AK1): from tomorrow to the furthest day, all in Prague calendar days.
 export function bookableDays(now: Date, maxDaysAhead: number): string[] {

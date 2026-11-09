@@ -5,7 +5,7 @@ import { afterAll, beforeEach, describe, expect, test } from "vitest";
 import { getDb } from "@/db/client";
 import { login, logout, requireOwner } from "@/modules/auth";
 import * as bookingsModule from "@/modules/bookings";
-import { confirmBooking, createBooking, listBookings } from "@/modules/bookings";
+import { bookingOptions, confirmBooking, createBooking, ownerOverview } from "@/modules/bookings";
 import { hashPassword, passwordProblem, setOwnerPassword } from "../../scripts/owner-set-password.mjs";
 import { bookingGuard, randomPhone } from "./support";
 
@@ -28,9 +28,9 @@ async function signIn(): Promise<string> {
   return result.data.token;
 }
 
-async function newBooking(): Promise<string> {
+async function newBooking(time = "11:00"): Promise<string> {
   const result = await createBooking(
-    { serviceId: SERVICE_ID, location: "studio", date: "2026-11-12", time: "11:00", name: "Test Klient", phone: randomPhone(), formToken: randomUUID() },
+    { serviceId: SERVICE_ID, location: "studio", date: "2026-11-12", time, name: "Test Klient", phone: randomPhone(), formToken: randomUUID() },
     () => NOW, await bookingGuard());
   if (!result.ok) throw new Error(result.error);
   return result.data.id;
@@ -180,7 +180,7 @@ describe("owner operations", () => {
   test("Z-2/AK1 without a valid login the list and confirmation return an error and change nothing", async () => {
     const id = await newBooking();
     for (const token of [undefined, "", "made-up-token"]) {
-      expect(await listBookings(token)).toEqual({ ok: false, error: "NOT_LOGGED_IN" });
+      expect(await ownerOverview(token, {})).toEqual({ ok: false, error: "NOT_LOGGED_IN" });
       expect(await confirmBooking(token, id)).toEqual({ ok: false, error: "NOT_LOGGED_IN" });
     }
     const [booking] = await rows(sql`select status from bookings where id = ${id}`);
@@ -193,7 +193,7 @@ describe("owner operations", () => {
   const OPERATIONS = {
     bookingOptions: "client reads the free times",
     createBooking: "client creates a new booking",
-    listBookings: "owner reads (Z-2/AK1)",
+    ownerOverview: "owner reads (Z-2/AK1)",
     confirmBooking: "owner changes an existing booking",
   } as const;
   const CHANGES_EXISTING = {
@@ -221,8 +221,8 @@ describe("owner operations", () => {
 
   test("M-2/AK1 the owner sees bookings with their status", async () => {
     const id = await newBooking();
-    const result = await listBookings(await signIn());
-    expect(result.ok && result.data.find((b) => b.id === id)).toMatchObject({ customerName: "Test Klient", status: "pending" });
+    const result = await ownerOverview(await signIn(), { view: "week", date: "2026-11-12" });
+    expect(result.ok && result.data.bookings.find((b) => b.id === id)).toMatchObject({ customerName: "Test Klient", status: "pending" });
   });
 
   test("M-3/AK1 L-1/AK2 confirming a pending booking sets it confirmed and writes who, before and after", async () => {
@@ -249,5 +249,98 @@ describe("owner operations", () => {
     const token = await signIn();
     expect(await confirmBooking(token, randomUUID())).toEqual({ ok: false, error: "BOOKING_NOT_FOUND" });
     expect(await confirmBooking(token, "not-a-uuid")).toEqual({ ok: false, error: "BOOKING_NOT_FOUND" });
+  });
+});
+
+describe("owner overview", () => {
+  // Rows written straight into the table: past days and a clock change, which the booking form cannot reach.
+  async function insertBooking(startsAt: string, endsAt: string, name: string, status = "pending") {
+    const [row] = await rows(sql`
+      insert into bookings (service_id, service_name, service_duration_minutes, service_price_czk, starts_at, ends_at,
+        customer_name, customer_phone, status, location, form_token)
+      values (${SERVICE_ID}, 'Test služba', 30, 500, ${startsAt}, ${endsAt}, ${name}, '777 000 002', ${status}, 'studio', ${randomUUID()})
+      returning id`);
+    return String(row.id);
+  }
+  const ids = (list: { id: string }[]) => list.map((b) => b.id);
+
+  test("M-1/AK1 the bar lists every pending booking whatever week is shown, oldest first; a confirmed one leaves it", async () => {
+    const later = await newBooking("13:00");
+    const earlier = await newBooking("11:00");
+    const token = await signIn();
+
+    const result = await ownerOverview(token, { view: "week", date: "2027-06-07" });
+    if (!result.ok) throw new Error(result.error);
+    const pending = ids(result.data.pending);
+    expect(pending.indexOf(earlier)).toBeGreaterThanOrEqual(0);
+    expect(pending.indexOf(earlier)).toBeLessThan(pending.indexOf(later));
+    expect(result.data.bookings.map((b) => b.id)).not.toContain(earlier);
+    expect(result.data.pending.every((b) => b.status === "pending")).toBe(true);
+
+    await confirmBooking(token, earlier);
+    const after = await ownerOverview(token, { view: "week", date: "2027-06-07" });
+    expect(after.ok && ids(after.data.pending)).not.toContain(earlier);
+    expect(after.ok && ids(after.data.pending)).toContain(later);
+  });
+
+  test("M-2/AK3 the week runs Monday to Sunday with bookings of every state and the blocks; the day view shows one day", async () => {
+    const pending = await newBooking("11:00");
+    const cancelled = await newBooking("13:00");
+    await getDb().execute(sql`update bookings set status = 'cancelled' where id = ${cancelled}`);
+    const [block] = await rows(sql`insert into blocks (starts_at, ends_at) values ('2026-11-12T14:00:00+01:00', '2026-11-12T15:00:00+01:00') returning id`);
+    try {
+      const token = await signIn();
+      const week = await ownerOverview(token, { view: "week", date: "2026-11-12" });
+      if (!week.ok) throw new Error(week.error);
+      expect(week.data.days).toEqual(["2026-11-09", "2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13", "2026-11-14", "2026-11-15"]);
+      expect(week.data).toMatchObject({ view: "week", previous: "2026-11-02", next: "2026-11-16" });
+      expect(week.data.bookings.filter((b) => [pending, cancelled].includes(b.id)).map((b) => b.status)).toEqual(["pending", "cancelled"]);
+      expect(week.data.blocks).toContainEqual({ startsAt: new Date("2026-11-12T13:00:00Z"), endsAt: new Date("2026-11-12T14:00:00Z") });
+
+      const day = await ownerOverview(token, { view: "day", date: "2026-11-13" });
+      if (!day.ok) throw new Error(day.error);
+      expect(day.data).toMatchObject({ view: "day", days: ["2026-11-13"], previous: "2026-11-12", next: "2026-11-14" });
+      expect(ids(day.data.bookings)).not.toContain(pending);
+
+      // An unknown view means the week, an unknown day means today in Prague.
+      const fallback = await ownerOverview(token, { view: "měsíc", date: "2026-02-30" }, () => new Date("2026-11-12T10:00:00Z"));
+      expect(fallback.ok && fallback.data.days[0]).toBe("2026-11-09");
+    } finally {
+      await getDb().execute(sql`delete from blocks where id = ${String(block.id)}`);
+    }
+  });
+
+  test("M-2/AK3 the days of a clock change are whole Prague days: 25 hours on 2026-10-25", async () => {
+    // 00:30 on Sunday is still summer time (UTC+2), 23:00 is winter time (UTC+1); 00:30 on Monday is the next week.
+    const name = `Prehled ${randomUUID().slice(0, 8)}`;
+    const early = await insertBooking("2026-10-25T00:30:00+02:00", "2026-10-25T01:00:00+02:00", name);
+    const late = await insertBooking("2026-10-25T23:00:00+01:00", "2026-10-25T23:30:00+01:00", name);
+    const monday = await insertBooking("2026-10-26T00:30:00+01:00", "2026-10-26T01:00:00+01:00", name);
+    try {
+      const token = await signIn();
+      for (const view of ["week", "day"]) {
+        const result = await ownerOverview(token, { view, date: "2026-10-25" });
+        if (!result.ok) throw new Error(result.error);
+        expect(ids(result.data.bookings).filter((id) => [early, late, monday].includes(id)), view).toEqual([early, late]);
+      }
+      const next = await ownerOverview(token, { view: "day", date: "2026-10-26" });
+      expect(next.ok && ids(next.data.bookings).filter((id) => [early, late, monday].includes(id))).toEqual([monday]);
+    } finally {
+      await getDb().execute(sql`delete from bookings where customer_name = ${name}`);
+    }
+  });
+
+  test("R-17/AK1 a pending booking whose time has passed stays pending and stays in the bar", async () => {
+    const name = `Minula ${randomUUID().slice(0, 8)}`;
+    const past = await insertBooking("2026-10-26T09:00:00+01:00", "2026-10-26T10:00:00+01:00", name);
+    try {
+      // Reading the offer and the overview long after the time changes nothing (no automatic cancelling).
+      await bookingOptions(SERVICE_ID, "studio", undefined, new Date("2026-12-01T10:00:00Z"));
+      const result = await ownerOverview(await signIn(), {}, () => new Date("2026-12-01T10:00:00Z"));
+      expect(result.ok && result.data.pending.find((b) => b.id === past)).toMatchObject({ status: "pending" });
+      expect(await rows(sql`select status from bookings where id = ${past}`)).toEqual([{ status: "pending" }]);
+    } finally {
+      await getDb().execute(sql`delete from bookings where customer_name = ${name}`);
+    }
   });
 });

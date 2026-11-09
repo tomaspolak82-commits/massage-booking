@@ -9,7 +9,8 @@ import { type AvailabilitySettings, getAvailabilitySettings, listBlocks } from "
 import { fail, ok, type Result } from "@/shared/result";
 import {
   type BookingError,
-  type BookingListItem,
+  type OwnerBooking,
+  type OwnerOverview,
   type BookingOptions,
   BookingLocation,
   type BookingStatus,
@@ -25,13 +26,15 @@ import {
   findOccupying,
   findStatus,
   insertPending,
-  listAll,
+  listPending,
+  listTouching,
   lockBookingWrites,
   withTransaction,
 } from "./db/repository";
 import { bookableDays, checkStart, type DayInput, freeStarts, type Location } from "./domain/availability";
+import { addDays, overviewDays } from "./domain/calendar";
 import { normalizePhone, phoneLimitReached } from "./domain/phone";
-import { pragueToUtc } from "./domain/prague-time";
+import { pragueDate, pragueToUtc } from "./domain/prague-time";
 
 const DAY_MS = 86_400_000;
 
@@ -189,12 +192,45 @@ function checkBookingInput(input: unknown): Result<CheckedInput, BookingError> {
   return ok({ ...rest, phone: normalizePhone(phone), address: customerAddress, note: note ? note : null });
 }
 
-// Owner sees the bookings (spec M-2/AK1, phase 2: a bare list). The login is checked here, on the server (Z-2).
-export async function listBookings(sessionToken: string | undefined): Promise<Result<BookingListItem[], "NOT_LOGGED_IN">> {
+const OverviewQuery = z.object({ view: z.enum(["day", "week"]).catch("week"), date: z.iso.date().optional().catch(undefined) });
+
+// The owner's overview (spec M-1/AK1, M-2/AK3, R-17/AK1): the pending bar and one day or week. The login is checked
+// here, on the server (Z-2). An unknown view means the week, an unknown or missing day means today in Prague.
+export async function ownerOverview(
+  sessionToken: string | undefined,
+  query: { view?: string; date?: string },
+  clock: () => Date = () => new Date(),
+): Promise<Result<OwnerOverview, "NOT_LOGGED_IN">> {
   const owner = await requireOwner(sessionToken);
   if (!owner.ok) return fail(owner.error);
-  const rows = await listAll();
-  return ok(rows.map((row) => ({ ...row, status: row.status as BookingStatus })));
+  const { view, date } = OverviewQuery.parse(query);
+  const days = overviewDays(date ?? pragueDate(clock()), view);
+  const first = days[0];
+  const last = days[days.length - 1];
+  // Midnight to midnight in Prague, so a day of 23 or 25 hours (clock change) is covered whole (R-16).
+  const from = pragueToUtc(first, "00:00");
+  const to = pragueToUtc(addDays(last, 1), "00:00");
+  const step = days.length;
+
+  return withTransaction(async (tx) => {
+    const booking = (row: Awaited<ReturnType<typeof listPending>>[number]): OwnerBooking => ({
+      ...row,
+      location: row.location as Location,
+      status: row.status as BookingStatus,
+    });
+    const pending = (await listPending(tx)).map(booking);
+    const bookings = (await listTouching(tx, from, to)).map(booking);
+    const blocks = await listBlocks(tx, from, to);
+    return ok({
+      view,
+      days,
+      previous: addDays(first, -step),
+      next: addDays(first, step),
+      pending,
+      bookings,
+      blocks: blocks.ok ? blocks.data : [],
+    });
+  });
 }
 
 // Owner confirms a pending booking (spec M-3/AK1, M-3/AK4, L-1/AK2). Two confirmations at the same time:

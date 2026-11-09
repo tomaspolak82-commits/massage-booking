@@ -19,3 +19,16 @@ export function formatDateTime(instant: Date): string {
 export function formatDay(isoDay: string): string {
   return day.format(new Date(`${isoDay}T12:00:00Z`));
 }
+
+const time = new Intl.DateTimeFormat("cs-CZ", { timeZone: "Europe/Prague", hour: "2-digit", minute: "2-digit" });
+const pragueDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Prague", year: "numeric", month: "2-digit", day: "2-digit" });
+
+// Prague wall-clock time "10:00" of an instant (spec R-16).
+export function formatTime(instant: Date): string {
+  return time.format(instant);
+}
+
+// Prague calendar day "YYYY-MM-DD" of an instant, to place bookings under the days of the overview (M-2/AK3).
+export function pragueDayOf(instant: Date): string {
+  return pragueDay.format(instant);
+}
