@@ -6,8 +6,8 @@ Data jsou jen vymyšlená.
 
 ## Navázat
 
-- Stav (2026-11-09): fáze 1–4 uzavřené; fáze 5 kroky 1–5 hotové, úklid testovacích pomocníků podle odpovědí 60–61 hotový (`tests/integration/support.ts`, A-21) (kritéria a rozhodnutí 50–59 ve spec; krok 2 dokumentace; krok 3 migrace 0010 s místy, adresou, poznámkou a jednotným telefonem; krok 4 limit rezervací na telefon, migrace 0011; krok 5 modul protection s ALTCHA a limitem na IP, migrace 0012). Na GitHubu je i úklid (`421563f`), ale produkce na https://massage-booking-psi.vercel.app je vrácená na `04c049b` (Vercel nasazuje `main` sám; vrácení zrušit až v kroku 10, decisions.md 2026-11-09). Migrace 0010–0012 na Neon pustit až s nasazením (krok 9–10).
-- Další krok: fáze 5, krok 6 (klientský formulář s widgetem ALTCHA). Do kroku 6 rezervace v prohlížeči nefungují. Otázky číslovat od 62. Podrobnosti v `docs/plany/plan-phase-5.md`, část „Kde navázat“.
+- Stav (2026-11-09): fáze 1–4 uzavřené; fáze 5 kroky 1–6 hotové (krok 6 klientský formulář s ALTCHA, jen lokálně), úklid testovacích pomocníků podle odpovědí 60–61 hotový (`tests/integration/support.ts`, A-21) (kritéria a rozhodnutí 50–59 ve spec; krok 2 dokumentace; krok 3 migrace 0010 s místy, adresou, poznámkou a jednotným telefonem; krok 4 limit rezervací na telefon, migrace 0011; krok 5 modul protection s ALTCHA a limitem na IP, migrace 0012). Na GitHubu je i úklid (`421563f`), ale produkce na https://massage-booking-psi.vercel.app je vrácená na `04c049b` (Vercel nasazuje `main` sám; vrácení zrušit až v kroku 10, decisions.md 2026-11-09). Migrace 0010–0012 na Neon pustit až s nasazením (krok 9–10).
+- Další krok: fáze 5, krok 7 (R-10, R-11, R-12). Otevřené otázky 62 (`log.test.ts`) a 64 (popisek „U klienta“); další číslovat od 65. Podrobnosti v `docs/plany/plan-phase-5.md`, část „Kde navázat“.
 - Spustit z: `C:\git\massage-booking`
 
 ## Spuštění (Windows, PowerShell)

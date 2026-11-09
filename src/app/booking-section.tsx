@@ -1,15 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { bookingOptions } from "@/modules/bookings";
 import { listActiveServices } from "@/modules/services";
+import { getContactPhone } from "@/modules/settings";
 import { texts } from "@/texts/cs";
-import { BookingForm } from "./booking-form";
+import { BookingForm, type Place } from "./booking-form";
 import { formatDay } from "./format";
 
-export type BookingQuery = { sluzba?: string | string[]; den?: string | string[] };
+export type BookingQuery = { sluzba?: string | string[]; den?: string | string[]; misto?: string | string[] };
 const single = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
-const STUDIO = "studio";
+const PLACES: readonly Place[] = ["studio", "client_home"];
+const isPlace = (value: string | undefined): value is Place => PLACES.some((place) => place === value);
 
-// Read at request time: services, the free times of the chosen day and a new form token (spec F-1, F-3, F-6/AK3).
+// Read at request time: services, the free times of the chosen place and day, the contact phone and a new form token
+// (spec F-1 to F-3, F-6/AK3).
 export async function BookingSection({ searchParams }: { searchParams: Promise<BookingQuery> }) {
   const query = await searchParams;
   const services = await listActiveServices();
@@ -17,10 +20,15 @@ export async function BookingSection({ searchParams }: { searchParams: Promise<B
 
   const wanted = single(query.sluzba);
   const service = services.data.find((s) => s.id === wanted) ?? services.data[0];
-  // Until the client form gets the choice of place (plan phase 5, step 6), the offer is for our place.
-  const options = await bookingOptions(service.id, STUDIO, single(query.den), new Date());
+  // No place chosen yet (F-2/AK1, question 51): no times are offered. The offer for our place is read only for the
+  // list of days, which does not depend on the place; its times are not used and never leave the server.
+  const wantedPlace = single(query.misto);
+  const place = isPlace(wantedPlace) ? wantedPlace : undefined;
+  const options = await bookingOptions(service.id, place ?? "studio", single(query.den), new Date());
   if (!options.ok) return <p>{texts.booking.noServices}</p>;
   const { days, date, times } = options.data;
+  const contact = await getContactPhone();
+  if (!contact.ok) return <p>{texts.booking.noServices}</p>; // never: the migration inserts the row
   const t = texts.booking;
 
   return (
@@ -41,8 +49,16 @@ export async function BookingSection({ searchParams }: { searchParams: Promise<B
       </section>
       <section aria-labelledby="booking-heading">
         <h2 id="booking-heading">{t.heading}</h2>
-        {/* Choosing the service and day reloads the page with them in the address; works without JavaScript. */}
+        {/* Choosing the place, service and day reloads the page with them in the address; works without JavaScript. */}
         <form method="get" action="/">
+          <fieldset>
+            <legend>{t.place}</legend>
+            {PLACES.map((p) => (
+              <label key={p}>
+                <input type="radio" name="misto" value={p} required defaultChecked={p === place} /> {t.places[p]}
+              </label>
+            ))}
+          </fieldset>
           <p>
             <label htmlFor="sluzba">{t.service}</label>
             <select id="sluzba" name="sluzba" defaultValue={service.id}>
@@ -65,8 +81,20 @@ export async function BookingSection({ searchParams }: { searchParams: Promise<B
           </p>
           <button type="submit">{t.showTimes}</button>
         </form>
-        {/* key: a new day or service starts a fresh form (no stale error or chosen time). */}
-        <BookingForm key={`${service.id}/${date}`} serviceId={service.id} date={date} times={times} formToken={randomUUID()} />
+        {/* key: a new place, day or service starts a fresh form (no stale error or chosen time). */}
+        {place ? (
+          <BookingForm
+            key={`${service.id}/${place}/${date}`}
+            serviceId={service.id}
+            place={place}
+            date={date}
+            times={times}
+            formToken={randomUUID()}
+            contactPhone={contact.data}
+          />
+        ) : (
+          <p>{t.choosePlace}</p>
+        )}
       </section>
     </>
   );

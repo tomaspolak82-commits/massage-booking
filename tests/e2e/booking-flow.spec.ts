@@ -49,9 +49,9 @@ async function openDayWithFreeTime(page: Page): Promise<string> {
   await page.goto("/");
   const days = await page.getByLabel("Den").locator("option").evaluateAll((options) => options.map((o) => (o as HTMLOptionElement).value));
   for (const day of days.slice(0, 10)) {
-    await page.goto(`/?den=${day}`);
+    await page.goto(`/?misto=studio&den=${day}`);
     // Wait until the day's answer is shown (free times or the "no free time" sentence); count() itself does not wait.
-    const firstTime = page.getByRole("radio").first();
+    const firstTime = page.getByRole("group", { name: "Čas" }).getByRole("radio").first();
     await expect(firstTime.or(page.getByText("V tento den není volný termín."))).toBeVisible();
     if (await firstTime.isVisible()) return day;
   }
@@ -132,16 +132,16 @@ test("F-3/AK1 R-01/AK1 the client sees only free times of the chosen day; a book
   await page.getByRole("button", { name: "Odeslat rezervaci" }).click();
   await expect(page.getByTestId("confirmation")).toBeVisible();
 
-  await page.goto(`/?den=${chosen.day}`);
+  await page.goto(`/?misto=studio&den=${chosen.day}`);
   await expect(page.getByRole("group", { name: "Čas" })).toBeVisible();
   await expect(page.getByRole("radio", { name: chosen.time })).toHaveCount(0);
 
   // a closed day (the first Saturday among the offered days) shows no time at all
   const days = await page.getByLabel("Den").locator("option").evaluateAll((options) => options.map((o) => (o as HTMLOptionElement).value));
   const saturday = days.find((day) => new Date(`${day}T12:00:00Z`).getUTCDay() === 6);
-  await page.goto(`/?den=${saturday}`);
+  await page.goto(`/?misto=studio&den=${saturday}`);
   await expect(page.getByText("V tento den není volný termín.")).toBeVisible();
-  await expect(page.getByRole("radio")).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Čas" }).getByRole("radio")).toHaveCount(0);
 });
 
 // Foreign Origin, Origin "null" and no Origin at all (spec Z-3/AK1).

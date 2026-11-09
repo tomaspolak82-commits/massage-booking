@@ -14,13 +14,30 @@ import { SESSION_COOKIE } from "./session";
 
 // Every export of this file is a server action, i.e. a public endpoint: only the actions themselves live here.
 
+// What the client typed, sent back with an error so the form shows it again instead of empty fields (F-4/AK2).
+// Only the client's own values: nothing from the database (R-12).
+type SubmittedValues = { time: string; name: string; phone: string; address: string; note: string };
+
 export type BookingState =
   | { status: "idle" }
-  | { status: "error"; code: ErrorCode }
+  | { status: "error"; code: ErrorCode; values: SubmittedValues }
   | { status: "saved"; summary: { serviceName: string; when: string; name: string; phone: string }; contactPhone: string };
 
+const MAX_ECHO_LENGTH = 1_000;
+const field = (form: FormData, name: string) => {
+  const value = form.get(name);
+  return typeof value === "string" ? value.slice(0, MAX_ECHO_LENGTH) : "";
+};
+
 export async function createBookingAction(_previous: BookingState, form: FormData): Promise<BookingState> {
-  if (!(await isFromThisSite())) return { status: "error", code: "FOREIGN_REQUEST" };
+  const values: SubmittedValues = {
+    time: field(form, "time"),
+    name: field(form, "name"),
+    phone: field(form, "phone"),
+    address: field(form, "address"),
+    note: field(form, "note"),
+  };
+  if (!(await isFromThisSite())) return { status: "error", code: "FOREIGN_REQUEST", values };
   try {
     const result = await createBooking(
       {
@@ -39,16 +56,16 @@ export async function createBookingAction(_previous: BookingState, form: FormDat
       // Protection against robots (R-18): the widget sends its solution as the field "altcha".
       { altcha: form.get("altcha"), clientKey: await clientAddress() },
     );
-    if (!result.ok) return { status: "error", code: result.error };
+    if (!result.ok) return { status: "error", code: result.error, values };
     const { serviceName, startsAt, customerName, customerPhone } = result.data;
     // The number clients call to cancel is a setting the owner can change (spec M-8/AK4).
     const contact = await getContactPhone();
     const summary = { serviceName, when: formatDateTime(startsAt), name: customerName, phone: customerPhone };
-    if (!contact.ok) return { status: "error", code: "UNEXPECTED" }; // never: the migration inserts the row
+    if (!contact.ok) return { status: "error", code: "UNEXPECTED", values }; // never: the migration inserts the row
     return { status: "saved", summary, contactPhone: contact.data };
   } catch (error) {
     logError("OPERATION_FAILED", "bookings.create", error);
-    return { status: "error", code: "UNEXPECTED" };
+    return { status: "error", code: "UNEXPECTED", values };
   }
 }
 

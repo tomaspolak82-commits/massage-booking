@@ -163,7 +163,7 @@ test("M-8/AK1 M-8/AK2 changed working hours show in the client's offer; a closed
   await day.getByLabel("Do").fill("18:00");
   await schedule.getByRole("button", { name: "Uložit" }).click();
   await expect(schedule.getByRole("status")).toContainText("Uloženo.");
-  await page.goto(`/?den=${wednesday}`);
+  await page.goto(`/?misto=studio&den=${wednesday}`);
   const times = page.getByRole("group", { name: "Čas" }).getByRole("radio");
   await expect(times.first()).toHaveAttribute("value", "10:00");
   await expect(times.last()).toHaveAttribute("value", "17:00");
@@ -172,9 +172,9 @@ test("M-8/AK1 M-8/AK2 changed working hours show in the client's offer; a closed
   await page.getByRole("form", { name: "Pracovní doba" }).getByRole("group", { name: "Středa" }).getByLabel("Zavřeno").check();
   await page.getByRole("form", { name: "Pracovní doba" }).getByRole("button", { name: "Uložit" }).click();
   await expect(page.getByRole("form", { name: "Pracovní doba" }).getByRole("status")).toContainText("Uloženo.");
-  await page.goto(`/?den=${wednesday}`);
+  await page.goto(`/?misto=studio&den=${wednesday}`);
   await expect(page.getByText("V tento den není volný termín.")).toBeVisible();
-  await expect(page.getByRole("radio")).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Čas" }).getByRole("radio")).toHaveCount(0);
 });
 
 const scheduleRows = async () =>
@@ -231,8 +231,8 @@ test("M-8/AK6 a closed day keeps its working hours; unchecking Zavřeno brings t
   await schedule.getByRole("group", { name: "Středa" }).getByLabel("Zavřeno").check();
   await schedule.getByRole("button", { name: "Uložit" }).click();
   await expect(schedule.getByRole("status")).toContainText("Uloženo.");
-  await page.goto(`/?den=${wednesday}`);
-  await expect(page.getByRole("radio")).toHaveCount(0);
+  await page.goto(`/?misto=studio&den=${wednesday}`);
+  await expect(page.getByRole("group", { name: "Čas" }).getByRole("radio")).toHaveCount(0);
 
   await page.goto("/sprava/nastaveni");
   const day = page.getByRole("form", { name: "Pracovní doba" }).getByRole("group", { name: "Středa" });
@@ -242,7 +242,7 @@ test("M-8/AK6 a closed day keeps its working hours; unchecking Zavřeno brings t
   await day.getByLabel("Zavřeno").uncheck();
   await page.getByRole("form", { name: "Pracovní doba" }).getByRole("button", { name: "Uložit" }).click();
   await expect(page.getByRole("form", { name: "Pracovní doba" }).getByRole("status")).toContainText("Uloženo.");
-  await page.goto(`/?den=${wednesday}`);
+  await page.goto(`/?misto=studio&den=${wednesday}`);
   await expect(page.getByRole("group", { name: "Čas" }).getByRole("radio").first()).toHaveAttribute("value", "10:00");
 });
 
@@ -292,7 +292,7 @@ test("M-8/AK4 a changed contact phone shows on the booking confirmation", async 
   await expect(contact.getByRole("status")).toContainText("Uloženo.");
 
   const wednesday = await offeredWednesday(page);
-  await page.goto(`/?den=${wednesday}`);
+  await page.goto(`/?misto=studio&den=${wednesday}`);
   await page.getByRole("group", { name: "Čas" }).getByRole("radio").last().check();
   await page.getByLabel("Jméno a příjmení").fill(`E2E Nastavení ${randomUUID().slice(0, 8)}`);
   // Own phone per run: the limit per phone (R-06) counts the bookings of earlier runs in the test database.
