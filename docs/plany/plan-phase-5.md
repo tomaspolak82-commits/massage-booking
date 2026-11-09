@@ -27,6 +27,7 @@ Diagram: [plan-phase-5.html](plan-phase-5.html)
 - Úklid testů hotový (2026-11-09): body 1–6 výše. Odchylky: `check:architecture` prochází celé `tests/` (jinak by import supportu z `e2e/` nikdo neviděl) a A-7 proto povoluje databázi v `tests/` a `scripts/` (dřív se tam nekontrolovalo vůbec). Souběžná odeslání v `bookings` a `shared-availability` si obě ochrany připraví předem, aby začala současně. Další: krok 6. Otázky číslovat od 62.
 - **Mezi krokem 5 a 6 rezervace v prohlížeči nefungují** (ověřeno Playwrightem: 5 testů rezervace padá s hláškou `PROTECTION_UNAVAILABLE`, ostatních 19 prošlo). Krok 6 přidá widget, `src/app/api/altcha/route.ts`, testovací klíč pro server Playwrightu a náhodnou hlavičku `x-forwarded-for` na běh (jinak by testy v prohlížeči z jedné adresy narazily na limit 10 za hodinu). Pro `npm run dev` si Tomáš přidá `ALTCHA_HMAC_KEY` do `.env.local` (návod v kroku 6).
 - Pozor pro krok 6 a 8: `check:requirements -- --phase 5` už počítá R-08/AK1 a F-4/AK1 jako pokryté testy serveru, ale kontakt v chybové hlášce (R-08/AK1) a zobrazení adresy jen u „U klienta“ (F-4/AK1) ověří až test v prohlížeči v kroku 6/8. Další otázky číslovat od 60.
+- **Produkce vrácená na `04c049b` (2026-11-09).** Push `421563f` proti oddílu Commity nasadil kroky 3–5 bez migrací a klíče a web spadl; Tomáš produkci vrátil (Instant Rollback), web ověřen. Pushe teď produkci nemění. Krok 10: po migracích a klíči (krok 9) ve Vercelu zrušit vrácení („Undo rollback“) nebo nasazení povýšit do produkce, jinak se nový kód na web nedostane (decisions.md, 2026-11-09).
 - Dopady kroku 2 na další kroky: krok 5 musí odmítnout zadání bez `expiresAt` nebo s platností nad 10 min, krátký klíč, řešení z režimu `test` (`challenge: null`) a podepsat zadání vlastním `nonce` jako identitou; rozšířit P-3 a přidat A-20 do kontrol a trvalého testu. Krok 6: widget `auto: "onsubmit"`, zadání z `src/app/api/altcha/route.ts`, texty z `cs.ts` podle `statechange`, `humanInteractionSignature` vypnutý.
 
 ## Cíl
@@ -118,7 +119,7 @@ R-06 limit na telefon, R-08 český telefon, R-09 adresa jen u klienta, R-10 kli
 | 7 | R-10, R-11, R-12 | práce | Seznam operací `bookings`, selhání uložení s hláškou, kontrola dat stránky. | Testy R-10/AK1, R-11, R-12; commit |
 | 8 | Testy a kontrola | ověřování | Playwright lokálně, `--phase 5`, vložené chyby. | Vše zelené, vložené chyby chycené |
 | 9 | Klíč a databáze na internetu | čeká na Tomáše | Tomáš vygeneruje `ALTCHA_HMAC_KEY` a vloží ho do Vercelu; `npm run db:setup-deployed`. | Skript skončí ✔, proměnná ve Vercelu |
-| 10 | Push a nasazení | čeká na Tomáše | Push na „push“, CI, Vercel. | CI zelené, Vercel nasadil |
+| 10 | Push a nasazení | čeká na Tomáše | Push na „push“, CI, Vercel; zrušit vrácení produkce na `04c049b` (Undo rollback), jinak se nasazení na web nepřiřadí. | CI zelené, Vercel nasadil |
 | 11 | Ověření na internetu | čeká na Tomáše | Testy jen pro čtení; Tomáš udělá rezervaci u klienta s adresou a zkusí třetí rezervaci na stejný telefon. | Testy projdou, Tomáš potvrdí |
 | 12 | Review Codexem | ověřování | Ochrana, limit, únik dat (R-12), odchylky od spec, nadbytečný kód. | Žádný otevřený nález vysoké závažnosti |
 | 13 | Schválení fáze | hotovo | Shrnutí, důkazy, `--phase 5`. | Tomášovo OK, „Uzavřené fáze: 1, 2, 3, 4, 5.“ |
