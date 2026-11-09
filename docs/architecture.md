@@ -1,6 +1,6 @@
 # Architektura
 
-Stav: 2026-11-07 · Zdroj zásad: [spec.md](spec.md), kapitola 11 · Kontroly: `npm run check:architecture` (pravidla A-\*), `npm run check:structure` (S-\*), `npm run lint` (S-4)
+Stav: 2026-11-09 · Zdroj zásad: [spec.md](spec.md), kapitola 11 · Kontroly: `npm run check:architecture` (pravidla A-\*), `npm run check:structure` (S-\*), `npm run lint` (S-4)
 
 ## Hlavní zásada: povolujeme, ne zakazujeme
 
@@ -75,7 +75,10 @@ Typ `Result` a pomocné funkce `ok()` a `fail()` jsou v `src/shared/result.ts` (
 - `api.ts` smí ze `src/db` načíst jen typ `Tx`, a to jako `import type` (A-18): transakci předá dál, ale dotaz s ní nespustí. Na dotazy ji převádí jen `db/` vrstva funkcí `queries(tx)`.
 - Cizí klíč mezi tabulkami dvou modulů (rezervace → služba) je ve vlastní SQL migraci, ne ve schématu Drizzle, aby `db/schema.ts` nenačítal cizí tabulku (A-3).
 - Pravidla, která databáze neohlídá sama (mezery mezi masážemi, limit na telefon), se kontrolují uvnitř stejné transakce tak, aby neprošla ani dvě současná odeslání (spec R-01, R-06).
-- **Zámek dostupnosti (rozhodnuto 2026-11-07, plán fáze 4, T5):** každá změna, která mění, jaké časy jdou rezervovat (vytvoření rezervace, úprava, deaktivace a smazání služby, uložení rozvrhu a pravidel), si na začátku transakce vezme stejný zámek `lockAvailabilityWrites(tx)` ze `src/db/transaction.ts`. Je to infrastruktura (zámek, ne dotaz na tabulku), takže ho smí volat `db/repository.ts` každého modulu, aniž by moduly na sobě závisely (A-6). Pořadí v operaci: zámek → načtení → kontrola → změna a audit → konec transakce; izolace READ COMMITTED.
+- **Operace přes rezervace a nastavení (rozhodnuto 2026-11-09, plán fáze 6, T5, otázka 76):** uložení blokace a rozvrhu potřebuje vypsat dotčené rezervace (spec R-14, M-10). Nabízí je proto `bookings` (`addBlock`, `removeBlock`, `saveSchedule`): otevře transakci, vezme zámek dostupnosti, najde dotčené rezervace a uloží přes funkce `settings` s předanou transakcí (`addBlock(tx, …)`, `removeBlock(tx, …)`, `replaceSchedule(tx, …)`), které kontrolují vstup, zapisují do tabulek `settings` a jejich audit. Směr závislosti zůstává `bookings → settings`; `settings` rezervace nikdy nečte (A-6). Formulář rozvrhu volá `bookings`, samostatné uložení rozvrhu v `settings` nezůstane, aby neobcházelo upozornění.
+- **Auditní log a osobní údaje (rozhodnuto 2026-11-09, otázka 82):** záznamy rezervací nenesou jméno, telefon, adresu ani poznámku klienta, jen ID rezervace a neosobní údaje; změna osobního údaje jen jako název změněného pole. Výpis auditu (`app/`) si jména dohledá přes `bookings` podle ID záznamů na stránce; skládání dat dvou modulů pro zobrazení je úkol `app/`, ne modulu `audit` (A-3). Kontrola v databázi odmítne záznam `booking.*` s osobními údaji.
+- **Akce auditu** jsou uzavřený výčet v `audit/contracts.ts` a kontrola v databázi; nová akce = rozšíření výčtu, migrace a textu v `cs.ts` (test shodí akci bez textu, spec M-9/AK1).
+- **Zámek dostupnosti (rozhodnuto 2026-11-07, plán fáze 4, T5):** každá změna, která mění, jaké časy jdou rezervovat (vytvoření rezervace, úprava, deaktivace a smazání služby, uložení rozvrhu a pravidel; od fáze 6 i potvrzení, zrušení, úprava, smazání a ruční zápis rezervace, blokace a hromadné zrušení, plán fáze 6, T1), si na začátku transakce vezme stejný zámek `lockAvailabilityWrites(tx)` ze `src/db/transaction.ts`. Je to infrastruktura (zámek, ne dotaz na tabulku), takže ho smí volat `db/repository.ts` každého modulu, aniž by moduly na sobě závisely (A-6). Pořadí v operaci: zámek → načtení → kontrola → změna a audit → konec transakce; izolace READ COMMITTED.
 
 ## Prohlížeč a server
 
