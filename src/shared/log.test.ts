@@ -13,8 +13,11 @@ test("L-2/AK1 technical log keeps only allowed fields, never personal data, secr
 
   const output = spy.mock.calls.map((call) => call.join(" ")).join("\n");
   expect(JSON.parse(output)).toEqual({ level: "error", event: "OPERATION_FAILED", operation: "bookings.create", dbCode: "23505", id });
+  // The random id may contain "777" by chance (failed on 2026-11-09, question 62); the line above already checks it,
+  // so the planted values are looked for in the rest of the entry.
+  const withoutId = output.replace(id, "");
   for (const secret of ["Jana", "777", "tok_abc123", "hunter2", "postgres://", "db.example"]) {
-    expect(output).not.toContain(secret);
+    expect(withoutId).not.toContain(secret);
   }
 });
 
