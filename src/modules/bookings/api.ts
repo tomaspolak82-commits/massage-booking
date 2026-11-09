@@ -130,9 +130,8 @@ export async function createBooking(
     const client = { customerName: name, customerPhone: phone, customerAddress: address, note };
     const saved = await insertPending(tx, { serviceId, ...snapshot, startsAt, endsAt, ...client, location, formToken });
     if (!saved) throw new Error("booking with this form token appeared despite the write lock");
-    // Spent together with the booking: either both are stored, or neither (R-18/AK2).
-    const recorded = await recordSubmission(tx, solution.data, guard.clientKey, now);
-    if (!recorded.ok) throw new Error("ALTCHA solution was spent despite the write lock");
+    // The saved booking counts for the address; the solution was spent by admitSubmission above (R-18/AK2, AK3).
+    await recordSubmission(tx, guard.clientKey, now);
 
     await recordAudit(tx, {
       action: "booking.created",

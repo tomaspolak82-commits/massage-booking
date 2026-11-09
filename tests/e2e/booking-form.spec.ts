@@ -129,6 +129,24 @@ test("F-5/AK1 the robot check solves itself without a puzzle and shows that it i
   expect((await pool.query("select status from bookings where customer_name = $1", [name])).rows).toEqual([{ status: "pending" }]);
 });
 
+test("F-5/AK1 R-18/AK3 after a refused booking the corrected form is checked again and then saved", async ({ page }) => {
+  const [, , , , , day] = await lateWorkdays(page);
+  await page.goto(`/?misto=studio&den=${day}`);
+  await times(page).first().check();
+  const name = uniqueName();
+  await bookingForm(page).getByLabel("Jméno a příjmení").fill(name);
+  await bookingForm(page).getByLabel("Telefon").fill("12 345");
+  await bookingForm(page).getByRole("button", { name: "Odeslat rezervaci" }).click();
+  await expect(bookingForm(page).getByRole("alert")).toContainText("Telefon napište jako 9 číslic");
+
+  // The refused submission spent its solution (question 66): the widget computes a new one, the client sees it again.
+  await bookingForm(page).getByLabel("Telefon").fill(String(randomInt(700_000_000, 800_000_000)));
+  await bookingForm(page).getByRole("button", { name: "Odeslat rezervaci" }).click();
+  await expect(page.getByText("Ověřujeme, že formulář neposílá robot…")).toBeVisible();
+  await expect(page.getByTestId("confirmation")).toBeVisible();
+  expect((await pool.query("select status from bookings where customer_name = $1", [name])).rows).toEqual([{ status: "pending" }]);
+});
+
 // Makes the audit write fail for clients named "E2E Výpadek …" only, so saving is rolled back in the middle
 // (found by the planted bug "an error after saving shown as booking received", plan phase 5, step 8).
 const OUTAGE_TRIGGER = `

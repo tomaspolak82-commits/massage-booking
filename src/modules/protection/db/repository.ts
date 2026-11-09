@@ -5,12 +5,7 @@ import { bookingSubmissions, usedChallenges } from "./schema";
 // Every function runs inside the booking's transaction, after the availability lock: two submissions with the
 // same solution or from the same address see each other (R-18/AK2, R-18/AK3).
 
-export async function isUsed(tx: Tx, challengeId: string): Promise<boolean> {
-  const rows = await queries(tx).select({ id: usedChallenges.challengeId }).from(usedChallenges).where(eq(usedChallenges.challengeId, challengeId));
-  return rows.length > 0;
-}
-
-// Returns false when the solution was used meanwhile (the primary key refused it).
+// Spends the solution; returns false when it was spent already (the primary key refused it).
 export async function markUsed(tx: Tx, challengeId: string, expiresAt: Date): Promise<boolean> {
   const rows = await queries(tx)
     .insert(usedChallenges)

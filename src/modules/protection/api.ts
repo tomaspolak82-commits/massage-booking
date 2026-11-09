@@ -3,7 +3,7 @@ import { createChallenge, pbkdf2, verifySolution } from "altcha/lib";
 import type { Tx } from "@/db/transaction";
 import { fail, ok, type Result } from "@/shared/result";
 import { AltchaPayload, type ProtectionError, type VerifiedSolution } from "./contracts";
-import { addSaved, countSavedSince, forgetOld, isUsed, markUsed } from "./db/repository";
+import { addSaved, countSavedSince, forgetOld, markUsed } from "./db/repository";
 import { CHALLENGE_LIFETIME_MS, expiryAcceptable, IP_WINDOW_MS, ipLimitReached, MIN_KEY_LENGTH } from "./domain/rules";
 
 const { deriveKey } = pbkdf2;
@@ -65,22 +65,23 @@ export async function checkSolution(payload: unknown): Promise<Result<VerifiedSo
   return ok({ challengeId: challenge.parameters.nonce, expiresAt: new Date(challenge.parameters.expiresAt * 1000) });
 }
 
-// Under the booking lock: the solution is still unused and the address has room for one more booking (R-18).
+// Under the booking lock: the solution is spent and the address has room for one more booking (R-18).
+// Every submission that gets this far spends its solution, also one the booking rules refuse afterwards: each new
+// submission needs a new proof of work, so one solution cannot be used to try taken times or phones (R-18/AK3,
+// question 66). The transaction commits a refused booking too, so the spent solution stays spent; only an error
+// (an outage) rolls it back together with everything else.
 export async function admitSubmission(tx: Tx, solution: VerifiedSolution, clientKey: string, now: Date): Promise<Result<null, ProtectionError>> {
   // Checked again under the lock, on the real clock like the library: the solution may have expired while this
   // submission waited, and another booking may have removed its "used" row as expired meanwhile (Codex 2026-11-09).
   if (solution.expiresAt.getTime() <= Date.now()) return fail("BOT_CHECK_FAILED");
-  if (await isUsed(tx, solution.challengeId)) return fail("BOT_CHECK_USED");
+  if (!(await markUsed(tx, solution.challengeId, solution.expiresAt))) return fail("BOT_CHECK_USED");
   const saved = await countSavedSince(tx, clientKey, new Date(now.getTime() - IP_WINDOW_MS));
   if (ipLimitReached(saved)) return fail("IP_LIMIT");
   return ok(null);
 }
 
-// In the same transaction as the booking: the solution is spent and the booking counts for the address. A refused
-// booking spends nothing, so the client can send the corrected form with the same solution (R-18/AK3).
-export async function recordSubmission(tx: Tx, solution: VerifiedSolution, clientKey: string, now: Date): Promise<Result<null, ProtectionError>> {
-  if (!(await markUsed(tx, solution.challengeId, solution.expiresAt))) return fail("BOT_CHECK_USED");
+// In the same transaction as the saved booking: it counts for the address (only saved bookings count, R-18/AK3).
+export async function recordSubmission(tx: Tx, clientKey: string, now: Date): Promise<void> {
   await addSaved(tx, clientKey, now);
   await forgetOld(tx, new Date(), new Date(now.getTime() - IP_WINDOW_MS));
-  return ok(null);
 }

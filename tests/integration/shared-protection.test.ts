@@ -133,10 +133,26 @@ describe("R-18/AK1 the server refuses a submission without a valid ALTCHA soluti
     expect(await code(send(form(), altcha))).toBe("PROTECTION_UNAVAILABLE");
   });
 
-  test("a refused booking does not spend the solution: the corrected form passes with the same one", async () => {
+  // Changed with the answer to question 66 (Tomáš 2026-11-09): every new submission needs a new proof of work, as
+  // R-18/AK3 says; before, a refused booking kept its solution and one solution could try taken times for 10 minutes.
+  test("R-18/AK3 a refused booking spends the solution too: the corrected form needs a new one", async () => {
     const altcha = encode(await solved());
-    expect(await code(send(form({ time: "08:00" }), altcha))).toBe("OUTSIDE_HOURS");
-    expect(await code(send(form(), altcha))).toBe("ok");
+    const refused = form({ time: "08:00" });
+    expect(await code(send(refused, altcha))).toBe("OUTSIDE_HOURS");
+    const corrected = { ...refused, time: "09:00" };
+    expect(await code(send(corrected, altcha))).toBe("BOT_CHECK_USED");
+    expect(await saved(corrected.formToken)).toBe(0);
+    expect(await code(send(corrected, encode(await solved())))).toBe("ok");
+  });
+
+  test("R-18/AK3 a submission refused by the address limit spends its solution as well", async () => {
+    const altcha = encode(await solved());
+    const address = `test-${randomUUID()}`;
+    await getDb().execute(
+      sql`insert into booking_submissions (client_key, saved_at) select ${address}, now() from generate_series(1, 10)`,
+    );
+    expect(await code(send(form(), altcha, address))).toBe("IP_LIMIT");
+    expect(await code(send(form(), altcha, `test-${randomUUID()}`))).toBe("BOT_CHECK_USED");
   });
 
   test("R-11/AK2 the same form sent again with a spent solution answers with the booking already saved", async () => {
