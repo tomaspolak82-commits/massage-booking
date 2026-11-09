@@ -87,4 +87,29 @@ export type OwnerOverview = {
   blocks: { startsAt: Date; endsAt: Date }[];
 };
 
-export type ConfirmError = "NOT_LOGGED_IN" | "BOOKING_NOT_FOUND" | "NOT_PENDING";
+// Who cancelled (spec Pojmy, M-3/AK5): on the client's wish, or the owner herself.
+export const CancelledBy = z.enum(["client", "owner"]);
+
+// Everything the owner's detail page shows (M-3). `version` goes along with every form of the page (M-3/AK8).
+export type OwnerBookingDetail = OwnerBooking & {
+  serviceDurationMinutes: number;
+  servicePriceCzk: number;
+  customerAddress: string | null;
+  note: string | null;
+  cancelledBy: "client" | "owner" | null;
+  source: "web" | "owner";
+  version: number;
+};
+
+export type ConfirmError =
+  | "NOT_LOGGED_IN"
+  | "BOOKING_NOT_FOUND"
+  | "NOT_PENDING"
+  | "STALE"; // the booking changed since the detail page was opened (M-3/AK8)
+
+export type CancelError =
+  | "NOT_LOGGED_IN"
+  | "BOOKING_NOT_FOUND"
+  | "CANCEL_REASON_MISSING" // neither "on the client's wish" nor "the owner herself" chosen (M-3/AK5)
+  | "ALREADY_CANCELLED"
+  | "STALE";

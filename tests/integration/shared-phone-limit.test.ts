@@ -50,7 +50,7 @@ const insertDirect = (phone: string, startsAt: string, endsAt: string, status = 
   getDb().execute(sql`insert into bookings (service_id, service_name, service_duration_minutes, service_price_czk, starts_at, ends_at,
       customer_name, customer_phone, status, form_token)
     values (${SERVICE_ID}, 'Klasická masáž zad', 60, 700, ${startsAt}, ${endsAt}, 'Test Limit', ${spaced(phone)}, ${status}, gen_random_uuid())`);
-const setStatus = (id: string, status: string) => getDb().execute(sql`update bookings set status = ${status} where id = ${id}`);
+const setStatus = (id: string, status: string) => getDb().execute(sql`update bookings set status = ${status}, cancelled_by = ${status === "cancelled" ? "owner" : null} where id = ${id}`);
 const bookingsOf = (phone: string) => rows(sql`select status from bookings where customer_phone = ${spaced(phone)} order by starts_at`);
 
 describe("R-06 limit of future web bookings per phone", () => {

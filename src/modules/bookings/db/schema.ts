@@ -29,6 +29,14 @@ export const bookings = pgTable(
     // One booking per form submission: a double click or a resent form saves nothing new (spec F-6/AK3).
     formToken: uuid("form_token").notNull().unique(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    // Who cancelled (spec Pojmy, M-3/AK5): client = on the client's wish, owner = the owner herself; set exactly
+    // when the booking is cancelled. The client never cancels through the web (R-10); the owner records the reason.
+    cancelledBy: text("cancelled_by"),
+    // Where the booking came from (spec Pojmy, R-06/AK5): web = the client's form, owner = written by the owner.
+    // Set when the booking is made, never changed. The default is the original path (the code always names it).
+    source: text("source").notNull().default("web"),
+    // Raised by every change; a form sent with an older version changes nothing (M-3/AK8, plan phase 6, T11).
+    version: integer("version").notNull().default(1),
   },
   (table) => [
     check("bookings_status_known", sql`${table.status} in ('pending', 'confirmed', 'cancelled')`),
@@ -42,5 +50,9 @@ export const bookings = pgTable(
     ),
     check("bookings_note_text", sql`${table.note} is null or (char_length(${table.note}) between 1 and 500 and ${table.note} !~ '^[[:space:]]|[[:space:]]$')`),
     check("bookings_ends_after_start", sql`${table.endsAt} > ${table.startsAt}`),
+    check("bookings_cancelled_by_known", sql`${table.cancelledBy} in ('client', 'owner')`),
+    check("bookings_cancelled_by_with_status", sql`(${table.status} = 'cancelled') = (${table.cancelledBy} is not null)`),
+    check("bookings_source_known", sql`${table.source} in ('web', 'owner')`),
+    check("bookings_version_positive", sql`${table.version} >= 1`),
   ],
 );

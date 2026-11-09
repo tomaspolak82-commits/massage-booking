@@ -164,6 +164,73 @@ test("M-1/AK1 M-2/AK2 M-2/AK3 the pending bar confirms a booking; the week and t
   expect(await bookingsNamed(name)).toEqual([{ status: "confirmed" }]);
 });
 
+const cancelledByOf = async (name: string) =>
+  (await pool.query("select status, cancelled_by from bookings where customer_name = $1", [name])).rows;
+
+test("M-3/AK2 M-3/AK5 from the detail the owner cancels on the client's wish; the time is offered to clients again", async ({ page }) => {
+  const name = uniqueName();
+  const chosen = await fillBooking(page, name);
+  await page.getByRole("button", { name: "Odeslat rezervaci" }).click();
+  await expect(page.getByTestId("confirmation")).toBeVisible();
+
+  await page.goto("/sprava");
+  await page.getByLabel("Heslo").fill(PASSWORD);
+  await page.getByRole("button", { name: "Přihlásit" }).click();
+  await expect(page.getByRole("button", { name: "Odhlásit" })).toBeVisible();
+  await page.goto(`/sprava?pohled=den&den=${chosen.day}`);
+  await page.getByTestId("booking-row").filter({ hasText: name }).getByRole("link", { name: `Detail: ${name}` }).click();
+
+  // With cacheComponents the overview stays in the page, hidden (docs/decisions.md): text and test-id locators
+  // look inside the detail only.
+  const detail = page.getByTestId("booking-detail");
+  await expect(page.getByRole("heading", { name: "Rezervace", exact: true })).toBeVisible();
+  await expect(detail.getByText(name)).toBeVisible();
+  await expect(detail.getByTestId("booking-status")).toHaveText("čeká na potvrzení");
+
+  // Nothing is chosen beforehand: without a reason the browser does not send the form and nothing changes.
+  const reasons = page.getByRole("group", { name: "Proč rušíte" });
+  await expect(reasons.getByRole("radio", { checked: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Zrušit rezervaci" }).click();
+  expect(await cancelledByOf(name)).toEqual([{ status: "pending", cancelled_by: null }]);
+
+  await reasons.getByLabel("Na přání klienta").check();
+  await page.getByRole("button", { name: "Zrušit rezervaci" }).click();
+  await expect(detail.getByTestId("booking-status")).toHaveText("zrušená");
+  await expect(detail.getByTestId("cancelled-by")).toContainText("zrušeno na přání klienta");
+  await expect(page.getByText("Zrušenou rezervaci nejde potvrdit ani upravit.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Potvrdit|Zrušit rezervaci/ })).toHaveCount(0);
+  expect(await cancelledByOf(name)).toEqual([{ status: "cancelled", cancelled_by: "client" }]);
+
+  await page.goto(`/?misto=studio&den=${chosen.day}`);
+  await expect(page.getByRole("group", { name: "Čas" }).getByRole("radio", { name: chosen.time })).toBeVisible();
+});
+
+test("M-3/AK8 a detail opened before the booking was confirmed elsewhere does not cancel it and shows the current state", async ({ page, context }) => {
+  const name = uniqueName();
+  await fillBooking(page, name);
+  await page.getByRole("button", { name: "Odeslat rezervaci" }).click();
+  await expect(page.getByTestId("confirmation")).toBeVisible();
+
+  await page.goto("/sprava");
+  await page.getByLabel("Heslo").fill(PASSWORD);
+  await page.getByRole("button", { name: "Přihlásit" }).click();
+  await page.getByTestId("pending-row").filter({ hasText: name }).getByRole("link", { name: `Detail: ${name}` }).click();
+  const status = page.getByTestId("booking-detail").getByTestId("booking-status");
+  await expect(status).toHaveText("čeká na potvrzení");
+
+  // A second tab of the same owner confirms the booking from the bar meanwhile.
+  const other = await context.newPage();
+  await other.goto("/sprava");
+  await other.getByTestId("pending-row").filter({ hasText: name }).getByRole("button", { name: `Potvrdit: ${name}` }).click();
+  await expect(other.getByTestId("pending-row").filter({ hasText: name })).toHaveCount(0);
+
+  await page.getByRole("group", { name: "Proč rušíte" }).getByLabel("Ruším já").check();
+  await page.getByRole("button", { name: "Zrušit rezervaci" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Rezervace se mezitím změnila" })).toBeVisible();
+  await expect(status).toHaveText("potvrzená");
+  expect(await cancelledByOf(name)).toEqual([{ status: "confirmed", cancelled_by: null }]);
+});
+
 test("F-3/AK1 R-01/AK1 the client sees only free times of the chosen day; a booked time disappears", async ({ page }) => {
   const chosen = await fillBooking(page, uniqueName());
   await expect(page.getByLabel("Den")).toHaveValue(chosen.day);

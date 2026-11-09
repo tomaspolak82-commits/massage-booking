@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cancelBooking, confirmBooking } from "@/modules/bookings";
 import { createService, deleteService, setServiceActive, updateService } from "@/modules/services";
 import { checkSchedule, type ScheduleDayError, saveContact, saveRules, saveSchedule } from "@/modules/settings";
 import { type LogOperation, logError } from "@/shared/log";
@@ -110,4 +111,28 @@ export async function saveRulesAction(_previous: AdminFormState, form: FormData)
 
 export async function saveContactAction(_previous: AdminFormState, form: FormData): Promise<AdminFormState> {
   return run("settings.save", "/sprava/nastaveni", form, (token) => saveContact(token, { phone: text(form, "phone") }));
+}
+
+// Detail of a booking (spec M-3). The version of the shown booking goes along (M-3/AK8). Whatever the result, the
+// owner's pages are read again, so after a refusal (changed meanwhile, already cancelled) the page shows the real state.
+const bookingPages = () => revalidatePath("/sprava", "layout");
+
+export async function confirmFromDetailAction(_previous: AdminFormState, form: FormData): Promise<AdminFormState> {
+  return run("bookings.manage", "/sprava", form, async (token) => {
+    const result = await confirmBooking(token, text(form, "bookingId"), Number(text(form, "version")));
+    bookingPages();
+    return result;
+  });
+}
+
+export async function cancelBookingAction(_previous: AdminFormState, form: FormData): Promise<AdminFormState> {
+  return run("bookings.manage", "/sprava", form, async (token) => {
+    const result = await cancelBooking(token, {
+      bookingId: text(form, "bookingId"),
+      version: text(form, "version"),
+      cancelledBy: form.get("cancelledBy") ?? undefined,
+    });
+    bookingPages();
+    return result;
+  });
 }

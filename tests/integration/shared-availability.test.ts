@@ -28,7 +28,7 @@ const offered = async (date = MONDAY) => {
   if (!options.ok) throw new Error(options.error);
   return options.data.times;
 };
-const setStatus = (id: string, status: string) => getDb().execute(sql`update bookings set status = ${status} where id = ${id}`);
+const setStatus = (id: string, status: string) => getDb().execute(sql`update bookings set status = ${status}, cancelled_by = ${status === "cancelled" ? "owner" : null} where id = ${id}`);
 const setHomePause = (minutes: number) => getDb().execute(sql`update booking_rules set home_pause_minutes = ${minutes}`);
 async function book(time: string, date = MONDAY): Promise<string> {
   const result = await createBooking(form(time, date), clock, await bookingGuard());
@@ -108,8 +108,8 @@ describe("occupied time in the database (R-01)", () => {
 
   test("R-01/AK6 the database refuses an overlapping booking even when the write bypasses the application", async () => {
     const insert = (from: string, to: string, status = "pending") =>
-      getDb().execute(sql`insert into bookings (service_id, service_name, service_duration_minutes, service_price_czk, starts_at, ends_at, customer_name, customer_phone, status, form_token)
-        values (${SERVICE_ID}, 'Klasická masáž zad', 60, 700, ${`2026-12-08 ${from}+01`}, ${`2026-12-08 ${to}+01`}, 'Mimo aplikaci', '777 000 111', ${status}, gen_random_uuid())`);
+      getDb().execute(sql`insert into bookings (service_id, service_name, service_duration_minutes, service_price_czk, starts_at, ends_at, customer_name, customer_phone, status, cancelled_by, form_token)
+        values (${SERVICE_ID}, 'Klasická masáž zad', 60, 700, ${`2026-12-08 ${from}+01`}, ${`2026-12-08 ${to}+01`}, 'Mimo aplikaci', '777 000 111', ${status}, ${status === "cancelled" ? "owner" : null}, gen_random_uuid())`);
     await insert("10:00", "11:00");
     // 23P01 = exclusion_violation (PostgreSQL error codes)
     await expect(insert("10:59", "12:00")).rejects.toMatchObject({ cause: { code: "23P01" } });

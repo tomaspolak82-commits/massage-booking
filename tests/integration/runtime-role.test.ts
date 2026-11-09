@@ -72,8 +72,9 @@ describe("restricted application role massage_runtime", () => {
       const statement = `with s as (insert into services (name, description, duration_minutes, price_czk)
           values ('Role test', 'Role test.', 60, 100) returning id),
         b as (insert into bookings (service_id, service_name, service_duration_minutes, service_price_czk, starts_at, ends_at,
-          customer_name, customer_phone, status, form_token)
-          select id, 'Role test', 60, 100, '2031-03-03 09:00+01', '2031-03-03 10:00+01', 'Role Test', '777 000 111', '${status}', gen_random_uuid() from s)
+          customer_name, customer_phone, status, cancelled_by, form_token)
+          select id, 'Role test', 60, 100, '2031-03-03 09:00+01', '2031-03-03 10:00+01', 'Role Test', '777 000 111', '${status}',
+            ${status === "cancelled" ? "'owner'" : "null"}, gen_random_uuid() from s)
         select id from s`;
       await client.query("begin");
       try {

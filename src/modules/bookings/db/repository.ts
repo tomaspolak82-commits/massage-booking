@@ -1,4 +1,4 @@
-import { and, asc, count, eq, gt, lt, ne } from "drizzle-orm";
+import { and, asc, count, eq, gt, lt, ne, sql } from "drizzle-orm";
 import { inTransaction, lockAvailabilityWrites, queries, type Tx } from "@/db/transaction";
 import { bookings } from "./schema";
 
@@ -67,7 +67,7 @@ type NewBooking = {
 export async function insertPending(tx: Tx, booking: NewBooking) {
   const rows = await queries(tx)
     .insert(bookings)
-    .values({ ...booking, status: "pending" })
+    .values({ ...booking, status: "pending", source: "web" })
     .onConflictDoNothing({ target: bookings.formToken })
     .returning(columns);
   return rows[0];
@@ -102,17 +102,50 @@ export function listPending(tx: Tx) {
     .orderBy(asc(bookings.startsAt), asc(bookings.id));
 }
 
-// The condition on status makes a second, parallel confirmation change nothing (M-3/AK4).
-export async function confirmPending(tx: Tx, id: string): Promise<boolean> {
+// Every change raises the version, so a form opened before it changes nothing (M-3/AK8, plan phase 6, T11).
+const nextVersion = sql`${bookings.version} + 1`;
+
+// The condition on status makes a second, parallel confirmation change nothing (M-3/AK4). With a version (from the
+// detail page) a booking changed since the page was opened is not confirmed either.
+export async function confirmPending(tx: Tx, id: string, version?: number): Promise<boolean> {
+  const sameVersion = version === undefined ? undefined : eq(bookings.version, version);
   const rows = await queries(tx)
     .update(bookings)
-    .set({ status: "confirmed" })
-    .where(and(eq(bookings.id, id), eq(bookings.status, "pending")))
+    .set({ status: "confirmed", version: nextVersion })
+    .where(and(eq(bookings.id, id), eq(bookings.status, "pending"), sameVersion))
     .returning({ id: bookings.id });
   return rows.length === 1;
 }
 
-export async function findStatus(tx: Tx, id: string): Promise<string | undefined> {
-  const rows = await queries(tx).select({ status: bookings.status }).from(bookings).where(eq(bookings.id, id));
-  return rows[0]?.status;
+export async function findState(tx: Tx, id: string): Promise<{ status: string; version: number } | undefined> {
+  const rows = await queries(tx).select({ status: bookings.status, version: bookings.version }).from(bookings).where(eq(bookings.id, id));
+  return rows[0];
+}
+
+// Everything the owner's detail page shows (M-3).
+export async function findDetail(tx: Tx, id: string) {
+  const rows = await queries(tx)
+    .select({
+      ...overviewColumns,
+      serviceDurationMinutes: bookings.serviceDurationMinutes,
+      servicePriceCzk: bookings.servicePriceCzk,
+      customerAddress: bookings.customerAddress,
+      note: bookings.note,
+      cancelledBy: bookings.cancelledBy,
+      source: bookings.source,
+      version: bookings.version,
+    })
+    .from(bookings)
+    .where(eq(bookings.id, id));
+  return rows[0];
+}
+
+// Cancels a booking that is not cancelled yet and still has the given version (M-3/AK5, M-3/AK8).
+export async function cancel(tx: Tx, id: string, version: number, cancelledBy: "client" | "owner"): Promise<boolean> {
+  const rows = await queries(tx)
+    .update(bookings)
+    .set({ status: "cancelled", cancelledBy, version: nextVersion })
+    .where(and(eq(bookings.id, id), ne(bookings.status, "cancelled"), eq(bookings.version, version)))
+    .returning({ id: bookings.id });
+  return rows.length === 1;
 }

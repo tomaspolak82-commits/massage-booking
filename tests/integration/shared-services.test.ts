@@ -152,7 +152,7 @@ describe("owner manages services", () => {
     const used = await newService({ name: "Test správa použitá" });
     const booked = await book(used.id);
     if (!booked.ok) throw new Error(booked.error);
-    await getDb().execute(sql`update bookings set status = 'cancelled' where id = ${booked.data.id}`);
+    await getDb().execute(sql`update bookings set status = 'cancelled', cancelled_by = 'owner' where id = ${booked.data.id}`);
     expect(await deleteService(token, used.id)).toEqual({ ok: false, error: "SERVICE_IN_USE" });
     expect(await rows(sql`select 1 from services where id = ${used.id}`)).toHaveLength(1);
 

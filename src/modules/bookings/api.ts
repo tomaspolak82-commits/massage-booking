@@ -15,16 +15,21 @@ import {
   BookingLocation,
   type BookingStatus,
   type BookingSummary,
+  type CancelError,
+  CancelledBy,
   ClientAddress,
   type ConfirmError,
   CreateBookingInput,
+  type OwnerBookingDetail,
 } from "./contracts";
 import {
+  cancel,
   confirmPending,
   countFutureByPhone,
   findByFormToken,
+  findDetail,
   findOccupying,
-  findStatus,
+  findState,
   insertPending,
   listPending,
   listTouching,
@@ -233,22 +238,91 @@ export async function ownerOverview(
   });
 }
 
-// Owner confirms a pending booking (spec M-3/AK1, M-3/AK4, L-1/AK2). Two confirmations at the same time:
-// the second waits for the first row lock, then finds the booking no longer pending and writes nothing.
-export async function confirmBooking(sessionToken: string | undefined, bookingId: string): Promise<Result<null, ConfirmError>> {
+const BookingId = z.uuid();
+
+// Owner confirms a pending booking (spec M-3/AK1, M-3/AK4, L-1/AK2). Every owner's change of a booking runs under
+// the availability lock (plan phase 6, T1), so confirming, cancelling and editing one booking run one after another
+// (M-3/AK7). Two confirmations at the same time: the second finds the booking no longer pending and writes nothing.
+// From the detail page the version goes along: a booking changed since the page was opened is refused (M-3/AK8).
+export async function confirmBooking(sessionToken: string | undefined, bookingId: string, version?: number): Promise<Result<null, ConfirmError>> {
   const owner = await requireOwner(sessionToken);
   if (!owner.ok) return fail(owner.error);
-  if (!/^[0-9a-f-]{36}$/i.test(bookingId)) return fail("BOOKING_NOT_FOUND");
+  if (!BookingId.safeParse(bookingId).success) return fail("BOOKING_NOT_FOUND");
+  // A version that is not a whole number from 1 up cannot be any booking's version.
+  if (version !== undefined && !(Number.isInteger(version) && version >= 1)) return fail("STALE");
 
   return withTransaction(async (tx): Promise<Result<null, ConfirmError>> => {
-    const confirmed = await confirmPending(tx, bookingId);
-    if (!confirmed) return fail((await findStatus(tx, bookingId)) ? "NOT_PENDING" : "BOOKING_NOT_FOUND");
+    await lockBookingWrites(tx);
+    const confirmed = await confirmPending(tx, bookingId, version);
+    if (!confirmed) {
+      const state = await findState(tx, bookingId);
+      if (!state) return fail("BOOKING_NOT_FOUND");
+      return fail(state.status !== "pending" ? "NOT_PENDING" : "STALE");
+    }
     await recordAudit(tx, {
       action: "booking.confirmed",
       actor: "owner",
       entityId: bookingId,
       before: { status: "pending" },
       after: { status: "confirmed" },
+    });
+    return ok(null);
+  });
+}
+
+// The owner's detail of one booking (spec M-3). An unknown or malformed ID is BOOKING_NOT_FOUND.
+export async function bookingDetail(
+  sessionToken: string | undefined,
+  bookingId: string,
+): Promise<Result<OwnerBookingDetail, "NOT_LOGGED_IN" | "BOOKING_NOT_FOUND">> {
+  const owner = await requireOwner(sessionToken);
+  if (!owner.ok) return fail(owner.error);
+  if (!BookingId.safeParse(bookingId).success) return fail("BOOKING_NOT_FOUND");
+  return withTransaction(async (tx): Promise<Result<OwnerBookingDetail, "BOOKING_NOT_FOUND">> => {
+    const row = await findDetail(tx, bookingId);
+    if (!row) return fail("BOOKING_NOT_FOUND");
+    return ok({
+      ...row,
+      location: row.location as Location,
+      status: row.status as BookingStatus,
+      cancelledBy: row.cancelledBy as OwnerBookingDetail["cancelledBy"],
+      source: row.source as OwnerBookingDetail["source"],
+    });
+  });
+}
+
+const CancelInput = z.object({ bookingId: z.string(), version: z.coerce.number().int().min(1), cancelledBy: CancelledBy });
+
+// Owner cancels a booking (spec M-3/AK2, M-3/AK5): she says whether it is on the client's wish or her own decision.
+// Status, who cancelled and the audit entry are saved in one transaction. The time is offered again, because only
+// pending and confirmed bookings occupy time (R-01). A cancelled booking stays cancelled: nothing restores it (plan
+// phase 6, question 77). The audit entry has no personal data of the client (M-11/AK2).
+export async function cancelBooking(
+  sessionToken: string | undefined,
+  input: { bookingId: string; version: unknown; cancelledBy: unknown },
+): Promise<Result<null, CancelError>> {
+  const owner = await requireOwner(sessionToken);
+  if (!owner.ok) return fail(owner.error);
+  if (!BookingId.safeParse(input.bookingId).success) return fail("BOOKING_NOT_FOUND");
+  const parsed = CancelInput.safeParse(input);
+  if (!parsed.success) {
+    const fields = new Set(parsed.error.issues.map((issue) => issue.path[0]));
+    return fail(fields.has("cancelledBy") ? "CANCEL_REASON_MISSING" : "STALE");
+  }
+  const { bookingId, version, cancelledBy } = parsed.data;
+
+  return withTransaction(async (tx): Promise<Result<null, CancelError>> => {
+    await lockBookingWrites(tx);
+    const state = await findState(tx, bookingId);
+    if (!state) return fail("BOOKING_NOT_FOUND");
+    if (state.status === "cancelled") return fail("ALREADY_CANCELLED");
+    if (!(await cancel(tx, bookingId, version, cancelledBy))) return fail("STALE");
+    await recordAudit(tx, {
+      action: "booking.cancelled",
+      actor: "owner",
+      entityId: bookingId,
+      before: { status: state.status },
+      after: { status: "cancelled", cancelledBy },
     });
     return ok(null);
   });

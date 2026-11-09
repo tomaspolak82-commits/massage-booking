@@ -5,16 +5,10 @@ import { confirmAction, logoutAction } from "../actions";
 import { formatDateTime, formatDay, formatTime, pragueDayOf } from "../format";
 import { sessionToken } from "../session";
 import { AdminNav } from "./admin-nav";
+import { BookingStatus } from "./booking-status";
 import { LoginForm } from "./login-form";
 
 export type OverviewQuery = { pohled?: string; den?: string };
-
-// Every state has its own colour and always its text too, never colour alone (spec M-2/AK3, N-2).
-const STATUS_CLASS = {
-  pending: "bg-amber-100 text-amber-900",
-  confirmed: "bg-green-100 text-green-900",
-  cancelled: "bg-gray-100 text-gray-700 line-through",
-} as const;
 
 function ConfirmButton({ booking }: { booking: OwnerBooking }) {
   return (
@@ -27,11 +21,12 @@ function ConfirmButton({ booking }: { booking: OwnerBooking }) {
   );
 }
 
-function Status({ booking }: { booking: OwnerBooking }) {
+// Link to the booking's detail, where it can be cancelled (spec M-3).
+function DetailLink({ booking }: { booking: OwnerBooking }) {
   return (
-    <span className={STATUS_CLASS[booking.status]} data-testid="booking-status">
-      {texts.status[booking.status]}
-    </span>
+    <Link href={`/sprava/rezervace/${booking.id}`} aria-label={`${texts.admin.openDetail}: ${booking.customerName}`}>
+      {texts.admin.openDetail}
+    </Link>
   );
 }
 
@@ -62,7 +57,7 @@ export async function AdminSection({ searchParams }: { searchParams: Promise<Ove
             {pending.map((booking) => (
               <li key={booking.id} data-testid="pending-row">
                 {formatDateTime(booking.startsAt)} · {booking.serviceName} · {booking.customerName} · {booking.customerPhone}{" "}
-                <ConfirmButton booking={booking} />
+                <ConfirmButton booking={booking} /> <DetailLink booking={booking} />
               </li>
             ))}
           </ul>
@@ -108,8 +103,8 @@ export async function AdminSection({ searchParams }: { searchParams: Promise<Ove
                 {dayBookings.map((booking) => (
                   <li key={booking.id} data-testid="booking-row">
                     {formatTime(booking.startsAt)}–{formatTime(booking.endsAt)} · {booking.serviceName} · {t.places[booking.location]} ·{" "}
-                    {booking.customerName} · {booking.customerPhone} · <Status booking={booking} />
-                    {booking.status === "pending" && <ConfirmButton booking={booking} />}
+                    {booking.customerName} · {booking.customerPhone} · <BookingStatus status={booking.status} />
+                    {booking.status === "pending" && <ConfirmButton booking={booking} />} <DetailLink booking={booking} />
                   </li>
                 ))}
               </ul>

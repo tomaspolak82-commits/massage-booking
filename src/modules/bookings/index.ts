@@ -1,2 +1,2 @@
-export { bookingOptions, confirmBooking, createBooking, ownerOverview } from "./api";
-export type { OwnerBooking } from "./contracts";
+export { bookingDetail, bookingOptions, cancelBooking, confirmBooking, createBooking, ownerOverview } from "./api";
+export type { OwnerBooking, OwnerBookingDetail } from "./contracts";

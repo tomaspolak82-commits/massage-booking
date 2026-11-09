@@ -5,7 +5,7 @@ import { afterAll, beforeEach, describe, expect, test } from "vitest";
 import { getDb } from "@/db/client";
 import { login, logout, requireOwner } from "@/modules/auth";
 import * as bookingsModule from "@/modules/bookings";
-import { bookingOptions, confirmBooking, createBooking, ownerOverview } from "@/modules/bookings";
+import { bookingDetail, bookingOptions, cancelBooking, confirmBooking, createBooking, ownerOverview } from "@/modules/bookings";
 import { hashPassword, passwordProblem, setOwnerPassword } from "../../scripts/owner-set-password.mjs";
 import { bookingGuard, randomPhone } from "./support";
 
@@ -194,10 +194,13 @@ describe("owner operations", () => {
     bookingOptions: "client reads the free times",
     createBooking: "client creates a new booking",
     ownerOverview: "owner reads (Z-2/AK1)",
+    bookingDetail: "owner reads (Z-2/AK1)",
     confirmBooking: "owner changes an existing booking",
+    cancelBooking: "owner changes an existing booking",
   } as const;
   const CHANGES_EXISTING = {
     confirmBooking: (token: string | undefined, id: string) => bookingsModule.confirmBooking(token, id),
+    cancelBooking: (token: string | undefined, id: string) => bookingsModule.cancelBooking(token, { bookingId: id, version: 1, cancelledBy: "owner" }),
   } satisfies Partial<Record<keyof typeof OPERATIONS, unknown>>;
 
   test("R-10/AK1 every operation that changes an existing booking needs the owner's login and changes nothing without it", async () => {
@@ -286,7 +289,7 @@ describe("owner overview", () => {
   test("M-2/AK3 the week runs Monday to Sunday with bookings of every state and the blocks; the day view shows one day", async () => {
     const pending = await newBooking("11:00");
     const cancelled = await newBooking("13:00");
-    await getDb().execute(sql`update bookings set status = 'cancelled' where id = ${cancelled}`);
+    await getDb().execute(sql`update bookings set status = 'cancelled', cancelled_by = 'owner' where id = ${cancelled}`);
     const [block] = await rows(sql`insert into blocks (starts_at, ends_at) values ('2026-11-12T14:00:00+01:00', '2026-11-12T15:00:00+01:00') returning id`);
     try {
       const token = await signIn();
@@ -342,5 +345,112 @@ describe("owner overview", () => {
     } finally {
       await getDb().execute(sql`delete from bookings where customer_name = ${name}`);
     }
+  });
+});
+
+describe("booking detail and cancelling", () => {
+  const PERSONAL = ["customerName", "customerPhone", "customerAddress", "note"];
+  const timesOn12th = async () => {
+    const options = await bookingOptions(SERVICE_ID, "studio", "2026-11-12", NOW);
+    if (!options.ok) throw new Error(options.error);
+    return options.data.times;
+  };
+  const detail = async (token: string, id: string) => {
+    const result = await bookingDetail(token, id);
+    if (!result.ok) throw new Error(result.error);
+    return result.data;
+  };
+
+  test("M-3/AK2 M-3/AK5 cancelling on the client's wish frees the time and saves status, who cancelled and the audit entry", async () => {
+    const id = await newBooking("11:00");
+    const token = await signIn();
+    expect(await timesOn12th()).not.toContain("11:00");
+    const before = await detail(token, id);
+    expect(before).toMatchObject({ status: "pending", cancelledBy: null, source: "web", version: 1, customerName: "Test Klient" });
+
+    expect(await cancelBooking(token, { bookingId: id, version: String(before.version), cancelledBy: "client" })).toEqual({ ok: true, data: null });
+
+    expect(await detail(token, id)).toMatchObject({ status: "cancelled", cancelledBy: "client", version: 2 });
+    expect(await timesOn12th()).toContain("11:00");
+    const entries = await rows(sql`select actor, before, after from audit_log where entity_id = ${id} and action = 'booking.cancelled'`);
+    expect(entries).toEqual([{ actor: "owner", before: { status: "pending" }, after: { status: "cancelled", cancelledBy: "client" } }]);
+    for (const key of PERSONAL) expect(JSON.stringify(entries)).not.toContain(key);
+  });
+
+  test("M-3/AK5 without a reason nothing is cancelled; a cancelled booking cannot be confirmed or cancelled again", async () => {
+    const id = await newBooking();
+    const token = await signIn();
+    for (const cancelledBy of [undefined, "", "someone"]) {
+      expect(await cancelBooking(token, { bookingId: id, version: 1, cancelledBy }), String(cancelledBy)).toEqual({ ok: false, error: "CANCEL_REASON_MISSING" });
+    }
+    expect(await rows(sql`select status, cancelled_by from bookings where id = ${id}`)).toEqual([{ status: "pending", cancelled_by: null }]);
+
+    expect((await cancelBooking(token, { bookingId: id, version: 1, cancelledBy: "owner" })).ok).toBe(true);
+    expect(await confirmBooking(token, id)).toEqual({ ok: false, error: "NOT_PENDING" });
+    expect(await confirmBooking(token, id, 2)).toEqual({ ok: false, error: "NOT_PENDING" });
+    expect(await cancelBooking(token, { bookingId: id, version: 2, cancelledBy: "client" })).toEqual({ ok: false, error: "ALREADY_CANCELLED" });
+
+    expect(await rows(sql`select status, cancelled_by from bookings where id = ${id}`)).toEqual([{ status: "cancelled", cancelled_by: "owner" }]);
+    expect(await rows(sql`select action from audit_log where entity_id = ${id} order by id`)).toEqual([{ action: "booking.created" }, { action: "booking.cancelled" }]);
+  });
+
+  test("M-3/AK5 the database refuses a cancelled booking without who cancelled, and who cancelled without cancelling", async () => {
+    const id = await newBooking();
+    // 23514 = check_violation (PostgreSQL error codes)
+    await expect(getDb().execute(sql`update bookings set status = 'cancelled' where id = ${id}`)).rejects.toMatchObject({ cause: { code: "23514" } });
+    await expect(getDb().execute(sql`update bookings set cancelled_by = 'owner' where id = ${id}`)).rejects.toMatchObject({ cause: { code: "23514" } });
+    await expect(getDb().execute(sql`update bookings set status = 'cancelled', cancelled_by = 'robot' where id = ${id}`)).rejects.toMatchObject({ cause: { code: "23514" } });
+  });
+
+  test("M-3/AK8 a form opened before the booking changed changes nothing and says so", async () => {
+    const id = await newBooking();
+    const token = await signIn();
+    const opened = await detail(token, id);
+    // Meanwhile the booking is confirmed from the bar (no version there, M-3/AK4).
+    expect((await confirmBooking(token, id)).ok).toBe(true);
+
+    expect(await cancelBooking(token, { bookingId: id, version: opened.version, cancelledBy: "owner" })).toEqual({ ok: false, error: "STALE" });
+    expect(await detail(token, id)).toMatchObject({ status: "confirmed", cancelledBy: null, version: 2 });
+
+    const other = await newBooking("13:00");
+    for (const version of [2, 0, Number.NaN]) {
+      expect(await confirmBooking(token, other, version), String(version)).toEqual({ ok: false, error: "STALE" });
+    }
+    expect(await cancelBooking(token, { bookingId: other, version: "abc", cancelledBy: "owner" })).toEqual({ ok: false, error: "STALE" });
+    expect(await detail(token, other)).toMatchObject({ status: "pending", version: 1 });
+    expect(await confirmBooking(token, other, 1)).toEqual({ ok: true, data: null });
+    expect(await rows(sql`select action from audit_log where entity_id = ${other} order by id`)).toEqual([{ action: "booking.created" }, { action: "booking.confirmed" }]);
+  });
+
+  test("confirming and cancelling one booking at the same time: one of them wins and the audit matches it", async () => {
+    for (let round = 0; round < 3; round += 1) {
+      const id = await newBooking(`1${round + 1}:00`);
+      const token = await signIn();
+      const [confirmed, cancelled] = await Promise.all([
+        confirmBooking(token, id, 1),
+        cancelBooking(token, { bookingId: id, version: 1, cancelledBy: "owner" }),
+      ]);
+      expect([confirmed.ok, cancelled.ok].filter(Boolean)).toHaveLength(1);
+      const [state] = await rows(sql`select status from bookings where id = ${id}`);
+      const actions = (await rows(sql`select action from audit_log where entity_id = ${id} order by id`)).map((row) => row.action);
+      if (confirmed.ok) {
+        expect(cancelled).toEqual({ ok: false, error: "STALE" });
+        expect(state.status).toBe("confirmed");
+        expect(actions).toEqual(["booking.created", "booking.confirmed"]);
+      } else {
+        expect(confirmed).toEqual({ ok: false, error: "NOT_PENDING" });
+        expect(state.status).toBe("cancelled");
+        expect(actions).toEqual(["booking.created", "booking.cancelled"]);
+      }
+    }
+  });
+
+  test("an unknown or malformed ID is BOOKING_NOT_FOUND; without a login the detail is NOT_LOGGED_IN", async () => {
+    const id = await newBooking();
+    const token = await signIn();
+    expect(await bookingDetail(token, randomUUID())).toEqual({ ok: false, error: "BOOKING_NOT_FOUND" });
+    expect(await bookingDetail(token, "not-a-uuid")).toEqual({ ok: false, error: "BOOKING_NOT_FOUND" });
+    expect(await cancelBooking(token, { bookingId: randomUUID(), version: 1, cancelledBy: "owner" })).toEqual({ ok: false, error: "BOOKING_NOT_FOUND" });
+    for (const missing of [undefined, "", "made-up-token"]) expect(await bookingDetail(missing, id)).toEqual({ ok: false, error: "NOT_LOGGED_IN" });
   });
 });
