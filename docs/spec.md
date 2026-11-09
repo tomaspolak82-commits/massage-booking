@@ -41,7 +41,7 @@ Pro rozšíření se nic nepřipravuje dopředu (žádná prázdná pole, tabulk
 - **Místo:** „u nás“ nebo „u klienta“. Určuje pauzu a povinnost adresy.
 - **Rozvrh:** pracovní doba pro každý den v týdnu (může být zavřeno).
 - **Blokace:** časový úsek nebo celý den, kdy majitelka nepracuje (dovolená, lékař).
-- **Rezervace:** termín služby pro klienta. Stavy: `čeká na potvrzení`, `potvrzená`, `zrušená` (s údajem, kdo zrušil).
+- **Rezervace:** termín služby pro klienta. Stavy: `čeká na potvrzení`, `potvrzená`, `zrušená` (s údajem, kdo zrušil: klient, nebo majitelka; ruší vždy majitelka, buď na přání klienta, nebo sama). Původ: přes web, nebo zapsaná majitelkou.
 - **Obsazený čas:** úsek, kdy nelze vytvořit rezervaci (viz R-01).
 - **Klient (kartotéka):** osoba s kontakty, historií rezervací a soukromými poznámkami majitelky. Nepozná se podle telefonu, rezervaci ke klientovi přiřazuje majitelka.
 
@@ -95,12 +95,17 @@ Každé pravidlo má číslo. Testy se na čísla odkazují.
 | R-05/AK6 | Všechny hranice se počítají v čase Europe/Prague, i v den přechodu na letní a zimní čas (R-16). | 3 |
 | R-05/AK7 | Uzávěrka se počítá podle kalendářního dne, i přes víkend a zavřené dny: rezervace na pondělí odeslaná v neděli v 17:59 projde, v 18:00 neprojde (Tomáš 2026-11-07). | 3 |
 | R-05/AK8 | Je-li den „dnes + 90 dní“ zavřený, nenabídne se žádný čas; den „dnes + 91 dní“ se nenabídne ani tak. | 3 |
-| R-06 | Na jeden telefon smí být přes web nejvýš 2 budoucí rezervace ve stavu `čeká` nebo `potvrzená` (nastavitelné). Platí i při dvou současných odesláních. | 5 |
+| R-06 | Na jeden telefon smí být přes web nejvýš 2 budoucí rezervace ve stavu `čeká` nebo `potvrzená` (nastavitelné). Platí i při dvou současných odesláních. Rezervace zapsané majitelkou se nepočítají (R-06/AK5). | 5 |
 | R-06/AK1 | S limitem 2: třetí budoucí rezervace na stejný telefon (čekající nebo potvrzená) neprojde; zrušená ani minulá rezervace se nepočítá. Budoucí = začátek je později než okamžik odeslání; probíhající masáž se nepočítá. | 5 |
 | R-06/AK2 | Telefon se porovnává bez ohledu na zápis: `+420 777 123 456` a `777123456` jsou stejné číslo. | 5 |
 | R-06/AK3 | Dvě současná odeslání na stejný telefon, když zbývá místo na jednu: uloží se právě jedno. | 5 |
 | R-06/AK4 | Majitelka nastaví limit 1 až 10; 0 a 11 se neuloží, ani přímo v databázi. Změna se projeví u dalšího odeslání a zapíše se do auditního logu. Snížení pod počet, který už číslo má, existující rezervace nezruší, jen další neprojde. | 5 |
-| R-07 | Majitelka smí při ručním zápisu porušit R-03 až R-06; aplikace ji upozorní. R-01 (překryv) porušit nesmí. | 6 |
+| R-06/AK5 | Do limitu se počítají jen rezervace odeslané přes web; rezervace zapsané majitelkou ne, ani když je majitelka později upraví. Operace majitelky limit nekontrolují (Tomáš 2026-11-09, otázka 72). | 6 |
+| R-07 | Majitelka smí při ručním zápisu a úpravě rezervace porušit R-02 až R-05; aplikace ji upozorní a uloží až po potvrzení. Limit R-06 se na její rezervace nevztahuje. R-01 (překryv) ani R-16 (neexistující nebo opakovaný čas) porušit nesmí (Tomáš 2026-11-09, otázky 71 a 72). | 6 |
+| R-07/AK1 | Ruční zápis nebo úprava mimo mřížku (9:15 při intervalu 30), mimo pracovní dobu, v zavřený den, na dnešek nebo po uzávěrce, za nejzazším termínem nebo s kratší pauzou (Tomáš 2026-11-09, otázka 71) neprojde hned: aplikace vyjmenuje porušená pravidla a uloží až po potvrzení. Bez porušení se uloží bez upozornění. | 6 |
+| R-07/AK2 | Ruční zápis nebo úprava, která se překryje s jinou čekající nebo potvrzenou rezervací nebo s blokací, neprojde ani po potvrzení; databáze odmítne překryv dvou rezervací i tak (R-01/AK6). | 6 |
+| R-07/AK3 | Upozornění se kontroluje znovu při potvrzení: když mezitím přibyla rezervace, která čas překryje, neuloží se nic; když se změnil seznam porušení (jiná pravidla, jiné odeslané hodnoty), aplikace se zeptá znovu. | 6 |
+| R-07/AK4 | Čas, který v Praze neexistuje nebo se opakuje (dny přechodu, R-16/AK4), nejde zapsat ani po potvrzení; R-16 se porušit nesmí (Codex 2026-11-09). | 6 |
 | R-08 | Telefon jen český, kontrolovaný formát. U chyby hláška s kontaktem na majitelku. | 5 |
 | R-08/AK1 | Projde `777123456`, `777 123 456`, `+420777123456`, `+420 777 123 456`; neprojde 8 ani 10 číslic, `00420…`, `+421…`, první číslice 0, písmena. Chybná hláška obsahuje kontaktní telefon majitelky. | 5 |
 | R-09 | Adresa je povinná jen u místa „u klienta“. Jméno a telefon vždy, poznámka nepovinně. | 5 |
@@ -116,6 +121,7 @@ Každé pravidlo má číslo. Testy se na čísla odkazují.
 | R-13 | Rezervace si při vzniku uloží název, délku a cenu služby. Pozdější změna služby nebo rozvrhu existující rezervace nemění. | 4 |
 | R-13/AK1 | Rezervace si při vzniku uloží název, délku a cenu služby; pozdější úprava služby je nezmění v přehledu majitelky ani na potvrzení. | 4 |
 | R-14 | (Jen správa.) Blokace přes existující rezervace: aplikace upozorní majitelku a vypíše dotčené rezervace (jméno, čas, telefon). Nic sama neruší. | 6 |
+| R-14/AK1 | Blokace přes čekající nebo potvrzené rezervace: před uložením upozornění se seznamem (jméno, čas, telefon); po potvrzení se blokace uloží a rezervace zůstanou beze změny. Zrušená rezervace ani rezervace končící přesně v začátku blokace do seznamu nepatří; blokace bez dotčených rezervací se uloží bez upozornění. | 6 |
 | R-15 | Službu, která má jakoukoli rezervaci (i zrušenou), nelze smazat, jen deaktivovat; službu bez rezervací smazat lze (Tomáš 2026-11-07). Neaktivní služba se klientům nenabízí. | 4 |
 | R-15/AK1 | Deaktivovaná služba se klientům nenabídne a odeslání na ni neprojde ani ze stránky načtené před deaktivací; existující rezervace na ni zůstanou. | 4 |
 | R-15/AK2 | Službu s jakoukoli rezervací (i zrušenou) nejde smazat, ani přímo v databázi pod účtem aplikace; službu bez rezervací smazat jde. | 4 |
@@ -126,6 +132,7 @@ Každé pravidlo má číslo. Testy se na čísla odkazují.
 | R-16/AK3 | Rezervace vytvořená v zimě na letní termín (a naopak) se zobrazí v původně zvoleném pražském čase. | 3 |
 | R-16/AK4 | Ve dnech přechodu (2026-03-29, 2026-10-25) se nabízí stejná mřížka v pražském čase jako v jiné dny; čas, který v Praze neexistuje nebo se opakuje, se nenabízí. | 3 |
 | R-17 | Nepotvrzená rezervace se nikdy neruší automaticky. | 6 |
+| R-17/AK1 | Čekající rezervace, jejíž čas už proběhl, zůstane `čeká na potvrzení` a je dál v liště (M-1); žádná operace bez majitelky stav nezmění (seznam operací R-10/AK1). | 6 |
 | R-18 | Ochrana proti robotům: ALTCHA (bez externí služby) a omezení počtu odeslání na serveru. Senior nesmí řešit žádnou hádanku. | 5 |
 | R-18/AK1 | Odeslání bez ALTCHA, s neplatným, prošlým nebo už jednou použitým řešením server odmítne a nic neuloží. | 5 |
 | R-18/AK2 | Jedno řešení ALTCHA uloží nejvýš jednu rezervaci, i když přijde dvakrát současně s různým `formToken` nebo v jiném zápisu. | 5 |
@@ -159,16 +166,26 @@ Každé pravidlo má číslo. Testy se na čísla odkazují.
 | ID | Funkce | Fáze |
 |---|---|---|
 | M-1 | Lišta nad rozvrhem: čekající rezervace s tlačítkem **Potvrdit** přímo v liště. Nepřehlédnutelná. | 6 |
+| M-1/AK1 | Lišta nad přehledem ukáže všechny čekající rezervace bez ohledu na zobrazený týden, nejstarší termín první, s tlačítkem Potvrdit; potvrzená z lišty zmizí. Bez čekajících lišta ukáže „Žádná rezervace nečeká na potvrzení“. | 6 |
 | M-2 | Denní a týdenní přehled. Stavy barevně a vždy s textem. | 6 |
 | M-2/AK1 | Majitelka vidí seznam rezervací se stavem (holý seznam, bez barev a týdenního pohledu). | 2 |
 | M-2/AK2 | Denní a týdenní přehled; stavy barevně a vždy s textem. | 6 |
+| M-2/AK3 | Týdenní přehled po–ne a denní přehled, přechod na předchozí a další týden nebo den; ukazuje rezervace všech stavů (stav barvou i textem) a blokace. Časy v pražském čase i v týdnu přechodu na letní a zimní čas. | 6 |
 | M-3 | Detail rezervace: potvrdit, zrušit, upravit (úprava se zapíše do auditního logu). | 6 |
 | M-3/AK1 | Majitelka potvrdí čekající rezervaci: stav se změní na `potvrzená` a potvrzení se zapíše do auditního logu. | 2 |
 | M-3/AK2 | Majitelka zruší rezervaci z detailu; její čas se znovu nabízí. | 6 |
 | M-3/AK3 | Majitelka upraví rezervaci z detailu; úprava se zapíše do auditního logu. | 6 |
 | M-3/AK4 | Dvě současná potvrzení téže rezervace zapíšou jediné potvrzení a jediný auditní záznam. | 2 |
+| M-3/AK5 | Zrušení vyžaduje volbu „na přání klienta“ / „ruším já“ (Tomáš 2026-11-09, otázka 74); stav, kdo zrušil a audit se uloží v jedné transakci. Zrušenou rezervaci nejde potvrdit ani upravit. | 6 |
+| M-3/AK6 | Úprava služby uloží nový snímek (R-13); úprava bez změny služby původní snímek nezmění. Úprava beze změny nezapíše audit. | 6 |
+| M-3/AK7 | Současné potvrzení, zrušení, úprava a smazání téže rezervace: platí právě jedno pořadí, výsledek a audit odpovídají jemu (žádná potvrzená zrušená rezervace). | 6 |
+| M-3/AK8 | Úprava ze zastaralého formuláře (rezervace se mezi otevřením a odesláním změnila) neprojde a aplikace ukáže aktuální stav; nic se nepřepíše (Codex 2026-11-09). | 6 |
+| M-3/AK9 | Úprava nekoliduje sama se sebou: posun rezervace o 30 minut v rámci jejího vlastního času projde (Codex 2026-11-09). | 6 |
 | M-4 | Ruční zápis rezervace (R-07). | 6 |
+| M-4/AK1 | Majitelka zapíše rezervaci (služba, místo, den, čas po 5 minutách, jméno, telefon, adresa u klienta, poznámka) se stejnými kontrolami údajů jako klient (R-08, R-09); uloží se jako `potvrzená` (Tomáš 2026-11-09, otázka 70), audit s majitelkou. Dvojí odeslání uloží jednu. Bez ALTCHA a bez limitu na IP. | 6 |
 | M-5 | Blokování hodin a celých dnů (R-14). | 6 |
+| M-5/AK1 | Majitelka zablokuje úsek dne (od–do po 5 minutách) nebo celý den; i v den přechodu času pokryje celý pražský den (23 a 25 hodin). Blokovaný čas se klientům nenabídne a odeslání na něj neprojde (R-01/AK3). Blokaci jde odstranit, čas se pak znovu nabízí. Vytvoření i odstranění zapíše audit. | 6 |
+| M-5/AK2 | Blokace s koncem před začátkem nebo stejným jako začátek neprojde, ani přímo v databázi. Blokace se smí překrývat navzájem. | 6 |
 | M-6 | Kartotéka: seznam klientů, karta s kontakty, historie rezervací, soukromé poznámky k masážím (co se masírovalo, na co si dát pozor). Při potvrzení přiřadí rezervaci k existujícímu klientovi, nebo založí nového. | 7 |
 | M-7 | Číselník služeb: přidat, upravit, deaktivovat, znovu aktivovat, smazat službu bez rezervací (R-15). | 4 |
 | M-7/AK1 | Majitelka přidá službu (název, popis, délka, cena); nová služba se hned nabízí klientům. | 4 |
@@ -185,9 +202,16 @@ Každé pravidlo má číslo. Testy se na čísla odkazují.
 | M-8/AK6 | Zavřený den si pamatuje poslední pracovní dobu: po zrušení „Zavřeno“ jsou časy zpět. Nabídka ho bere jako zavřený. | 4 |
 | M-8/AK7 | Když se rozvrh, pravidla nebo kontakt neuloží, formulář ukáže hodnoty, které majitelka odeslala (včetně „Zavřeno“), ne původní. U rozvrhu je hláška u každého chybného dne („Pátek: vyplňte čas od a do, nebo zaškrtněte Zavřeno.“). | 4 |
 | M-9 | Auditní log: čitelný výpis změn. | 6 |
-| M-10 | Změna rozvrhu, po které by existující rezervace ležela mimo pracovní dobu: aplikace upozorní majitelku a vypíše dotčené rezervace (obdoba R-14). Nic sama neruší (Tomáš 2026-11-07, odloženo z fáze 4). | 6 |
-| M-11 | Majitelka smaže rezervaci natrvalo (zlomyslná, nesmyslná nebo testovací rezervace); běžný konec rezervace je dál zrušení (M-3). Před smazáním se aplikace zeptá. Smazání zapíše auditní záznam bez osobních údajů (např. „Smazána rezervace 12. 11. 10:00“) a z dřívějších auditních záznamů té rezervace odstraní jméno, telefon, adresu a poznámku. Smazaný čas se znovu nabízí (Tomáš 2026-11-08). | 6 |
+| M-9/AK1 | Auditní log ukáže každý typ záznamu česky (kdo, kdy, co, před → po), nejnovější první. Každá akce, kterou kód zapisuje, má svůj text (test shodí novou akci bez textu). | 6 |
+| M-10 | Změna rozvrhu, po které by existující rezervace ležela mimo pracovní dobu: aplikace upozorní majitelku a vypíše dotčené rezervace (obdoba R-14). Nic sama neruší (Tomáš 2026-11-07, odloženo z fáze 4). Upozorňuje jen na rezervace, které ještě neskončily (Tomáš 2026-11-09, otázka 80). | 6 |
+| M-10/AK1 | Uložení rozvrhu, po kterém by čekající nebo potvrzená rezervace, která ještě neskončila (i probíhající; Tomáš 2026-11-09, otázka 80), ležela celá nebo zčásti mimo pracovní dobu nebo v zavřený den: upozornění se seznamem před uložením; po potvrzení se rozvrh uloží a rezervace zůstanou. | 6 |
+| M-11 | Majitelka smaže rezervaci natrvalo (zlomyslná, nesmyslná nebo testovací rezervace); běžný konec rezervace je dál zrušení (M-3). Před smazáním se aplikace zeptá. Smazání zapíše auditní záznam bez osobních údajů (např. „Smazána rezervace 12. 11. 10:00“). Auditní záznamy rezervací osobní údaje klienta neobsahují vůbec (L-1), takže po smazání v auditu žádné nezůstanou. Smazaný čas se znovu nabízí (Tomáš 2026-11-08; audit bez osobních údajů Tomáš 2026-11-09, otázka 82). | 6 |
+| M-11/AK1 | Smazání po potvrzení: rezervace zmizí, její čas se znovu nabízí a zapíše se audit `booking.deleted` (datum a čas, bez osobních údajů). Smazání a záznam jsou v jedné transakci: když selže zápis auditu, rezervace zůstane. Ve výpisu auditu se u záznamů smazané rezervace místo jména ukáže „smazaná rezervace“. | 6 |
+| M-11/AK2 | Žádný auditní záznam rezervace neobsahuje jméno, telefon, adresu ani poznámku klienta (ověřeno v databázi pro všechny akce `booking.*`, i po úpravě těchto údajů); změna osobního údaje se zapíše jen jako „změněno“ bez hodnot (Tomáš 2026-11-09, otázka 82). Role aplikace audit dál nesmí měnit (`UPDATE`, `DELETE` skončí chybou). Staré záznamy se jménem vyčistí migrace. | 6 |
+| M-11/AK3 | Opakované odeslání formuláře smazané rezervace se bere jako nové odeslání se všemi kontrolami včetně ALTCHA (Tomáš 2026-11-09, otázka 81). | 6 |
 | M-12 | Hromadné zrušení (hlavní případ: nemoc majitelky): majitelka vybere den nebo rozmezí dní a zruší v něm všechny rezervace najednou (M-3). Před provedením aplikace ukáže počet a seznam rezervací a zeptá se. Provede se všechno, nebo nic; každá rezervace dostane vlastní auditní záznam. Po zrušení aplikace vypíše jména a telefony dotčených klientů, protože je nic samo neobvolá. Hromadné smazání se nedělá, dokud se v provozu neukáže opakovaný problém s úklidem; jednotlivé neplatné rezervace řeší M-11 (Tomáš 2026-11-08, druhý názor Codexu). | 6 |
+| M-12/AK1 | Majitelka vybere den nebo rozmezí dní; aplikace ukáže počet a seznam čekajících a potvrzených rezervací; po potvrzení jsou všechny zrušené (`owner`), každá s vlastním auditním záznamem, a aplikace vypíše jména a telefony. | 6 |
+| M-12/AK2 | Když selže zrušení nebo audit jedné rezervace, nezruší se žádná. Když se seznam mezi zobrazením a potvrzením změnil, nezruší se nic a aplikace ukáže nový seznam. | 6 |
 
 ## 8. Nastavení (data, ne kód)
 
@@ -207,7 +231,7 @@ Každá změna nastavení se zapíše do auditního logu.
 
 | ID | Požadavek | Fáze |
 |---|---|---|
-| L-1 | **Auditní log** (pro majitelku): kdo, kdy, co, stav před a po, česky a srozumitelně („Změněna pracovní doba ve středu: 9–17 → 10–18“). Zaznamenává rezervace, klienty, služby, rozvrh, blokace a nastavení. Zápis vzniká až po úspěšném uložení. Obsah soukromých poznámek nekopíruje, jen „poznámka změněna“. | 2 |
+| L-1 | **Auditní log** (pro majitelku): kdo, kdy, co, stav před a po, česky a srozumitelně („Změněna pracovní doba ve středu: 9–17 → 10–18“). Zaznamenává rezervace, klienty, služby, rozvrh, blokace a nastavení. Zápis vzniká až po úspěšném uložení. Obsah soukromých poznámek nekopíruje, jen „poznámka změněna“. Stejně u osobních údajů klienta v rezervaci (jméno, telefon, adresa, poznámka): záznam je neobsahuje, změnu zapíše jen jako „telefon změněn“ bez hodnot; výpis jméno doplní z rezervace, dokud existuje (Tomáš 2026-11-09, otázka 82). | 2 |
 | L-1/AK1 | Vytvoření rezervace zapíše auditní záznam (kdo, kdy, co) ve stejné transakci. | 2 |
 | L-1/AK2 | Potvrzení zapíše záznam se stavem před a po („čeká na potvrzení → potvrzená“) a s tím, že to byla majitelka. | 2 |
 | L-1/AK3 | Když se změna neuloží, auditní záznam nevznikne; když selže zápis auditu, neuloží se ani změna. | 2 |
@@ -216,6 +240,8 @@ Každá změna nastavení se zapíše do auditního logu.
 | L-2 | **Technický log** (pro správce): chyby a pády serveru, bez osobních údajů. | 2 |
 | L-2/AK1 | Do technického logu jdou jen povolená pole (kód události, operace, náhodné ID); jméno, telefon, heslo, token ani adresa databáze nastražené v chybě se v logu neobjeví. | 2 |
 | L-3 | **Uložení:** auditní log je tabulka v databázi s indexem podle data a typu záznamu, ne soubor. Prohlíží se po stránkách s filtrem (období, typ, rezervace, klient); nikdy se nenačítá celý. Stejně se v něm hledá i s AI: dotazem na období a typ. Technický log ukládá hosting s dobou uchování (např. 30 dní, ověří se u zvoleného hostingu). | 6 |
+| L-3/AK1 | Auditní log má index podle data a podle typu (ověřeno v katalogu databáze). Výpis jde po 50 záznamech na stránku s filtrem období, typu a rezervace, v pevném pořadí i u záznamů se stejným časem (hromadné zrušení); dotaz nikdy nenačte víc než 51 řádků (jeden navíc jen zjistí, že existuje další stránka). Hranice 50 a 51 záznamů má test. | 6 |
+| L-3/AK2 | Filtr auditu podle klienta (Tomáš 2026-11-09, otázka 79). | 7 |
 
 ## 10. Bezpečnost a ochrana dat
 
@@ -305,6 +331,7 @@ Potom: testovací strategie, testy a experiment s vloženými chybami (samostatn
 5. Hosting: Vercel Hobby zakazuje komerční použití; při skutečných rezervacích placený tarif nebo jiný hosting.
 6. Technický log: Vercel Hobby drží logy 1 hodinu; pro ostrý provoz je potřeba jejich ukládání jinde.
 7. Limit na telefon (R-06) prozradí, že cizí číslo už limit vyčerpalo (jméno, čas ani službu ne). Přijato jako zbytkové riziko pro ukázku (Tomáš 2026-11-08, otázka 52 v plan-phase-5.md); před ostrým provozem posoudit znovu.
+8. Osobní údaje v auditním logu: dnes v něm nejsou (L-1, otázka 82 v plan-phase-6.md). Kdyby je ostrý provoz potřeboval, musí se vyřešit doba uchování, výmaz na žádost klienta a popis v zásadách (bod 3). Mazání v auditním logu jen přes oddělená práva, ne pod účtem aplikace, a jen se souhlasem majitele provozu (Tomáš 2026-11-09).
 
 ## 16. Otevřené otázky
 
@@ -331,4 +358,5 @@ Potom: testovací strategie, testy a experiment s vloženými chybami (samostatn
 | 2026-11-08 | Fáze 5: místo se volí před dnem a časem a není předvolené; hláška o limitu na telefon je přijaté zbytkové riziko (kap. 15); bez JavaScriptu rezervace přes web nejde, jen věta s telefonem; klíč ALTCHA vygeneruje Tomáš; vnitřní názvy míst `studio` a `client_home`; z jedné IP nejvýš 10 uložených rezervací za hodinu. Otázky 50–56 v plan-phase-5.md, nálezy Codexu ověřené. |
 | 2026-11-08 | Majitelka smí rezervaci smazat natrvalo (M-11, fáze 6): zlomyslné a testovací rezervace z ručního testování. Automatické testy si databázi čistí samy a mazání v aplikaci nepotřebují. Uchování a anonymizace údajů (GDPR) zůstává v kap. 15. Otázka 57 v plan-phase-5.md. Hromadné zrušení dne nebo rozmezí dní (M-12, fáze 6, případ nemoci); hromadné smazání ne (výběr podle dne neplatné rezervace neoddělí, smazání je nevratné), znovu zvážit až při opakovaném problému s úklidem. Otázka 58 v plan-phase-5.md, Codex doporučil totéž. |
 | 2026-11-08 | Fáze 5: telefon klienta se ukládá a všude ukazuje v jednom tvaru `777 123 456` (R-06/AK2, F-6/AK2); otázka 59 v plan-phase-5.md. |
+| 2026-11-09 | Fáze 6: ruční zápis je hned potvrzený; majitelka smí po upozornění porušit i pauzu R-02; její rezervace se do limitu na telefon nepočítají; upozornění a otázky (R-07, R-14, M-10, M-11, M-12) jako krok před uložením se znovu kontrolou na serveru; zrušení s údajem, kdo zrušil; blokace a změnu rozvrhu nabízí modul Rezervace; úpravy chrání verze rezervace; M-10 jen na neskončené rezervace; opakované odeslání smazané rezervace je nové odeslání; auditní log rezervací bez osobních údajů; filtr auditu podle klienta ve fázi 7; jedno nasazení na konci. Otázky 70–82 v plan-phase-6.md, druhý názor Codexu ověřený. |
 | 2026-11-07 | Fáze 2: přihlášení vlastní v databázi (scrypt, session 12 h, limit pokusů na IP i na účet), povinná hlavička Origin, výběr času bez kontroly obsazenosti, jediná služba migrací. Shoda s Codexem ve dvou kolech; Tomáš rozhodnutí svěřil (plan-phase-2.md). |
