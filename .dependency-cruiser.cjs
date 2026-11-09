@@ -66,10 +66,18 @@ module.exports = {
     },
     {
       name: "A-7-db-only-from-module-db-layer",
-      comment: "src/db and database libraries may be imported only by src/modules/<name>/db/ (and src/db itself)",
+      comment:
+        "src/db and database libraries may be imported only by src/modules/<name>/db/ (and src/db itself); " +
+        "tests and scripts work with the database directly (tests/integration/support.ts may not, A-21)",
       severity: "error",
       from: {
-        pathNot: ["^src/modules/[^/]+/db/", "^src/db/", "^src/app/api/health/route\\.ts$", "^src/modules/[^/]+/api\\.ts$"],
+        pathNot: [
+          "^src/modules/[^/]+/db/",
+          "^src/db/",
+          "^src/app/api/health/route\\.ts$",
+          "^src/modules/[^/]+/api\\.ts$",
+          "^(tests|scripts)/",
+        ],
       },
       to: { path: ["^src/db/", DB_LIBS] },
     },
@@ -103,17 +111,31 @@ module.exports = {
     },
     {
       name: "A-20-altcha-server-part-only-in-protection-api",
-      comment: "the ALTCHA server library (altcha/lib) may be imported only by src/modules/protection/api.ts (plan phase 5, T6)",
+      comment: "in src, the ALTCHA server library (altcha/lib) may be imported only by src/modules/protection/api.ts (plan phase 5, T6; tests may use it, question 60)",
       severity: "error",
-      from: { pathNot: "^src/modules/protection/api\\.ts$" },
+      from: { path: "^src/", pathNot: "^src/modules/protection/api\\.ts$" },
       to: { path: "(^|/)node_modules/altcha/dist/lib/" },
     },
     {
       name: "A-20-altcha-widget-only-in-booking-widget",
-      comment: "the ALTCHA widget (the rest of the altcha package) may be imported only by src/app/altcha-widget.tsx",
+      comment: "in src, the ALTCHA widget (the rest of the altcha package) may be imported only by src/app/altcha-widget.tsx",
       severity: "error",
-      from: { pathNot: "^src/app/altcha-widget\\.tsx$" },
+      from: { path: "^src/", pathNot: "^src/app/altcha-widget\\.tsx$" },
       to: { path: "(^|/)node_modules/altcha/", pathNot: "(^|/)node_modules/altcha/dist/lib/" },
+    },
+    {
+      name: "A-21-test-support-imports-node-and-altcha-lib-only",
+      comment: "tests/integration/support.ts imports only Node.js built-ins and altcha/lib (question 60)",
+      severity: "error",
+      from: { path: "^tests/integration/support\\.ts$" },
+      to: { pathNot: "(^|/)node_modules/altcha/dist/lib/", dependencyTypesNot: ["core"] },
+    },
+    {
+      name: "A-21-test-support-only-for-integration-tests",
+      comment: "tests/integration/support.ts may be imported only by tests/integration/*.test.ts (question 60)",
+      severity: "error",
+      from: { pathNot: "^tests/integration/[^/]+\\.test\\.ts$" },
+      to: { path: "^tests/integration/support\\.ts$" },
     },
     {
       name: "A-8-index-reexports-api-and-contracts-only",

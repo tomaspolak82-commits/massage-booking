@@ -1,32 +1,11 @@
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { getDb } from "@/db/client";
 import { inTransaction } from "@/db/transaction";
-import { bookingOptions, createBooking as createGuardedBooking } from "@/modules/bookings";
+import { bookingOptions, createBooking } from "@/modules/bookings";
 import { getAvailabilitySettings, listBlocks } from "@/modules/settings";
-import { createChallenge, pbkdf2, solveChallenge } from "altcha/lib";
-
-const { deriveKey } = pbkdf2;
-
-// Every booking gets its own phone: the limit per phone (R-06) would refuse a third booking of one number.
-const randomPhone = () => String(randomInt(700_000_000, 800_000_000));
-
-// Every booking needs a solved ALTCHA challenge and its own address (R-18). The challenge is signed here with the
-// test key and cost 1 so the tests stay fast; the server checks it like any other.
-async function guard() {
-  const challenge = await createChallenge({
-    algorithm: "PBKDF2/SHA-256",
-    cost: 1,
-    deriveKey,
-    expiresAt: new Date(Date.now() + 600_000),
-    hmacSignatureSecret: String(process.env.ALTCHA_HMAC_KEY),
-  });
-  const solution = await solveChallenge({ challenge, deriveKey });
-  return { altcha: Buffer.from(JSON.stringify({ challenge, solution })).toString("base64"), clientKey: `test-${randomUUID()}` };
-}
-const createBooking = async (input: unknown, clock: () => Date) => createGuardedBooking(input, clock, await guard());
-
+import { bookingGuard, randomPhone } from "./support";
 
 // Changes the booking rules (they are global), so it is a shared-* file: these run after all other test files,
 // one at a time (vitest.config.mts). This file books only on 7–11 December 2026 and puts blocks in 2031.
@@ -52,7 +31,7 @@ const offered = async (date = MONDAY) => {
 const setStatus = (id: string, status: string) => getDb().execute(sql`update bookings set status = ${status} where id = ${id}`);
 const setHomePause = (minutes: number) => getDb().execute(sql`update booking_rules set home_pause_minutes = ${minutes}`);
 async function book(time: string, date = MONDAY): Promise<string> {
-  const result = await createBooking(form(time, date), clock);
+  const result = await createBooking(form(time, date), clock, await bookingGuard());
   if (!result.ok) throw new Error(result.error);
   return result.data.id;
 }
@@ -93,20 +72,20 @@ describe("occupied time in the database (R-01)", () => {
     expect(await offered()).toContain("10:00");
     await book("10:00");
     expect(await offered()).not.toContain("10:00");
-    expect(await createBooking(form("10:00"), clock)).toEqual({ ok: false, error: "SLOT_TAKEN" });
-    expect(await createBooking(form("09:30"), clock)).toEqual({ ok: false, error: "SLOT_TAKEN" });
+    expect(await createBooking(form("10:00"), clock, await bookingGuard())).toEqual({ ok: false, error: "SLOT_TAKEN" });
+    expect(await createBooking(form("09:30"), clock, await bookingGuard())).toEqual({ ok: false, error: "SLOT_TAKEN" });
   });
 
   test("R-01/AK2 a confirmed booking occupies its time like a pending one", async () => {
     await setStatus(await book("10:00"), "confirmed");
     expect(await offered()).not.toContain("10:00");
-    expect(await createBooking(form("10:00"), clock)).toEqual({ ok: false, error: "SLOT_TAKEN" });
+    expect(await createBooking(form("10:00"), clock, await bookingGuard())).toEqual({ ok: false, error: "SLOT_TAKEN" });
   });
 
   test("R-01/AK4 after a booking is cancelled its time is offered again", async () => {
     await setStatus(await book("10:00"), "cancelled");
     expect(await offered()).toContain("10:00");
-    expect((await createBooking(form("10:00"), clock)).ok).toBe(true);
+    expect((await createBooking(form("10:00"), clock, await bookingGuard())).ok).toBe(true);
   });
 
   test("R-01/AK3 a block stored in the database hides its time from the offer and refuses a submission for it", async () => {
@@ -116,7 +95,7 @@ describe("occupied time in the database (R-01)", () => {
     expect(times).not.toContain("11:30");
     expect(times).not.toContain("12:30");
     expect(times).toContain("13:00");
-    expect(await createBooking(form("12:00", "2026-12-08"), clock)).toEqual({ ok: false, error: "SLOT_TAKEN" });
+    expect(await createBooking(form("12:00", "2026-12-08"), clock, await bookingGuard())).toEqual({ ok: false, error: "SLOT_TAKEN" });
   });
 
   test("R-01/AK9 a cancelled booking frees also the time its pause held", async () => {
@@ -140,14 +119,18 @@ describe("occupied time in the database (R-01)", () => {
   });
 
   test("R-01/AK7 two submissions for the same time at the same moment: exactly one is saved", async () => {
-    const results = await Promise.all([createBooking(form("10:00", "2026-12-09"), clock), createBooking(form("10:00", "2026-12-09"), clock)]);
+    // both guards first, so the two submissions start at the same moment
+    const [guardA, guardB] = await Promise.all([bookingGuard(), bookingGuard()]);
+    const results = await Promise.all([createBooking(form("10:00", "2026-12-09"), clock, guardA), createBooking(form("10:00", "2026-12-09"), clock, guardB)]);
     expect(results.filter((r) => r.ok)).toHaveLength(1);
     expect(results.filter((r) => !r.ok)).toEqual([{ ok: false, error: "SLOT_TAKEN" }]);
   });
 
   test("R-01/AK8 two submissions at the same moment for neighbouring times that break the pause together: exactly one is saved", async () => {
     await setHomePause(15);
-    const results = await Promise.all([createBooking(form("09:00", "2026-12-10"), clock), createBooking(form("10:00", "2026-12-10"), clock)]);
+    // both guards first, so the two submissions start at the same moment
+    const [guardA, guardB] = await Promise.all([bookingGuard(), bookingGuard()]);
+    const results = await Promise.all([createBooking(form("09:00", "2026-12-10"), clock, guardA), createBooking(form("10:00", "2026-12-10"), clock, guardB)]);
     expect(results.filter((r) => r.ok)).toHaveLength(1);
     expect(results.filter((r) => !r.ok)).toEqual([{ ok: false, error: "SLOT_TAKEN" }]);
   });

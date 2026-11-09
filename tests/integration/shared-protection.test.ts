@@ -1,10 +1,11 @@
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { createChallenge, pbkdf2, solveChallenge } from "altcha/lib";
 import { sql } from "drizzle-orm";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { getDb } from "@/db/client";
 import { createBooking } from "@/modules/bookings";
 import { issueChallenge } from "@/modules/protection";
+import { randomPhone } from "./support";
 
 const { deriveKey } = pbkdf2;
 
@@ -21,14 +22,13 @@ afterEach(async () => {
   await getDb().execute(sql`delete from bookings where customer_name = 'Test Ochrana'`);
 });
 
-const newPhone = () => String(randomInt(700_000_000, 800_000_000));
 const form = (overrides: Record<string, unknown> = {}) => ({
   serviceId: SERVICE_ID,
   location: "studio",
   date: "2026-12-21",
   time: "09:00",
   name: "Test Ochrana",
-  phone: newPhone(),
+  phone: randomPhone(),
   formToken: randomUUID(),
   ...overrides,
 });

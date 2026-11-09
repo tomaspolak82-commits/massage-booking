@@ -1,34 +1,13 @@
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
 import { getDb } from "@/db/client";
 import { login } from "@/modules/auth";
-import { bookingOptions, createBooking as createGuardedBooking } from "@/modules/bookings";
+import { bookingOptions, createBooking } from "@/modules/bookings";
 import { checkSchedule, getContactPhone, getOwnerSettings, saveContact, saveRules, saveSchedule } from "@/modules/settings";
 import { setOwnerPassword } from "../../scripts/owner-set-password.mjs";
-import { createChallenge, pbkdf2, solveChallenge } from "altcha/lib";
-
-const { deriveKey } = pbkdf2;
-
-// Every booking gets its own phone: the limit per phone (R-06) would refuse a third booking of one number.
-const randomPhone = () => String(randomInt(700_000_000, 800_000_000));
-
-// Every booking needs a solved ALTCHA challenge and its own address (R-18). The challenge is signed here with the
-// test key and cost 1 so the tests stay fast; the server checks it like any other.
-async function guard() {
-  const challenge = await createChallenge({
-    algorithm: "PBKDF2/SHA-256",
-    cost: 1,
-    deriveKey,
-    expiresAt: new Date(Date.now() + 600_000),
-    hmacSignatureSecret: String(process.env.ALTCHA_HMAC_KEY),
-  });
-  const solution = await solveChallenge({ challenge, deriveKey });
-  return { altcha: Buffer.from(JSON.stringify({ challenge, solution })).toString("base64"), clientKey: `test-${randomUUID()}` };
-}
-const createBooking = async (input: unknown, clock: () => Date) => createGuardedBooking(input, clock, await guard());
-
+import { bookingGuard, randomPhone } from "./support";
 
 // The owner's settings page (spec M-8, R-02/AK5, R-03/AK3, R-05/AK5, L-1/AK4). Changes the schedule, rules and
 // contact the whole app uses, so it is a shared-* file (runs after all other files, one at a time) and puts the
@@ -78,8 +57,8 @@ const offered = async (date = WEDNESDAY, now = NOW) => {
   if (!options.ok) throw new Error(options.error);
   return options.data;
 };
-const book = (date: string, time: string, now = NOW) =>
-  createBooking({ serviceId: SERVICE_ID, location: "studio", date, time, name: "Test Nastavení", phone: randomPhone(), formToken: randomUUID() }, () => now);
+const book = async (date: string, time: string, now = NOW) =>
+  createBooking({ serviceId: SERVICE_ID, location: "studio", date, time, name: "Test Nastavení", phone: randomPhone(), formToken: randomUUID() }, () => now, await bookingGuard());
 const currentRules = async () => {
   const settings = await getOwnerSettings(token);
   if (!settings.ok) throw new Error(settings.error);

@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "check:architecture": "depcruise src --config .dependency-cruiser.cjs --output-type err",
+    "check:architecture": "depcruise src tests --config .dependency-cruiser.cjs --output-type err",
     "check:structure": "node scripts/check-structure.mjs",
     "check:unused": "knip",
     "test:unit": "npm run db:migrate:test && vitest run --reporter=default --reporter=json --outputFile.json=.reports/vitest.json",

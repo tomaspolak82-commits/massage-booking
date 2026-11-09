@@ -86,7 +86,7 @@ Typ `Result` a pomocné funkce `ok()` a `fail()` jsou v `src/shared/result.ts` (
 
 - Testy obchodních pravidel leží v `domain/` vedle pravidel a nesmí potřebovat databázi ani Next.js: načítají jen `domain/` svého modulu a `vitest` (A-17).
 - Test smí do vnitřku jen svého modulu; jiný modul používá přes jeho `index.ts`.
-- Ostatní testy jsou v `tests/` (uzavřený seznam, S-10): `e2e/*.spec.ts` (Playwright), `integration/*.test.ts` (Vitest s databází), `architecture/*.test.ts` a `architecture/cases.ts` (trvalý test pravidel). Nic jiného tam být nesmí; pomocné soubory, fixtures nebo snímky obrazovky Playwrightu znamenají vědomé rozšíření S-10.
+- Ostatní testy jsou v `tests/` (uzavřený seznam, S-10): `e2e/*.spec.ts` (Playwright), `integration/*.test.ts` (Vitest s databází) a jejich jediný společný pomocník `integration/support.ts` (náhodný telefon a vyřešená ALTCHA pro jednu rezervaci, A-21), `architecture/*.test.ts` a `architecture/cases.ts` (trvalý test pravidel). Nic jiného tam být nesmí; pomocné soubory, fixtures nebo snímky obrazovky Playwrightu znamenají vědomé rozšíření S-10.
 
 ## Pravidla a kontroly
 
@@ -98,7 +98,7 @@ Typ `Result` a pomocné funkce `ok()` a `fail()` jsou v `src/shared/result.ts` (
 | A-4 | `domain/` smí načítat jen `domain/` téhož modulu a `src/shared/result.ts` (seznam povolených; knihovny se přidávají výslovně). | dependency-cruiser |
 | A-5 | Moduly nezávisí na Next.js ani Reactu. | dependency-cruiser |
 | A-6 | Žádné kruhové závislosti. | dependency-cruiser |
-| A-7 | `src/db` a databázové knihovny smí jen `db/` vrstvy modulů (výjimka pro `api.ts` je A-18). | dependency-cruiser |
+| A-7 | `src/db` a databázové knihovny smí jen `db/` vrstvy modulů (výjimka pro `api.ts` je A-18). Mimo `src/` smí databázi testy (`tests/`) a skripty (`scripts/`); `tests/integration/support.ts` ne (A-21). | dependency-cruiser |
 | A-8 | `index.ts` přeposílá jen `api.ts` a `contracts.ts`. | dependency-cruiser |
 | A-9 | `contracts.ts` smí načítat jen Zod. | dependency-cruiser |
 | A-10 | Moduly nenačítají texty, vracejí kódy. | dependency-cruiser |
@@ -111,7 +111,8 @@ Typ `Result` a pomocné funkce `ok()` a `fail()` jsou v `src/shared/result.ts` (
 | A-16 | Jediná výjimka z A-2 a A-7: stránka stavu `app/api/health/route.ts` smí načíst `src/db/health.ts` a nic jiného z databáze. | dependency-cruiser |
 | A-18 | `api.ts` smí ze `src/db` a databázových knihoven načíst jen `src/db/transaction.ts`, a to jen jako typ (`import type { Tx }`). | dependency-cruiser |
 | A-19 | `src/shared` načítá jen `src/shared` a vestavěné moduly Node.js; jeho testy navíc `vitest`. | dependency-cruiser |
-| A-20 | Knihovna `altcha`: serverovou část `altcha/lib` smí načíst jen `src/modules/protection/api.ts`, widget (`altcha`, `altcha/types/*`) jen klientská komponenta formuláře rezervace v `app/`. Nic jiného z balíčku nikde. Soubor widgetu je `src/app/altcha-widget.tsx` (vznikne v kroku 6 fáze 5). Aby dependency-cruiser viděl podcestu `altcha/lib`, čte pole `exports` v `package.json` balíčků (`enhancedResolveOptions`). | dependency-cruiser |
+| A-20 | Platí pro `src/` (testy smí `altcha/lib` ke stavbě zadání, `shared-protection.test.ts` i k podvrženým; otázka 60). Knihovna `altcha`: serverovou část `altcha/lib` smí načíst jen `src/modules/protection/api.ts`, widget (`altcha`, `altcha/types/*`) jen klientská komponenta formuláře rezervace v `app/`. Nic jiného z balíčku nikde. Soubor widgetu je `src/app/altcha-widget.tsx` (vznikne v kroku 6 fáze 5). Aby dependency-cruiser viděl podcestu `altcha/lib`, čte pole `exports` v `package.json` balíčků (`enhancedResolveOptions`). | dependency-cruiser |
+| A-21 | `tests/integration/support.ts` načítá jen vestavěné moduly Node.js a `altcha/lib`; načíst ho smí jen `tests/integration/*.test.ts` (ne `src/`, ne `e2e/`; Playwright má vlastního pomocníka). `check:architecture` proto prochází `src` i `tests` (otázka 60). | dependency-cruiser |
 | S-1 | V `src/` jen složky `app`, `modules`, `db`, `texts`, `shared`; v `texts/` jen `cs.ts`; v `shared/` jen `result.ts`, `log.ts`, `log.test.ts`. | scripts/check-structure.mjs |
 | S-2 | Jen moduly ze seznamu. | scripts/check-structure.mjs |
 | S-3 | V modulu jen povolené soubory. | scripts/check-structure.mjs |
@@ -121,7 +122,7 @@ Typ `Result` a pomocné funkce `ok()` a `fail()` jsou v `src/shared/result.ts` (
 | S-7 | **Heuristika.** `domain/` nečte hodiny ani náhodu (`Date.now()`, `new Date()`, `Math.random()`) a nemá měnitelný stav na úrovni souboru. Nechytí jiné zdroje času a náhody (např. `performance.now()`, `crypto`). | ESLint |
 | S-8 | **Heuristika.** V modulech žádné řetězce s českou diakritikou (texty patří do `src/texts/cs.ts`). Nechytí text bez diakritiky ani anglický. | ESLint |
 | S-9 | `api.ts` obsahuje `import "server-only"`. **Heuristika:** `api.ts` a `db/repository.ts` nepřeposílají cizí soubory; nechytí funkci, která připojení vrátí jako hodnotu. | ESLint |
-| S-10 | V `tests/` jen `e2e/*.spec.ts`, `integration/*.test.ts`, `architecture/*.test.ts` a `architecture/cases.ts`. | scripts/check-structure.mjs |
+| S-10 | V `tests/` jen `e2e/*.spec.ts`, `integration/*.test.ts`, `integration/support.ts`, `architecture/*.test.ts` a `architecture/cases.ts`. | scripts/check-structure.mjs |
 | S-11 | V modulech nejde pravidla vypnout komentářem (`eslint-disable` nemá účinek). | ESLint (`noInlineConfig`) |
 | P-1 | Vercel nastavuje jen `vercel.json` (žádný `vercel.ts` apod.) a ten obsahuje jen `$schema` a `regions: ["fra1"]` (např. `public: true` by zveřejnilo zdrojový kód a záznamy sestavení). | scripts/check-public-config.mjs |
 | P-2 | Next.js nastavuje jen `next.config.ts` (jiný `next.config.*` by měl přednost), jako prostý objekt, jen s povolenými volbami a s `poweredByHeader: false` (např. `productionBrowserSourceMaps` by zveřejnilo zdrojový kód). | scripts/check-public-config.mjs |
@@ -138,7 +139,7 @@ Typ `Result` a pomocné funkce `ok()` a `fail()` jsou v `src/shared/result.ts` (
 | S-9 (únik připojení) | Typová kontrola: `api.ts` smí vracet jen typy definované v `contracts.ts` (data, ne „schopnosti“). |
 | S-7 (čas, náhoda) | Samostatné nastavení TypeScriptu pro `domain/` jen se základní knihovnou jazyka, bez API Node.js a prohlížeče (`performance`, `crypto`, `fetch`, časovače). Proveditelnost ověřit. S-7 zůstane pro `Date` a `Math`, které jsou součástí jazyka. |
 
-Ověření pravidel: trvalý test `tests/architecture/` (součást `npm run check`, tedy i CI). Každý případ = povolená kostra + jedno záměrné porušení; test spustí stejné tři kontroly (dependency-cruiser, `check-structure`, ESLint) a ověří **přesnou** sadu pravidel, která spadla: chybějící pravidlo = kontrola zeslábla, pravidlo navíc = kontrola začala hlásit i to, co nemá. Počítají se jen chyby (pravidlo přepnuté na varování neblokuje, a test proto spadne) a ke každému pravidlu i soubor, kde spadlo. Pokrývá A-1 až A-20, S-1 až S-11, P-1 až P-3, P-5 a obchvaty B-1 až B-3, B-6 až B-10; B-4 a B-5 importy ani syntaxí zachytit nejdou (viz níže). Nové pravidlo = nový případ v `tests/architecture/cases.ts`. Původní ruční zkoušky z 2026-11-06 jsou v `docs/evidence/`. K-1 (knip) test nepokrývá, jeho zkouška je jen v `docs/evidence/`.
+Ověření pravidel: trvalý test `tests/architecture/` (součást `npm run check`, tedy i CI). Každý případ = povolená kostra + jedno záměrné porušení; test spustí stejné tři kontroly (dependency-cruiser, `check-structure`, ESLint) a ověří **přesnou** sadu pravidel, která spadla: chybějící pravidlo = kontrola zeslábla, pravidlo navíc = kontrola začala hlásit i to, co nemá. Počítají se jen chyby (pravidlo přepnuté na varování neblokuje, a test proto spadne) a ke každému pravidlu i soubor, kde spadlo. Pokrývá A-1 až A-21, S-1 až S-11, P-1 až P-3, P-5 a obchvaty B-1 až B-3, B-6 až B-10; B-4 a B-5 importy ani syntaxí zachytit nejdou (viz níže). Nové pravidlo = nový případ v `tests/architecture/cases.ts`. Původní ruční zkoušky z 2026-11-06 jsou v `docs/evidence/`. K-1 (knip) test nepokrývá, jeho zkouška je jen v `docs/evidence/`.
 
 Pravidla bez automatické kontroly (hlídá je review na konci fáze):
 - vlastnictví tabulek v SQL dotazech (obchvat B-4: repository modulu zapíše do cizí tabulky přes sdílené připojení),

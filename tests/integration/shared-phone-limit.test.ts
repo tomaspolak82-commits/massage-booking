@@ -1,31 +1,13 @@
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
 import { getDb } from "@/db/client";
 import { login } from "@/modules/auth";
-import { createBooking as createGuardedBooking } from "@/modules/bookings";
+import { createBooking } from "@/modules/bookings";
 import { saveRules } from "@/modules/settings";
 import { setOwnerPassword } from "../../scripts/owner-set-password.mjs";
-import { createChallenge, pbkdf2, solveChallenge } from "altcha/lib";
-
-const { deriveKey } = pbkdf2;
-
-// Every booking needs a solved ALTCHA challenge and its own address (R-18). The challenge is signed here with the
-// test key and cost 1 so the tests stay fast; the server checks it like any other.
-async function guard() {
-  const challenge = await createChallenge({
-    algorithm: "PBKDF2/SHA-256",
-    cost: 1,
-    deriveKey,
-    expiresAt: new Date(Date.now() + 600_000),
-    hmacSignatureSecret: String(process.env.ALTCHA_HMAC_KEY),
-  });
-  const solution = await solveChallenge({ challenge, deriveKey });
-  return { altcha: Buffer.from(JSON.stringify({ challenge, solution })).toString("base64"), clientKey: `test-${randomUUID()}` };
-}
-const createBooking = async (input: unknown, clock: () => Date) => createGuardedBooking(input, clock, await guard());
-
+import { bookingGuard, randomPhone } from "./support";
 
 // Limit of future web bookings per phone (spec R-06, L-1/AK5). Changes the rules the whole app uses, so it is a
 // shared-* file (runs after all other files, one at a time) and puts the defaults back after every test.
@@ -54,10 +36,9 @@ afterEach(async () => {
 });
 afterAll(() => pool.end());
 
-const newPhone = () => String(randomInt(700_000_000, 800_000_000));
 const spaced = (digits: string) => `${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6)}`;
-const book = (phone: string, time: string, date = DAY, extra: Record<string, unknown> = {}) =>
-  createBooking({ serviceId: SERVICE_ID, location: "studio", date, time, name: "Test Limit", phone, formToken: randomUUID(), ...extra }, () => NOW);
+const book = async (phone: string, time: string, date = DAY, extra: Record<string, unknown> = {}) =>
+  createBooking({ serviceId: SERVICE_ID, location: "studio", date, time, name: "Test Limit", phone, formToken: randomUUID(), ...extra }, () => NOW, await bookingGuard());
 const code = async (booking: ReturnType<typeof book>) => {
   const result = await booking;
   return result.ok ? "ok" : result.error;
@@ -74,7 +55,7 @@ const bookingsOf = (phone: string) => rows(sql`select status from bookings where
 
 describe("R-06 limit of future web bookings per phone", () => {
   test("R-06/AK1 with limit 2 the third future booking of one phone fails, pending and confirmed count alike", async () => {
-    const phone = newPhone();
+    const phone = randomPhone();
     const first = await book(phone, "09:00");
     if (!first.ok) throw new Error(first.error);
     await setStatus(first.data.id, "confirmed");
@@ -83,11 +64,11 @@ describe("R-06 limit of future web bookings per phone", () => {
     expect(await code(book(phone, "11:00", "2026-12-16"))).toBe("PHONE_LIMIT");
     expect(await bookingsOf(phone)).toEqual([{ status: "confirmed" }, { status: "pending" }]);
     // Another phone is not affected.
-    expect(await code(book(newPhone(), "11:00"))).toBe("ok");
+    expect(await code(book(randomPhone(), "11:00"))).toBe("ok");
   });
 
   test("R-06/AK1 a cancelled booking does not count", async () => {
-    const phone = newPhone();
+    const phone = randomPhone();
     const first = await book(phone, "09:00");
     if (!first.ok) throw new Error(first.error);
     expect(await code(book(phone, "10:00"))).toBe("ok");
@@ -96,7 +77,7 @@ describe("R-06 limit of future web bookings per phone", () => {
   });
 
   test("R-06/AK1 a past booking and a massage running at the moment of sending do not count", async () => {
-    const phone = newPhone();
+    const phone = randomPhone();
     // NOW is 11:00 in Prague on 7 November: one massage ended at 10:00, one runs 10:30-11:30.
     await insertDirect(phone, "2026-11-07 09:00+01", "2026-11-07 10:00+01");
     await insertDirect(phone, "2026-11-07 10:30+01", "2026-11-07 11:30+01");
@@ -106,14 +87,14 @@ describe("R-06 limit of future web bookings per phone", () => {
   });
 
   test("R-06/AK1 a booking starting exactly at the moment of sending does not count (future = starts later)", async () => {
-    const phone = newPhone();
+    const phone = randomPhone();
     await insertDirect(phone, NOW.toISOString(), "2026-11-07 12:00+01");
     expect(await code(book(phone, "09:00"))).toBe("ok");
     expect(await code(book(phone, "10:00"))).toBe("ok");
   });
 
   test("R-06/AK2 the phone counts as the same number however it is written", async () => {
-    const phone = newPhone();
+    const phone = randomPhone();
     expect(await code(book(`+420 ${spaced(phone)}`, "09:00"))).toBe("ok");
     expect(await code(book(phone, "10:00"))).toBe("ok");
     expect(await code(book(`+420${phone}`, "11:00"))).toBe("PHONE_LIMIT");
@@ -122,7 +103,7 @@ describe("R-06 limit of future web bookings per phone", () => {
 
   test("R-06/AK3 two submissions for one phone at the same moment when one place is left: exactly one is saved", async () => {
     for (let round = 0; round < 5; round++) {
-      const phone = newPhone();
+      const phone = randomPhone();
       expect(await code(book(phone, "09:00", "2026-12-17"))).toBe("ok");
       const results = await Promise.all([book(phone, "11:00", "2026-12-17"), book(phone, "13:00", "2026-12-17")].map(code));
       expect(results.sort()).toEqual(["PHONE_LIMIT", "ok"]);
@@ -148,7 +129,7 @@ describe("R-06/AK4 the owner sets the limit", () => {
   });
 
   test("R-06/AK4 a changed limit applies to the next submission", async () => {
-    const phone = newPhone();
+    const phone = randomPhone();
     expect((await limit("1")).ok).toBe(true);
     expect(await code(book(phone, "09:00"))).toBe("ok");
     expect(await code(book(phone, "10:00"))).toBe("PHONE_LIMIT");
@@ -159,7 +140,7 @@ describe("R-06/AK4 the owner sets the limit", () => {
   });
 
   test("R-06/AK4 lowering the limit below what a phone already has cancels nothing, only the next booking fails", async () => {
-    const phone = newPhone();
+    const phone = randomPhone();
     expect(await code(book(phone, "09:00"))).toBe("ok");
     expect(await code(book(phone, "10:00"))).toBe("ok");
     expect((await limit("1")).ok).toBe(true);
@@ -178,7 +159,7 @@ describe("R-06/AK4 the owner sets the limit", () => {
 
 describe("L-1/AK5 creating a booking writes the place to the audit log", () => {
   test.each(["studio", "client_home"])("L-1/AK5 place %s", async (location) => {
-    const result = await book(newPhone(), "15:00", DAY, { location, address: "Dlouhá 12, Praha" });
+    const result = await book(randomPhone(), "15:00", DAY, { location, address: "Dlouhá 12, Praha" });
     if (!result.ok) throw new Error(result.error);
     const [entry] = await rows(sql`select after from audit_log where entity_id = ${result.data.id} and action = 'booking.created'`);
     expect(entry.after).toMatchObject({ location });

@@ -49,7 +49,7 @@ const relativePath = (dir: string, file: string) =>
 // (other ESLint rule, parse error, crash) fails the case instead of hiding.
 async function firedRules(dir: string): Promise<string[]> {
   const [arch, structure, publicConfig, lint] = await Promise.all([
-    run(dir, [DEPCRUISE, "src", "--config", ".dependency-cruiser.cjs", "--output-type", "json"]),
+    run(dir, [DEPCRUISE, "src", "tests", "--config", ".dependency-cruiser.cjs", "--output-type", "json"]),
     run(dir, ["scripts/check-structure.mjs"]),
     run(dir, ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "scripts/check-public-config.mjs"]),
     run(dir, [ESLINT, "src", "--format", "json"]),

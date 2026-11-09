@@ -1,33 +1,12 @@
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { beforeEach, describe, expect, test } from "vitest";
 import { getDb } from "@/db/client";
 import { inTransaction, queries } from "@/db/transaction";
 import { recordAudit } from "@/modules/audit";
-import { bookingOptions, createBooking as createGuardedBooking } from "@/modules/bookings";
+import { bookingOptions, createBooking } from "@/modules/bookings";
 import { listActiveServices } from "@/modules/services";
-import { createChallenge, pbkdf2, solveChallenge } from "altcha/lib";
-
-const { deriveKey } = pbkdf2;
-
-// Every booking gets its own phone: the limit per phone (R-06) would refuse a third booking of one number.
-const randomPhone = () => String(randomInt(700_000_000, 800_000_000));
-
-// Every booking needs a solved ALTCHA challenge and its own address (R-18). The challenge is signed here with the
-// test key and cost 1 so the tests stay fast; the server checks it like any other.
-async function guard() {
-  const challenge = await createChallenge({
-    algorithm: "PBKDF2/SHA-256",
-    cost: 1,
-    deriveKey,
-    expiresAt: new Date(Date.now() + 600_000),
-    hmacSignatureSecret: String(process.env.ALTCHA_HMAC_KEY),
-  });
-  const solution = await solveChallenge({ challenge, deriveKey });
-  return { altcha: Buffer.from(JSON.stringify({ challenge, solution })).toString("base64"), clientKey: `test-${randomUUID()}` };
-}
-const createBooking = async (input: unknown, clock: () => Date) => createGuardedBooking(input, clock, await guard());
-
+import { bookingGuard, randomPhone } from "./support";
 
 // Every test uses its own form token, so tests can share the test database and run repeatedly.
 const SERVICE_ID = "6f1d2c3a-8b4e-4c5d-9a7f-2e3b4c5d6e7f"; // seeded by migrations/0001
@@ -57,7 +36,7 @@ const auditFor = (id: string) => rows(sql`select * from audit_log where entity_i
 describe("client creates a booking", () => {
   test("F-6/AK1 a sent booking is saved as pending", async () => {
     const input = form();
-    const result = await createBooking(input, clock);
+    const result = await createBooking(input, clock, await bookingGuard());
 
     expect(result).toMatchObject({ ok: true, data: { status: "pending", customerName: "Test Klient", serviceName: "Klasická masáž zad" } });
     const saved = await bookingsWithToken(input.formToken);
@@ -73,15 +52,17 @@ describe("client creates a booking", () => {
     });
 
     const input = form({ durationMinutes: 5, priceCzk: 1 });
-    await createBooking(input, clock);
+    await createBooking(input, clock, await bookingGuard());
     const [saved] = await bookingsWithToken(input.formToken);
     expect(new Date(String(saved.ends_at)).getTime() - new Date(String(saved.starts_at)).getTime()).toBe(60 * 60_000);
   });
 
   test("F-6/AK3 the same form sent twice, one after another and at the same time, saves one booking and one audit entry", async () => {
     const input = form();
-    const first = await createBooking(input, clock);
-    const [second, third] = await Promise.all([createBooking(input, clock), createBooking(input, clock)]);
+    const first = await createBooking(input, clock, await bookingGuard());
+    // both guards first, so the two submissions start at the same moment
+    const [guardA, guardB] = await Promise.all([bookingGuard(), bookingGuard()]);
+    const [second, third] = await Promise.all([createBooking(input, clock, guardA), createBooking(input, clock, guardB)]);
 
     expect(first.ok && second.ok && third.ok).toBe(true);
     const saved = await bookingsWithToken(input.formToken);
@@ -91,7 +72,9 @@ describe("client creates a booking", () => {
 
   test("F-6/AK3 two parallel first submissions of one form save one booking", async () => {
     const input = form();
-    const results = await Promise.all([createBooking(input, clock), createBooking(input, clock)]);
+    // both guards first, so the two submissions start at the same moment
+    const [guardA, guardB] = await Promise.all([bookingGuard(), bookingGuard()]);
+    const results = await Promise.all([createBooking(input, clock, guardA), createBooking(input, clock, guardB)]);
 
     expect(results.every((r) => r.ok)).toBe(true);
     expect(await bookingsWithToken(input.formToken)).toHaveLength(1);
@@ -99,7 +82,7 @@ describe("client creates a booking", () => {
 
   test("Prague 10:00 is stored as the right instant", async () => {
     const input = form({ date: "2026-11-10", time: "10:00" });
-    const result = await createBooking(input, clock);
+    const result = await createBooking(input, clock, await bookingGuard());
     expect(result.ok && result.data.startsAt.toISOString()).toBe("2026-11-10T09:00:00.000Z");
   });
 
@@ -116,7 +99,7 @@ describe("client creates a booking", () => {
     ["unknown service", { serviceId: randomUUID() }, "SERVICE_NOT_FOUND"],
   ])("rejected booking (%s) returns its code and saves nothing", async (_, overrides, code) => {
     const input = form(overrides);
-    expect(await createBooking(input, clock)).toEqual({ ok: false, error: code });
+    expect(await createBooking(input, clock, await bookingGuard())).toEqual({ ok: false, error: code });
     if (typeof input.formToken === "string") expect(await bookingsWithToken(input.formToken)).toHaveLength(0);
   });
 });
@@ -124,7 +107,7 @@ describe("client creates a booking", () => {
 // Saves the form and returns the stored row, or the error code when nothing was stored.
 async function saveAndRead(overrides: Record<string, unknown>) {
   const input = form(overrides);
-  const result = await createBooking(input, clock);
+  const result = await createBooking(input, clock, await bookingGuard());
   const saved = await bookingsWithToken(input.formToken as string);
   if (!result.ok) {
     expect(saved).toHaveLength(0);
@@ -228,7 +211,7 @@ describe("address, name and note (R-09, F-4)", () => {
 describe("audit log in the same transaction", () => {
   test("L-1/AK1 creating a booking writes an audit entry: who, when, what", async () => {
     const input = form();
-    const result = await createBooking(input, clock);
+    const result = await createBooking(input, clock, await bookingGuard());
     if (!result.ok) throw new Error(result.error);
 
     const entries = await auditFor(result.data.id);

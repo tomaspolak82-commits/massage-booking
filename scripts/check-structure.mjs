@@ -10,6 +10,7 @@ const TESTS = join(ROOT, "tests");
 const TESTS_FILE_PATTERNS = [
   /^e2e\/[a-z0-9-]+\.spec\.ts$/,
   /^integration\/[a-z0-9-]+\.test\.ts$/,
+  /^integration\/support\.ts$/,
   /^architecture\/[a-z0-9-]+\.test\.ts$/,
   /^architecture\/cases\.ts$/,
 ];
@@ -65,7 +66,7 @@ if (existsSync(TESTS)) {
   for (const file of walk(TESTS)) {
     const rel = relative(TESTS, file).split(sep).join("/");
     if (!TESTS_FILE_PATTERNS.some((p) => p.test(rel))) {
-      violations.push(`S-10 file not allowed in tests/: tests/${rel} (allowed: e2e/*.spec.ts, integration/*.test.ts, architecture/*.test.ts, architecture/cases.ts)`);
+      violations.push(`S-10 file not allowed in tests/: tests/${rel} (allowed: e2e/*.spec.ts, integration/*.test.ts, integration/support.ts, architecture/*.test.ts, architecture/cases.ts)`);
     }
   }
 }

@@ -26,6 +26,12 @@ const DB_CLIENT = "src/db/client.ts";
 const SHARED_LOG = "src/shared/log.ts";
 const P_API = "src/modules/protection/api.ts";
 const WIDGET = "src/app/altcha-widget.tsx";
+const SUPPORT = "tests/integration/support.ts";
+const INTEGRATION_TEST = "tests/integration/db-health.test.ts";
+const E2E = "tests/e2e/health.spec.ts";
+const SUPPORT_ALLOWED =
+  'import { randomInt } from "node:crypto";\nimport { createChallenge } from "altcha/lib";\n' +
+  "export const randomPhone = () => String(randomInt(700_000_000, 800_000_000));\nexport const challenge = createChallenge;\n";
 const PROTECTION_API =
   SERVER_ONLY +
   'import { createChallenge } from "altcha/lib";\n' +
@@ -69,8 +75,12 @@ export const BASELINE: Record<string, string> = {
   [SHARED_LOG]: 'import { randomUUID } from "node:crypto";\nexport const logError = (event: string) => event + randomUUID();\n',
   "src/shared/log.test.ts":
     'import { expect, test } from "vitest";\nimport { logError } from "./log";\ntest("log", () => { expect(logError("E")).toContain("E"); });\n',
-  "tests/e2e/health.spec.ts": "export const e2e = 1;\n",
-  "tests/integration/db-health.test.ts": "export const integration = 1;\n",
+  [E2E]: "export const e2e = 1;\n",
+  [SUPPORT]: SUPPORT_ALLOWED,
+  // integration tests may use the database (A-7), altcha/lib (A-20 is for src only) and the support file (A-21)
+  [INTEGRATION_TEST]:
+    'import { client } from "@/db/client";\nimport { createChallenge } from "altcha/lib";\nimport { randomPhone } from "./support";\n' +
+    "export const integration = [client, createChallenge, randomPhone];\n",
   "tests/architecture/architecture-rules.test.ts": "export const rules = 1;\n",
   "tests/architecture/cases.ts": "export const cases = 1;\n",
   "vercel.json": '{ "$schema": "https://openapi.vercel.sh/vercel.json", "regions": ["fra1"] }\n',
@@ -554,6 +564,40 @@ export const CASES: ArchitectureCase[] = [
     name: "P-3 the database client reads the ALTCHA key",
     files: { [DB_CLIENT]: "export const client = { query: (statement: string) => statement + process.env.ALTCHA_HMAC_KEY };\n" },
     expect: [`P-3 ${DB_CLIENT}`],
+  },
+
+  // --- Shared helpers of integration tests (S-10, A-21; questions 60 and 61). The allowed use is in BASELINE. ---
+  {
+    name: "S-10 helper file in integration with another name",
+    files: { "tests/integration/helpers.ts": SUPPORT_ALLOWED },
+    expect: ["S-10 tests/integration/helpers.ts"],
+  },
+  {
+    name: "S-10 support moved into a subfolder",
+    files: { "tests/integration/support/index.ts": SUPPORT_ALLOWED },
+    expect: ["S-10 tests/integration/support/index.ts"],
+  },
+  {
+    name: "A-21 support imports the database",
+    files: { [SUPPORT]: SUPPORT_ALLOWED + 'export { client } from "@/db/client";\n' },
+    expect: [`A-21 ${SUPPORT}`],
+  },
+  {
+    name: "A-21 support imports another package",
+    files: { [SUPPORT]: SUPPORT_ALLOWED + 'export { z } from "zod";\n' },
+    expect: [`A-21 ${SUPPORT}`],
+  },
+  {
+    name: "A-12 A-21 app code imports the test support",
+    files: {
+      [PROBE]: 'import { randomPhone } from "../../../../tests/integration/support";\nexport function GET() { return Response.json(randomPhone()); }\n',
+    },
+    expect: [`A-12 ${PROBE}`, `A-21 ${PROBE}`],
+  },
+  {
+    name: "A-21 a browser test imports the integration test support",
+    files: { [E2E]: 'import { randomPhone } from "../integration/support";\nexport const e2e = randomPhone();\n' },
+    expect: [`A-21 ${E2E}`],
   },
 
   // B-4 (writing into another module's table via the shared connection) and B-5 (domain receiving
