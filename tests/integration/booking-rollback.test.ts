@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
-import { expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { getDb } from "@/db/client";
 import { createBooking } from "@/modules/bookings";
 import { bookingGuard, randomPhone } from "./support";
@@ -22,7 +22,11 @@ vi.mock("@/modules/audit", async (importOriginal) => {
 
 const SERVICE_ID = "6f1d2c3a-8b4e-4c5d-9a7f-2e3b4c5d6e7f"; // seeded by migrations/0001
 const NOW = new Date("2026-11-07T10:00:00Z");
-// This file books only on Friday 2027-01-15; nothing stays saved.
+// This file books only on Friday 2027-01-15; nothing stays saved. A booking left by a broken run (e.g. the planted bug
+// "audit failure ignored") would take the time, so it is removed first.
+beforeEach(async () => {
+  await getDb().execute(sql`delete from bookings where customer_name = 'Test Návrat'`);
+});
 
 test("R-11/AK1 when the audit write fails, the booking is rolled back and is not in the database", async () => {
   const formToken = randomUUID();
