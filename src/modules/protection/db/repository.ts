@@ -32,7 +32,7 @@ export async function addSaved(tx: Tx, clientKey: string, savedAt: Date) {
   await queries(tx).insert(bookingSubmissions).values({ clientKey, savedAt });
 }
 
-// Expired solutions cannot be sent again (the expiry check refuses them first), and addresses are kept one hour.
+// Expired solutions cannot be sent again (admitSubmission refuses them under the lock), and addresses are kept one hour.
 export async function forgetOld(tx: Tx, expiredBefore: Date, savedBefore: Date) {
   await queries(tx).delete(usedChallenges).where(lt(usedChallenges.expiresAt, expiredBefore));
   await queries(tx).delete(bookingSubmissions).where(lt(bookingSubmissions.savedAt, savedBefore));

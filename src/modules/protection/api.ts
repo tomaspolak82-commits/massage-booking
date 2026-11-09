@@ -67,6 +67,9 @@ export async function checkSolution(payload: unknown): Promise<Result<VerifiedSo
 
 // Under the booking lock: the solution is still unused and the address has room for one more booking (R-18).
 export async function admitSubmission(tx: Tx, solution: VerifiedSolution, clientKey: string, now: Date): Promise<Result<null, ProtectionError>> {
+  // Checked again under the lock, on the real clock like the library: the solution may have expired while this
+  // submission waited, and another booking may have removed its "used" row as expired meanwhile (Codex 2026-11-09).
+  if (solution.expiresAt.getTime() <= Date.now()) return fail("BOT_CHECK_FAILED");
   if (await isUsed(tx, solution.challengeId)) return fail("BOT_CHECK_USED");
   const saved = await countSavedSince(tx, clientKey, new Date(now.getTime() - IP_WINDOW_MS));
   if (ipLimitReached(saved)) return fail("IP_LIMIT");

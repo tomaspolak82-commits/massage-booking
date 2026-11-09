@@ -3,8 +3,9 @@ import { createChallenge, pbkdf2, solveChallenge } from "altcha/lib";
 import { sql } from "drizzle-orm";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { getDb } from "@/db/client";
+import { inTransaction } from "@/db/transaction";
 import { createBooking } from "@/modules/bookings";
-import { issueChallenge } from "@/modules/protection";
+import { admitSubmission, issueChallenge } from "@/modules/protection";
 import { randomPhone } from "./support";
 
 const { deriveKey } = pbkdf2;
@@ -111,6 +112,15 @@ describe("R-18/AK1 the server refuses a submission without a valid ALTCHA soluti
     const second = form({ time: "11:00" });
     expect(await code(send(second, altcha))).toBe("BOT_CHECK_USED");
     expect(await saved(second.formToken)).toBe(0);
+  });
+
+  // Codex 2026-11-09: a used solution whose expiry passes while the submission waits for the lock, and whose "used"
+  // row another booking has meanwhile removed as expired, must not pass. The waiting is skipped here: the check
+  // under the lock gets a solution that was valid when checked and has expired since, with no "used" row left.
+  test("R-18/AK1 a solution that expired while waiting for the lock is refused under the lock", async () => {
+    const expired = { challengeId: randomUUID().replaceAll("-", ""), expiresAt: new Date(Date.now() - 1_000) };
+    const result = await inTransaction((tx) => admitSubmission(tx, expired, `test-${randomUUID()}`, clock()));
+    expect(result).toEqual({ ok: false, error: "BOT_CHECK_FAILED" });
   });
 
   test.each([

@@ -119,24 +119,8 @@ async function main() {
   }
   const databaseName = new URL(adminUrl).pathname.slice(1);
 
-  const pool = new pg.Pool({ connectionString: adminUrl, max: 1 });
-  let newRuntimePassword;
-  try {
-    const { rows } = await pool.query("select 1 from pg_roles where rolname = $1", [RUNTIME_ROLE]);
-    if (rows.length === 0 || process.argv.includes("--new-runtime-password")) {
-      newRuntimePassword = generatePassword();
-      // Neon accepts role passwords only in plain text (no pre-hashed passwords); the connection is TLS verify-full.
-      const verb = rows.length === 0 ? "create" : "alter";
-      await pool.query(`${verb} role ${RUNTIME_ROLE} with login password '${newRuntimePassword}'`);
-      await pool.query(`grant connect on database "${databaseName.replaceAll('"', "")}" to ${RUNTIME_ROLE}`);
-      console.log(`✔ role ${RUNTIME_ROLE} ${verb === "create" ? "created" : "has a new password"}`);
-    } else {
-      console.log(`- role ${RUNTIME_ROLE} exists, password unchanged`);
-    }
-  } finally {
-    await pool.end();
-  }
-
+  // The data checks run first, so "Nothing changed" is true: the runtime password below is not touched yet
+  // (Codex 2026-11-09; before, a new password was set and then lost when a check stopped the script).
   // Migration 0005 adds a guard against overlapping bookings (spec R-01/AK6); it fails on data that already overlaps.
   // Stop before changing anything and say why (plan phase 3, T8). After 0005 the guard keeps the count at 0.
   const overlaps = await countOverlappingBookings(adminUrl);
@@ -151,6 +135,29 @@ async function main() {
         "the phase 5 migration cannot take them over (plan phase 5, T1 and T2). Nothing changed.",
     );
     process.exit(1);
+  }
+
+  const pool = new pg.Pool({ connectionString: adminUrl, max: 1 });
+  let newRuntimePassword;
+  try {
+    const { rows } = await pool.query("select 1 from pg_roles where rolname = $1", [RUNTIME_ROLE]);
+    if (rows.length === 0 || process.argv.includes("--new-runtime-password")) {
+      newRuntimePassword = generatePassword();
+      // Neon accepts role passwords only in plain text (no pre-hashed passwords); the connection is TLS verify-full.
+      const verb = rows.length === 0 ? "create" : "alter";
+      await pool.query(`${verb} role ${RUNTIME_ROLE} with login password '${newRuntimePassword}'`);
+      await pool.query(`grant connect on database "${databaseName.replaceAll('"', "")}" to ${RUNTIME_ROLE}`);
+      console.log(`✔ role ${RUNTIME_ROLE} ${verb === "create" ? "created" : "has a new password"}`);
+      // Shown right away: whatever fails later, the app needs this value now that the role's password changed.
+      console.log("\nCopy this value into Vercel → Settings → Environment Variables → DATABASE_URL (Production, Secret).");
+      console.log("It is shown only now. After copying, close this window (it stays in the window, not in any file):\n");
+      console.log(runtimeUrl(adminUrl, newRuntimePassword));
+      console.log("");
+    } else {
+      console.log(`- role ${RUNTIME_ROLE} exists, password unchanged`);
+    }
+  } finally {
+    await pool.end();
   }
 
   try {
@@ -179,12 +186,6 @@ async function main() {
     await ownerPool.end();
   }
 
-  if (newRuntimePassword) {
-    console.log("\nCopy this value into Vercel → Settings → Environment Variables → DATABASE_URL (Production, Secret).");
-    console.log("It is shown only now. After copying, close this window (it stays in the window, not in any file):\n");
-    console.log(runtimeUrl(adminUrl, newRuntimePassword));
-    console.log("");
-  }
   console.log(`✔ database ${databaseName} is set up`);
 }
 
