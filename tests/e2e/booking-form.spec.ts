@@ -128,3 +128,36 @@ test("F-5/AK1 the robot check solves itself without a puzzle and shows that it i
   await expect(page.getByTestId("confirmation")).toBeVisible();
   expect((await pool.query("select status from bookings where customer_name = $1", [name])).rows).toEqual([{ status: "pending" }]);
 });
+
+// Makes the audit write fail for clients named "E2E Výpadek …" only, so saving is rolled back in the middle
+// (found by the planted bug "an error after saving shown as booking received", plan phase 5, step 8).
+const OUTAGE_TRIGGER = `
+  create or replace function e2e_audit_outage() returns trigger language plpgsql as $$
+  begin
+    if new.after ->> 'customerName' like 'E2E Výpadek %' then raise exception 'planted outage (test)'; end if;
+    return new;
+  end $$;
+  drop trigger if exists e2e_audit_outage on audit_log;
+  create trigger e2e_audit_outage before insert on audit_log for each row execute function e2e_audit_outage();`;
+const REMOVE_OUTAGE = "drop trigger if exists e2e_audit_outage on audit_log; drop function if exists e2e_audit_outage();";
+
+test("R-11/AK1 when saving fails, the client sees the message with the contact phone, no confirmation, and nothing is saved", async ({ page }) => {
+  await pool.query(OUTAGE_TRIGGER);
+  try {
+    const [, , , , day] = await lateWorkdays(page);
+    await page.goto(`/?misto=studio&den=${day}`);
+    await times(page).first().check();
+    const name = `E2E Výpadek ${randomUUID().slice(0, 8)}`;
+    await bookingForm(page).getByLabel("Jméno a příjmení").fill(name);
+    await bookingForm(page).getByLabel("Telefon").fill(String(randomInt(700_000_000, 800_000_000)));
+    await bookingForm(page).getByRole("button", { name: "Odeslat rezervaci" }).click();
+
+    const alert = bookingForm(page).getByRole("alert");
+    await expect(alert).toContainText("Něco se pokazilo. Zkuste to prosím znovu.");
+    await expect(alert.getByRole("link", { name: CONTACT })).toBeVisible();
+    await expect(page.getByTestId("confirmation")).toHaveCount(0);
+    expect((await pool.query("select id from bookings where customer_name = $1", [name])).rows).toEqual([]);
+  } finally {
+    await pool.query(REMOVE_OUTAGE);
+  }
+});

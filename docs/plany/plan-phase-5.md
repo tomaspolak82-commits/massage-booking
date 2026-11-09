@@ -31,6 +31,21 @@ Diagram: [plan-phase-5.html](plan-phase-5.html)
 - Krok 6 hotový (2026-11-09): místo bez předvolby ve formuláři služby a dne (`?misto=studio|client_home`, bez místa věta místo časů), adresa jen u klienta, poznámka, odeslané hodnoty po chybě, kontakt ve všech chybových hláškách (načtený se stránkou, T5), věta v `<noscript>`, widget `src/app/altcha-widget.tsx` (neviditelný, `auto: "onsubmit"`, bez `humanInteractionSignature`, načtený až v prohlížeči) a `src/app/api/altcha/route.ts` (`connection()`, `no-store`). Playwright: testovací klíč pro server, náhodná `x-forwarded-for` na běh, testy jdou na `?misto=studio` a přepínače hledají jen ve skupině „Čas“ (stránka má i přepínače místa). Ověřeno: Playwright 24 prošlo / 1 přeskočen (jen Vercel). Testy v prohlížeči pro F-4/AK1, F-4/AK2, F-5/AK1 a kontakt v hlášce (R-08/AK1) zatím chybí → krok 8. Po uložení akce dál čte kontakt z databáze → krok 7 (R-11/AK1). Otevřené otázky: 62 (`log.test.ts`), 64 (popisek „U klienta“). Další: krok 7.
 - 62 a 64 vyřešené (2026-11-09): `log.test.ts` hledá zakázané řetězce bez náhodného `id`; klient vidí „U vás doma (přijedeme za vámi)“ (spec F-2/AK1).
 - Krok 7 hotový (2026-11-09): R-10/AK1 seznam operací `bookings` v `owner.test.ts`; R-11/AK1 akce po uložení nic nečte (kontakt přichází se stránkou), test `booking-rollback.test.ts` (selhání auditu → rezervace není); R-12/AK1–AK2 `tests/e2e/booking-privacy.spec.ts` (HTML i odpověď akce bez cizích údajů, plný den jen věta). Blokace do R-12 přibudou ve fázi 6. `--phase 5` hlásí už jen F-2/AK1, F-4/AK2, F-5/AK1 (testy v prohlížeči, krok 8). Další: krok 8 (Playwright, vložené chyby, měření ALTCHA na pomalém procesoru). Otázky číslovat od 65.
+- Krok 8 hotový (2026-11-09): `tests/e2e/booking-form.spec.ts` (F-2/AK1, F-4/AK1, F-4/AK2 s R-08/AK1, F-5/AK1, R-11/AK1 s výpadkem zápisu auditu přes dočasný trigger). Měření ALTCHA v decisions.md (2026-11-09), `cost` zůstává 5 000, skutečný čas ověří Tomáš na telefonu v kroku 11.
+  **Vložené chyby** (skript mimo repozitář, každá vložena, testy spuštěny, soubor vrácen přes `git checkout`):
+  1. limit na telefon o 1 (`>` místo `>=`) → chyceno, 8 testů (`phone.test.ts`, `shared-phone-limit`);
+  2. telefon bez normalizace → chyceno (`phone.test.ts`, `bookings`, `owner`, `shared-*`);
+  3. adresa uložená i u „U nás“ → chyceno (`bookings`, `shared-phone-limit`);
+  4. ALTCHA bez kontroly opakovaného použití → chyceno (`shared-protection`, 2 testy);
+  5. ALTCHA bez kontroly podpisu → chyceno (`shared-protection`, 2);
+  6. ALTCHA bez kontroly vypršení (naší i knihovny) → chyceno (`shared-protection`, 2);
+  7. bez zámku zápisu rezervací, pod kterým se počítá limit IP i limit na telefon → chyceno (`bookings`, `shared-protection`, `shared-availability`, po 1);
+  8. pauza počítaná pro „U nás“ místo odeslaného místa → chyceno (`bookings`, 1);
+  9. potvrzení rezervace bez přihlášení → chyceno (`owner`: Z-2/AK1, R-10/AK1);
+  10. selhání zápisu auditu ignorované → chyceno (`booking-rollback`);
+  11. cizí rezervace poslané do prohlížeče s nabídkou → chyceno (`booking-privacy`, 2 ze 3; plný den formulář nevykreslí). První verze chyby četla uvnitř transakce a shodila stránku vyčerpáním spojení, to se za chycení nepočítalo;
+  12. chyba po uložení ukázaná jako „přijato“ → **nejdřív nechyceno** (žádný test nevyvolal chybu ukládání přes akci); doplněn test R-11/AK1 v prohlížeči, pak chyceno.
+  Nálezy: (nízká) `booking-rollback` neuklízel, rezervace z vložené chyby 10 pak blokovala čas → úklid před testem (`9a65a78`); (nízká) měřicí server po `TaskStop` běžel dál a obsadil port 3100, první běh chyb 11 a 12 v Playwrightu proto neplatný, zopakováno. „Hláška přijata před uložením“ z plánu = chyba 12; „limit IP bez zámku“ a „limit na telefon bez zámku“ = jeden zámek, chyba 7. Další: krok 9 (Tomáš: klíč ALTCHA ve Vercelu, `db:setup-deployed`).
 - Dopady kroku 2 na další kroky: krok 5 musí odmítnout zadání bez `expiresAt` nebo s platností nad 10 min, krátký klíč, řešení z režimu `test` (`challenge: null`) a podepsat zadání vlastním `nonce` jako identitou; rozšířit P-3 a přidat A-20 do kontrol a trvalého testu. Krok 6: widget `auto: "onsubmit"`, zadání z `src/app/api/altcha/route.ts`, texty z `cs.ts` podle `statechange`, `humanInteractionSignature` vypnutý.
 
 ## Cíl

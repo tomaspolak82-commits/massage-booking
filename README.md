@@ -6,8 +6,8 @@ Data jsou jen vymyšlená.
 
 ## Navázat
 
-- Stav (2026-11-09): fáze 1–4 uzavřené; fáze 5 kroky 1–7 hotové (krok 6 klientský formulář s ALTCHA, krok 7 R-10 až R-12; jen lokálně), úklid testovacích pomocníků podle odpovědí 60–61 hotový (`tests/integration/support.ts`, A-21) (kritéria a rozhodnutí 50–59 ve spec; krok 2 dokumentace; krok 3 migrace 0010 s místy, adresou, poznámkou a jednotným telefonem; krok 4 limit rezervací na telefon, migrace 0011; krok 5 modul protection s ALTCHA a limitem na IP, migrace 0012). Na GitHubu je i úklid (`421563f`), ale produkce na https://massage-booking-psi.vercel.app je vrácená na `04c049b` (Vercel nasazuje `main` sám; vrácení zrušit až v kroku 10, decisions.md 2026-11-09). Migrace 0010–0012 na Neon pustit až s nasazením (krok 9–10).
-- Další krok: fáze 5, krok 8 (testy v prohlížeči F-2/AK1, F-4/AK2, F-5/AK1, vložené chyby, měření ALTCHA). Otázky číslovat od 65. Podrobnosti v `docs/plany/plan-phase-5.md`, část „Kde navázat“.
+- Stav (2026-11-09): fáze 1–4 uzavřené; fáze 5 kroky 1–8 hotové (formulář s ALTCHA, R-10 až R-12, testy v prohlížeči, vložené chyby; `--phase 5` zelené; jen lokálně), úklid testovacích pomocníků podle odpovědí 60–61 hotový (`tests/integration/support.ts`, A-21) (kritéria a rozhodnutí 50–59 ve spec; krok 2 dokumentace; krok 3 migrace 0010 s místy, adresou, poznámkou a jednotným telefonem; krok 4 limit rezervací na telefon, migrace 0011; krok 5 modul protection s ALTCHA a limitem na IP, migrace 0012). Na GitHubu je i úklid (`421563f`), ale produkce na https://massage-booking-psi.vercel.app je vrácená na `04c049b` (Vercel nasazuje `main` sám; vrácení zrušit až v kroku 10, decisions.md 2026-11-09). Migrace 0010–0012 na Neon pustit až s nasazením (krok 9–10).
+- Další krok: fáze 5, krok 9 (čeká na Tomáše: klíč `ALTCHA_HMAC_KEY` do Vercelu, `npm run db:setup-deployed`), pak krok 10 (push + zrušit vrácení produkce). Otázky číslovat od 65. Podrobnosti v `docs/plany/plan-phase-5.md`, část „Kde navázat“.
 - Spustit z: `C:\git\massage-booking`
 
 ## Spuštění (Windows, PowerShell)
