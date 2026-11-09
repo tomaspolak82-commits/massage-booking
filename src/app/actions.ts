@@ -5,7 +5,6 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { login, logout } from "@/modules/auth";
 import { confirmBooking, createBooking } from "@/modules/bookings";
-import { getContactPhone } from "@/modules/settings";
 import { logError } from "@/shared/log";
 import type { ErrorCode } from "@/texts/cs";
 import { formatDateTime } from "./format";
@@ -21,7 +20,7 @@ type SubmittedValues = { time: string; name: string; phone: string; address: str
 export type BookingState =
   | { status: "idle" }
   | { status: "error"; code: ErrorCode; values: SubmittedValues }
-  | { status: "saved"; summary: { serviceName: string; when: string; name: string; phone: string }; contactPhone: string };
+  | { status: "saved"; summary: { serviceName: string; when: string; name: string; phone: string } };
 
 const MAX_ECHO_LENGTH = 1_000;
 const field = (form: FormData, name: string) => {
@@ -57,12 +56,10 @@ export async function createBookingAction(_previous: BookingState, form: FormDat
       { altcha: form.get("altcha"), clientKey: await clientAddress() },
     );
     if (!result.ok) return { status: "error", code: result.error, values };
+    // Saved: from here on nothing is read from the database, so a saved booking is never reported as an error
+    // (R-11/AK1). The contact phone for the confirmation came with the page (plan phase 5, T5).
     const { serviceName, startsAt, customerName, customerPhone } = result.data;
-    // The number clients call to cancel is a setting the owner can change (spec M-8/AK4).
-    const contact = await getContactPhone();
-    const summary = { serviceName, when: formatDateTime(startsAt), name: customerName, phone: customerPhone };
-    if (!contact.ok) return { status: "error", code: "UNEXPECTED", values }; // never: the migration inserts the row
-    return { status: "saved", summary, contactPhone: contact.data };
+    return { status: "saved", summary: { serviceName, when: formatDateTime(startsAt), name: customerName, phone: customerPhone } };
   } catch (error) {
     logError("OPERATION_FAILED", "bookings.create", error);
     return { status: "error", code: "UNEXPECTED", values };

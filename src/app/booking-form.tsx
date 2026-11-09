@@ -43,7 +43,7 @@ export function BookingForm({ serviceId, place, date, times, formToken, contactP
         </dl>
         <p>{t.pending}</p>
         <p>
-          {t.cancelContact}: <a href={telLink(state.contactPhone)}>{state.contactPhone}</a>
+          {t.cancelContact}: <a href={telLink(contactPhone)}>{contactPhone}</a>
         </p>
       </section>
     );

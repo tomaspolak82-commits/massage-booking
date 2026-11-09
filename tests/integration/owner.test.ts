@@ -4,6 +4,7 @@ import pg from "pg";
 import { afterAll, beforeEach, describe, expect, test } from "vitest";
 import { getDb } from "@/db/client";
 import { login, logout, requireOwner } from "@/modules/auth";
+import * as bookingsModule from "@/modules/bookings";
 import { confirmBooking, createBooking, listBookings } from "@/modules/bookings";
 import { hashPassword, passwordProblem, setOwnerPassword } from "../../scripts/owner-set-password.mjs";
 import { bookingGuard, randomPhone } from "./support";
@@ -185,6 +186,37 @@ describe("owner operations", () => {
     const [booking] = await rows(sql`select status from bookings where id = ${id}`);
     expect(booking.status).toBe("pending");
     expect(await rows(sql`select 1 from audit_log where entity_id = ${id} and action = 'booking.confirmed'`)).toHaveLength(0);
+  });
+
+  // R-10/AK1 (plan phase 5, T8): every public operation of the bookings module is listed here with what it may do.
+  // A new operation fails this test until it is added, and one that changes an existing booking gets the login check.
+  const OPERATIONS = {
+    bookingOptions: "client reads the free times",
+    createBooking: "client creates a new booking",
+    listBookings: "owner reads (Z-2/AK1)",
+    confirmBooking: "owner changes an existing booking",
+  } as const;
+  const CHANGES_EXISTING = {
+    confirmBooking: (token: string | undefined, id: string) => bookingsModule.confirmBooking(token, id),
+  } satisfies Partial<Record<keyof typeof OPERATIONS, unknown>>;
+
+  test("R-10/AK1 every operation that changes an existing booking needs the owner's login and changes nothing without it", async () => {
+    expect(Object.keys(bookingsModule).sort()).toEqual(Object.keys(OPERATIONS).sort());
+    expect(Object.keys(CHANGES_EXISTING).sort()).toEqual(
+      Object.entries(OPERATIONS)
+        .filter(([, does]) => does.includes("changes an existing booking"))
+        .map(([name]) => name)
+        .sort(),
+    );
+
+    const id = await newBooking();
+    for (const [name, change] of Object.entries(CHANGES_EXISTING)) {
+      for (const token of [undefined, "", "made-up-token"]) {
+        expect(await change(token, id), `${name} ${token}`).toEqual({ ok: false, error: "NOT_LOGGED_IN" });
+      }
+    }
+    expect(await rows(sql`select status from bookings where id = ${id}`)).toEqual([{ status: "pending" }]);
+    expect(await rows(sql`select action from audit_log where entity_id = ${id}`)).toEqual([{ action: "booking.created" }]);
   });
 
   test("M-2/AK1 the owner sees bookings with their status", async () => {
