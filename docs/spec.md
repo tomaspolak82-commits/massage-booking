@@ -140,7 +140,7 @@ Každé pravidlo má číslo. Testy se na čísla odkazují.
 | F-1 | Výběr služby (název, popis, délka, cena). | 2 |
 | F-1/AK1 | Úvodní stránka ukáže aktivní službu: název, popis, délku a cenu. Cena a délka rezervace se berou z databáze, ne z formuláře. | 2 |
 | F-2 | Výběr místa (u nás / u klienta). | 5 |
-| F-2/AK1 | Klient vybere místo „U nás“ nebo „U klienta“; nabízené časy počítají s pauzou podle zvoleného místa (u klienta po masáži u nás 9:00–10:00 a pauze na přesun 30 se nabídne nejdřív 10:30). Bez zvoleného místa se časy nezobrazí (Tomáš 2026-11-08). | 5 |
+| F-2/AK1 | Klient vybere místo „U nás“ nebo „U klienta“ (klient vidí popisek „U vás doma (přijedeme za vámi)“, aby si „u nás“ nevyložil jako svůj domov; Tomáš 2026-11-09, otázka 64); nabízené časy počítají s pauzou podle zvoleného místa (u klienta po masáži u nás 9:00–10:00 a pauze na přesun 30 se nabídne nejdřív 10:30). Bez zvoleného místa se časy nezobrazí (Tomáš 2026-11-08). | 5 |
 | F-2/AK2 | Odeslání s místem, které klient nevybral nebo které neexistuje, neprojde; uložená rezervace má místo, které klient zvolil. Server ověří čas podle odeslaného místa: čas nabídnutý pro „U nás“ a odeslaný s „U klienta“, kde pauza na přesun nestačí, neprojde. | 5 |
 | F-3 | Výběr dne. Zobrazí se jen volné časy jako velká tlačítka; obsazené se nezobrazují. | 3 |
 | F-3/AK1 | Klient vybere službu a den (od zítřka do nejzazšího termínu); zobrazí se jen volné časy pro tuto službu jako tlačítka, obsazené ani nedostupné se nezobrazí. | 3 |

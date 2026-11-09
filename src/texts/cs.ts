@@ -17,7 +17,7 @@ export const texts = {
     showTimes: "Zobrazit volné časy",
     noFreeTime: "V tento den není volný termín.",
     place: "Kde masáž proběhne",
-    places: { studio: "U nás", client_home: "U klienta" },
+    places: { studio: "U nás", client_home: "U vás doma (přijedeme za vámi)" },
     choosePlace: "Vyberte prosím, kde masáž proběhne, a klikněte na Zobrazit volné časy.",
     name: "Jméno a příjmení",
     phone: "Telefon",
