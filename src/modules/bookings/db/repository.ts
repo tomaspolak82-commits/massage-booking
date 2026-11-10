@@ -1,4 +1,4 @@
-import { and, asc, count, eq, gt, inArray, lt, ne, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, lt, ne, sql } from "drizzle-orm";
 import { inTransaction, lockAvailabilityWrites, queries, type Tx } from "@/db/transaction";
 import { bookings } from "./schema";
 
@@ -252,4 +252,13 @@ export async function setClient(tx: Tx, id: string, version: number, clientId: s
     .where(and(eq(bookings.id, id), eq(bookings.status, "confirmed"), eq(bookings.version, version)))
     .returning({ id: bookings.id });
   return rows.length === 1;
+}
+
+// Every booking of one client of the card file, all states, newest term first (M-6/AK4).
+export function listByClient(tx: Tx, clientId: string) {
+  return queries(tx)
+    .select(overviewColumns)
+    .from(bookings)
+    .where(eq(bookings.clientId, clientId))
+    .orderBy(desc(bookings.startsAt), desc(bookings.id));
 }

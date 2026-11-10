@@ -12,6 +12,7 @@ import {
   bookingOptions,
   cancelBooking,
   cancelRange,
+  clientBookings,
   confirmBooking,
   createBooking,
   createManualBooking,
@@ -21,7 +22,7 @@ import {
   removeBlock,
   updateBooking,
 } from "@/modules/bookings";
-import { clientChoices } from "@/modules/clients";
+import { addNote, clientCard, clientChoices, clientList, deleteNote, updateClient, updateNote } from "@/modules/clients";
 import { hashPassword, passwordProblem, setOwnerPassword } from "../../scripts/owner-set-password.mjs";
 import { bookingGuard, randomPhone } from "./support";
 
@@ -227,6 +228,7 @@ describe("owner operations", () => {
     deleteBooking: "owner changes an existing booking",
     cancelRange: "owner changes an existing booking",
     assignClient: "owner changes an existing booking",
+    clientBookings: "owner reads (Z-2/AK1, M-6/AK7)",
   } as const;
   const CHANGES_EXISTING = {
     confirmBooking: (token: string | undefined, id: string) => bookingsModule.confirmBooking(token, id),
@@ -1285,6 +1287,7 @@ describe("card file: confirming with a client", () => {
   // Cards made by these tests: the app never deletes clients (M-6/AK3), the test user does (test database, R-20).
   const cleanCards = async () => {
     await getDb().execute(sql`update bookings set client_id = null where client_id in (select id from clients where name like 'Test %')`);
+    await getDb().execute(sql`delete from client_notes where client_id in (select id from clients where name like 'Test %')`);
     await getDb().execute(sql`delete from clients where name like 'Test %'`);
   };
   beforeEach(cleanCards);
@@ -1409,6 +1412,7 @@ describe("card file: confirming with a client", () => {
 describe("card file: the owner's own booking and changing the client", () => {
   const cleanCards = async () => {
     await getDb().execute(sql`update bookings set client_id = null where client_id in (select id from clients where name like 'Test %')`);
+    await getDb().execute(sql`delete from client_notes where client_id in (select id from clients where name like 'Test %')`);
     await getDb().execute(sql`delete from clients where name like 'Test %'`);
   };
   beforeEach(cleanCards);
@@ -1528,5 +1532,216 @@ describe("card file: the owner's own booking and changing the client", () => {
     expect(results.filter((result) => !result.ok)).toEqual([{ ok: false, error: "STALE" }]);
     expect(await rows(sql`select 1 from audit_log where entity_id = ${pending} and action = 'booking.client_assigned'`)).toHaveLength(1);
     expect((await bookingRow(pending)).version).toBe(3);
+  });
+});
+
+describe("card file: list, card and notes", () => {
+  const cleanCards = async () => {
+    await getDb().execute(sql`update bookings set client_id = null where client_id in (select id from clients where name like 'Test %')`);
+    await getDb().execute(sql`delete from client_notes where client_id in (select id from clients where name like 'Test %')`);
+    await getDb().execute(sql`delete from clients where name like 'Test %'`);
+  };
+  beforeEach(cleanCards);
+  afterAll(cleanCards);
+
+  const card = async (name: string, phone: string, address: string | null = null) =>
+    String((await rows(sql`insert into clients (name, phone, address) values (${name}, ${phone}, ${address}) returning id`))[0].id);
+  const cardRow = async (id: string) => (await rows(sql`select name, phone, address, version from clients where id = ${id}`))[0];
+  const cardAudit = async (id: string) => rows(sql`select action, actor, before, after from audit_log where entity_id = ${id} order by id`);
+  const contacts = (clientId: string, version: unknown, name: unknown, phone: unknown, address: unknown) => ({ clientId, version, name, phone, address });
+  const notesOf = async (id: string) =>
+    rows(sql`select id, note_date::text as date, text, version from client_notes where client_id = ${id} order by note_date desc, created_at desc, id desc`);
+
+  test("M-6/AK3 the list holds every client in Czech alphabetical order with the phone", async () => {
+    const ordered = [await card("Test Čapek", "777 200 100"), await card("Test Horák", "777 200 200"), await card("Test Chalupa", "777 200 300")];
+    const token = await signIn();
+    const list = await clientList(token);
+    if (!list.ok) throw new Error(list.error);
+    const positions = ordered.map((id) => list.data.findIndex((client) => client.id === id));
+    expect(positions.every((position) => position >= 0)).toBe(true);
+    expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+    expect(list.data[positions[0]]).toEqual({ id: ordered[0], name: "Test Čapek", phone: "777 200 100" });
+    expect(list.data).toHaveLength(Number((await rows(sql`select count(*) as n from clients`))[0].n));
+  });
+
+  test("M-6/AK4 M-6/AK2 the contacts are edited with the booking's checks, the phone stored as 777 123 456, the address cleared; the bookings keep theirs", async () => {
+    const token = await signIn();
+    const id = await newBooking("11:00");
+    expect(await confirmBooking(token, id, undefined, "new")).toEqual({ ok: true, data: null });
+    const clientId = String((await rows(sql`select client_id from bookings where id = ${id}`))[0].client_id);
+    const [booked] = await rows(sql`select customer_name, customer_phone, customer_address from bookings where id = ${id}`);
+
+    expect(await updateClient(token, contacts(clientId, 1, "  Test Upravená  ", "+420 777 200 400", " Brno, Lidická 1 "))).toEqual({ ok: true, data: null });
+    expect(await cardRow(clientId)).toEqual({ name: "Test Upravená", phone: "777 200 400", address: "Brno, Lidická 1", version: 2 });
+    expect(await updateClient(token, contacts(clientId, "2", "Test Upravená", "777200400", "   "))).toEqual({ ok: true, data: null });
+    expect(await cardRow(clientId)).toEqual({ name: "Test Upravená", phone: "777 200 400", address: null, version: 3 });
+    // The same contacts again: nothing saved, no audit entry.
+    expect(await updateClient(token, contacts(clientId, 3, "Test Upravená", "777 200 400", ""))).toEqual({ ok: true, data: null });
+    expect((await cardRow(clientId)).version).toBe(3);
+
+    expect((await rows(sql`select customer_name, customer_phone, customer_address from bookings where id = ${id}`))[0]).toEqual(booked);
+    expect(await cardAudit(clientId)).toEqual([
+      { action: "client.created", actor: "owner", before: null, after: null },
+      { action: "client.updated", actor: "owner", before: null, after: { changed: "name,phone,address" } },
+      { action: "client.updated", actor: "owner", before: null, after: { changed: "address" } },
+    ]);
+  });
+
+  test("M-6/AK4 wrong contacts, an old form or an unknown card change nothing; of two edits at once exactly one is saved", async () => {
+    const token = await signIn();
+    const clientId = await card("Test Kontrola", "777 200 500", "Brno 12");
+    const refused: [Parameters<typeof updateClient>[1], string][] = [
+      [contacts(clientId, 1, "", "777 200 500", ""), "INVALID_INPUT"],
+      [contacts(clientId, 1, "   ", "777 200 500", ""), "INVALID_INPUT"],
+      [contacts(clientId, 1, "J".repeat(101), "777 200 500", ""), "INVALID_INPUT"],
+      [contacts(clientId, 1, "Test Kontrola", "77720050", ""), "INVALID_PHONE"],
+      [contacts(clientId, 1, "Test Kontrola", "077 200 500", ""), "INVALID_PHONE"],
+      [contacts(clientId, 1, "Test Kontrola", "+421 777 200 500", ""), "INVALID_PHONE"],
+      [contacts(clientId, 1, "Test Kontrola", "777 200 500", "Brno"), "INVALID_CLIENT_ADDRESS"],
+      [contacts(clientId, 1, "Test Kontrola", "777 200 500", "B".repeat(201)), "INVALID_CLIENT_ADDRESS"],
+      [contacts(clientId, 0, "Test Jiná", "777 200 500", ""), "CLIENT_STALE"],
+      [contacts(clientId, "x", "Test Jiná", "777 200 500", ""), "CLIENT_STALE"],
+      [contacts(clientId, 2, "Test Jiná", "777 200 500", ""), "CLIENT_STALE"],
+      [contacts(randomUUID(), 1, "Test Jiná", "777 200 500", ""), "CLIENT_NOT_FOUND"],
+      [contacts("not-a-uuid", 1, "Test Jiná", "777 200 500", ""), "CLIENT_NOT_FOUND"],
+    ];
+    for (const [input, error] of refused) {
+      expect(await updateClient(token, input), JSON.stringify(input)).toEqual({ ok: false, error });
+    }
+    expect(await cardRow(clientId)).toEqual({ name: "Test Kontrola", phone: "777 200 500", address: "Brno 12", version: 1 });
+    expect(await cardAudit(clientId)).toEqual([]);
+
+    // Limits that pass: 100 characters of name, 5 and 200 of address.
+    expect(await updateClient(token, contacts(clientId, 1, `Test ${"T".repeat(95)}`, "777 200 500", "Brno1"))).toEqual({ ok: true, data: null });
+    expect(await updateClient(token, contacts(clientId, 2, "Test Kontrola", "777 200 500", "B".repeat(200)))).toEqual({ ok: true, data: null });
+
+    const results = await Promise.all([
+      updateClient(token, contacts(clientId, 3, "Test První", "777 200 500", "")),
+      updateClient(token, contacts(clientId, 3, "Test Druhá", "777 200 500", "")),
+    ]);
+    expect(results.filter((result) => result.ok)).toHaveLength(1);
+    expect(results.filter((result) => !result.ok)).toEqual([{ ok: false, error: "CLIENT_STALE" }]);
+    expect((await cardRow(clientId)).version).toBe(4);
+    expect(await cardAudit(clientId)).toHaveLength(3);
+  });
+
+  test("M-6/AK4 the history holds every booking assigned to the client, all states, newest first", async () => {
+    const token = await signIn();
+    const clientId = await card("Test Historie", "777 200 600");
+    const earlier = await newBooking("11:00");
+    const later = await newBooking("13:00");
+    const other = await newBooking("15:00");
+    for (const id of [earlier, later, other]) expect(await confirmBooking(token, id)).toEqual({ ok: true, data: null });
+    for (const id of [earlier, later]) expect(await assignClient(token, { bookingId: id, version: 2, client: clientId })).toEqual({ ok: true, data: null });
+    expect(await cancelBooking(token, { bookingId: later, version: 3, cancelledBy: "owner" })).toMatchObject({ ok: true });
+
+    const history = await clientBookings(token, clientId);
+    if (!history.ok) throw new Error(history.error);
+    expect(history.data.map((booking) => [booking.id, booking.status])).toEqual([
+      [later, "cancelled"],
+      [earlier, "confirmed"],
+    ]);
+    expect(await clientBookings(token, randomUUID())).toEqual({ ok: true, data: [] });
+    expect(await clientBookings(token, "not-a-uuid")).toEqual({ ok: true, data: [] });
+  });
+
+  test("M-6/AK5 notes are added, edited and deleted, newest massage first, and no audit entry holds their text or the contacts", async () => {
+    const token = await signIn();
+    const clientId = await card("Test Poznámková", "777 200 700", "Brno, Lidická 7");
+    const older = "Bolí ji záda, pozor na levé rameno.";
+    const newer = "Alergie na levandulový olej.";
+    expect(await addNote(token, { clientId, noteDate: "2026-11-02", text: older })).toEqual({ ok: true, data: null });
+    expect(await addNote(token, { clientId, noteDate: "2026-11-09", text: `  ${newer}  ` })).toEqual({ ok: true, data: null });
+    const shown = await clientCard(token, clientId);
+    if (!shown.ok) throw new Error(shown.error);
+    expect(shown.data).toMatchObject({ id: clientId, name: "Test Poznámková", phone: "777 200 700", address: "Brno, Lidická 7", version: 1 });
+    expect(shown.data.notes.map((note) => [note.noteDate, note.text, note.version])).toEqual([
+      ["2026-11-09", newer, 1],
+      ["2026-11-02", older, 1],
+    ]);
+    const [newest, oldest] = shown.data.notes;
+
+    // A new date moves the note to the top; the same date and text again changes nothing.
+    expect(await updateNote(token, { noteId: oldest.id, version: 1, noteDate: "2026-11-10", text: older })).toEqual({ ok: true, data: null });
+    expect(await updateNote(token, { noteId: oldest.id, version: 2, noteDate: "2026-11-10", text: older })).toEqual({ ok: true, data: null });
+    expect(await updateNote(token, { noteId: newest.id, version: "1", noteDate: "2026-11-09", text: "Bez alergií." })).toEqual({ ok: true, data: null });
+    expect((await notesOf(clientId)).map((note) => [note.id, note.date, note.text, note.version])).toEqual([
+      [oldest.id, "2026-11-10", older, 2],
+      [newest.id, "2026-11-09", "Bez alergií.", 2],
+    ]);
+    expect(await deleteNote(token, { noteId: newest.id, version: 2 })).toEqual({ ok: true, data: null });
+    expect((await notesOf(clientId)).map((note) => note.id)).toEqual([oldest.id]);
+
+    expect(await cardAudit(clientId)).toEqual([
+      { action: "note.created", actor: "owner", before: null, after: { noteId: oldest.id, noteDate: "2026-11-02" } },
+      { action: "note.created", actor: "owner", before: null, after: { noteId: newest.id, noteDate: "2026-11-09" } },
+      { action: "note.updated", actor: "owner", before: { noteId: oldest.id, noteDate: "2026-11-02" }, after: { noteId: oldest.id, noteDate: "2026-11-10" } },
+      {
+        action: "note.updated",
+        actor: "owner",
+        before: { noteId: newest.id, noteDate: "2026-11-09" },
+        after: { noteId: newest.id, noteDate: "2026-11-09", changed: "text" },
+      },
+      { action: "note.deleted", actor: "owner", before: { noteId: newest.id, noteDate: "2026-11-09" }, after: null },
+    ]);
+    // As stored in the database: nothing of the notes or the contacts is in any entry of the client (L-1).
+    const stored = await rows(sql`select coalesce(before::text, '') || coalesce(after::text, '') as entry from audit_log where entity_id = ${clientId}`);
+    for (const secret of ["záda", "Alergie", "alergií", "Poznámková", "777 200 700", "Lidická"]) {
+      expect(stored.filter((row) => String(row.entry).includes(secret)), secret).toEqual([]);
+    }
+  });
+
+  test("M-6/AK5 a wrong note, an old form or an unknown note or card changes nothing; edited and deleted at once, one wins", async () => {
+    const token = await signIn();
+    const clientId = await card("Test Chybná Poznámka", "777 200 800");
+    for (const input of [
+      { clientId, noteDate: "2026-11-10", text: "" },
+      { clientId, noteDate: "2026-11-10", text: "   " },
+      { clientId, noteDate: "2026-11-10", text: "x".repeat(2001) },
+      { clientId, noteDate: "2026-02-30", text: "Záda." },
+      { clientId, noteDate: "10. 11. 2026", text: "Záda." },
+      { clientId, noteDate: "", text: "Záda." },
+    ]) {
+      expect(await addNote(token, input), JSON.stringify(input).slice(0, 80)).toEqual({ ok: false, error: "INVALID_INPUT" });
+    }
+    expect(await addNote(token, { clientId: randomUUID(), noteDate: "2026-11-10", text: "Záda." })).toEqual({ ok: false, error: "CLIENT_NOT_FOUND" });
+    expect(await addNote(token, { clientId: "x", noteDate: "2026-11-10", text: "Záda." })).toEqual({ ok: false, error: "CLIENT_NOT_FOUND" });
+    expect(await notesOf(clientId)).toEqual([]);
+
+    expect(await addNote(token, { clientId, noteDate: "2026-11-10", text: "x".repeat(2000) })).toEqual({ ok: true, data: null });
+    const [note] = await notesOf(clientId);
+    const noteId = String(note.id);
+    expect(await updateNote(token, { noteId, version: 1, noteDate: "2026-11-10", text: "" })).toEqual({ ok: false, error: "INVALID_INPUT" });
+    expect(await updateNote(token, { noteId, version: 2, noteDate: "2026-11-10", text: "Jiná." })).toEqual({ ok: false, error: "NOTE_STALE" });
+    expect(await updateNote(token, { noteId: randomUUID(), version: 1, noteDate: "2026-11-10", text: "Jiná." })).toEqual({ ok: false, error: "NOTE_NOT_FOUND" });
+    expect(await deleteNote(token, { noteId, version: 2 })).toEqual({ ok: false, error: "NOTE_STALE" });
+    expect(await deleteNote(token, { noteId: randomUUID(), version: 1 })).toEqual({ ok: false, error: "NOTE_NOT_FOUND" });
+    expect(await notesOf(clientId)).toEqual([{ id: noteId, date: "2026-11-10", text: "x".repeat(2000), version: 1 }]);
+
+    const results = await Promise.all([updateNote(token, { noteId, version: 1, noteDate: "2026-11-10", text: "Jiná." }), deleteNote(token, { noteId, version: 1 })]);
+    expect(results.filter((result) => result.ok)).toHaveLength(1);
+    expect(results.filter((result) => !result.ok)).toEqual([{ ok: false, error: expect.stringMatching(/^NOTE_(STALE|NOT_FOUND)$/) }]);
+    expect(await cardAudit(clientId)).toHaveLength(2);
+  });
+
+  test("M-6/AK7 without the owner's login the card file returns nothing and changes nothing", async () => {
+    const clientId = await card("Test Cizí", "777 200 900");
+    const token = await signIn();
+    expect(await addNote(token, { clientId, noteDate: "2026-11-10", text: "Záda." })).toEqual({ ok: true, data: null });
+    const [note] = await notesOf(clientId);
+    await logout(token);
+
+    for (const session of [undefined, "forged", token]) {
+      expect(await clientList(session)).toEqual({ ok: false, error: "NOT_LOGGED_IN" });
+      expect(await clientCard(session, clientId)).toEqual({ ok: false, error: "NOT_LOGGED_IN" });
+      expect(await clientBookings(session, clientId)).toEqual({ ok: false, error: "NOT_LOGGED_IN" });
+      expect(await updateClient(session, contacts(clientId, 1, "Test Změněná", "777 200 901", ""))).toEqual({ ok: false, error: "NOT_LOGGED_IN" });
+      expect(await addNote(session, { clientId, noteDate: "2026-11-10", text: "Cizí." })).toEqual({ ok: false, error: "NOT_LOGGED_IN" });
+      expect(await updateNote(session, { noteId: String(note.id), version: 1, noteDate: "2026-11-10", text: "Cizí." })).toEqual({ ok: false, error: "NOT_LOGGED_IN" });
+      expect(await deleteNote(session, { noteId: String(note.id), version: 1 })).toEqual({ ok: false, error: "NOT_LOGGED_IN" });
+    }
+    expect(await cardRow(clientId)).toEqual({ name: "Test Cizí", phone: "777 200 900", address: null, version: 1 });
+    expect(await notesOf(clientId)).toEqual([{ id: note.id, date: "2026-11-10", text: "Záda.", version: 1 }]);
+    expect(await cardAudit(clientId)).toHaveLength(1);
   });
 });

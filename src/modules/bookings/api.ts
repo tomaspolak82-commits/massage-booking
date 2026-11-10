@@ -67,6 +67,7 @@ import {
   listNotEnded,
   listPending,
   listTouching,
+  listByClient,
   lockBookingWrites,
   setClient,
   updateDetails,
@@ -860,4 +861,17 @@ export async function assignClient(
     });
     return ok(null);
   });
+}
+
+// The booking history on a client's card (spec M-6/AK4): every booking assigned to the client now, all states,
+// newest term first. The clients module never reads bookings (A-6); src/app puts the card and this list together.
+export async function clientBookings(
+  sessionToken: string | undefined,
+  clientId: string,
+): Promise<Result<OwnerBooking[], "NOT_LOGGED_IN">> {
+  const owner = await requireOwner(sessionToken);
+  if (!owner.ok) return fail(owner.error);
+  if (!BookingId.safeParse(clientId).success) return ok([]);
+  const rows = await withTransaction((tx) => listByClient(tx, clientId));
+  return ok(rows.map((row) => ({ ...row, location: row.location as Location, status: row.status as BookingStatus })));
 }

@@ -20,6 +20,9 @@ export function AdminNav() {
           <Link href="/sprava/zrusit-dny">{t.cancelRange}</Link>
         </li>
         <li>
+          <Link href="/sprava/klienti">{t.clients}</Link>
+        </li>
+        <li>
           <Link href="/sprava/audit">{t.audit}</Link>
         </li>
         <li>

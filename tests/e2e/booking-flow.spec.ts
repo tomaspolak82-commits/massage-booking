@@ -26,6 +26,8 @@ test.beforeAll(async () => {
   // Bookings of earlier runs would occupy the times (R-01); only this file's clients ("E2E Klient …") are removed.
   await pool.query("delete from bookings where customer_name like 'E2E Klient %'");
   // Cards of the card file made by confirmations of this file (spec M-6); the app itself never deletes them.
+  // Their notes first: a note keeps its card (foreign key).
+  await pool.query("delete from client_notes where client_id in (select id from clients where name like 'E2E Klient %')");
   await pool.query("delete from clients where name like 'E2E Klient %' and id not in (select client_id from bookings where client_id is not null)");
   // The same code as `npm run owner:set-password`, run as an ES module in its own process
   // (Playwright's test loader cannot load that .mjs script).
@@ -666,5 +668,65 @@ test("M-5/AK1 a whole-day block reads as celý den in the list of blocks and in 
     await expect(overviewRow).toHaveText("Blokováno celý den");
   } finally {
     await pool.query(blocksOfTheDay, [day]);
+  }
+});
+
+test("M-6/AK3 M-6/AK4 M-6/AK5 from the list the owner opens a card, sees its history, edits the contacts and adds, edits and deletes a note", async ({ page }) => {
+  const name = uniqueName();
+  const phone = String(randomInt(700_000_000, 800_000_000)).replace(/(\d{3})(\d{3})(\d{3})/, "$1 $2 $3");
+  const clientId = (await pool.query("insert into clients (name, phone) values ($1, $2) returning id", [name, phone])).rows[0].id;
+  // One confirmed booking of the card on a far Wednesday no other test uses.
+  await pool.query(
+    `insert into bookings (service_id, service_name, service_duration_minutes, service_price_czk, starts_at, ends_at, customer_name, customer_phone, status, form_token, client_id)
+     select id, name, 60, 700, '2031-03-26 10:00 Europe/Prague', '2031-03-26 11:00 Europe/Prague', $1, $2, 'confirmed', gen_random_uuid(), $3
+     from services where id = '6f1d2c3a-8b4e-4c5d-9a7f-2e3b4c5d6e7f'`,
+    [name, phone, clientId],
+  );
+  const notes = async () => (await pool.query("select text from client_notes where client_id = $1", [clientId])).rows.map((row) => row.text);
+  try {
+    await logIn(page);
+    await page.goto("/sprava/klienti");
+    await page.getByTestId("client-list").getByRole("link", { name }).click();
+    await expect(page).toHaveURL(`/sprava/klienti/${clientId}`);
+    await expect(page.getByTestId("client-heading")).toHaveText(`${name} · ${phone}`);
+    await expect(page.getByTestId("client-history").getByRole("listitem")).toHaveCount(1);
+    await expect(page.getByTestId("client-history")).toContainText("potvrzená");
+
+    const contacts = page.getByRole("form", { name: "Kontakty" });
+    await contacts.getByLabel("Adresa").fill("Brno, Lidická 1");
+    await contacts.getByRole("button", { name: "Uložit kontakty" }).click();
+    await expect(contacts.getByRole("status")).toHaveText("Uloženo.");
+    expect((await pool.query("select address from clients where id = $1", [clientId])).rows).toEqual([{ address: "Brno, Lidická 1" }]);
+    // A too short address saves nothing and says why.
+    await contacts.getByLabel("Adresa").fill("Brno");
+    await contacts.getByRole("button", { name: "Uložit kontakty" }).click();
+    await expect(contacts.getByRole("alert")).toContainText("5 až 200 znaků");
+    expect((await pool.query("select address from clients where id = $1", [clientId])).rows).toEqual([{ address: "Brno, Lidická 1" }]);
+
+    const newNote = page.getByRole("form", { name: "Nová poznámka" });
+    await newNote.getByLabel("Datum masáže").fill("2031-03-26");
+    await newNote.getByLabel("Poznámka (nejvýš 2 000 znaků)").fill("Bolí ji záda.");
+    await newNote.getByRole("button", { name: "Přidat poznámku" }).click();
+    const note = page.getByRole("region", { name: "Poznámka: středa 26. 3. 2031" });
+    await expect(note.getByLabel("Poznámka (nejvýš 2 000 znaků)")).toHaveValue("Bolí ji záda.");
+    expect(await notes()).toEqual(["Bolí ji záda."]);
+
+    await note.getByLabel("Poznámka (nejvýš 2 000 znaků)").fill("Bolí ji záda, pozor na levé rameno.");
+    await note.getByRole("button", { name: "Uložit poznámku" }).click();
+    await expect(note.getByRole("status")).toHaveText("Uloženo.");
+    expect(await notes()).toEqual(["Bolí ji záda, pozor na levé rameno."]);
+
+    await note.getByRole("button", { name: "Smazat poznámku" }).click();
+    await expect(page.getByTestId("client-note")).toHaveCount(0);
+    expect(await notes()).toEqual([]);
+
+    // The audit names the note and the changed fields, never the text or the contacts (L-1).
+    const entries = (await pool.query("select coalesce(before::text, '') || coalesce(after::text, '') as entry from audit_log where entity_id = $1", [clientId])).rows;
+    expect(entries).toHaveLength(4);
+    expect(entries.filter((row) => /záda|Lidická|Brno/.test(row.entry))).toEqual([]);
+  } finally {
+    await pool.query("delete from bookings where client_id = $1", [clientId]);
+    await pool.query("delete from client_notes where client_id = $1", [clientId]);
+    await pool.query("delete from clients where id = $1", [clientId]);
   }
 });

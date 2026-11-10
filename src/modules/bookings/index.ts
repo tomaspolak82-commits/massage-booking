@@ -4,6 +4,7 @@ export {
   bookingDetail,
   bookingNames,
   bookingOptions,
+  clientBookings,
   cancelBooking,
   cancelRange,
   confirmBooking,

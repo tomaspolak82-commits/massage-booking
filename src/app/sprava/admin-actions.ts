@@ -16,6 +16,7 @@ import {
   saveSchedule,
   updateBooking,
 } from "@/modules/bookings";
+import { addNote, deleteNote, updateClient, updateNote } from "@/modules/clients";
 import { createService, deleteService, setServiceActive, updateService } from "@/modules/services";
 import { checkSchedule, type ScheduleDayError, saveContact, saveRules } from "@/modules/settings";
 import { type LogOperation, logError } from "@/shared/log";
@@ -289,6 +290,52 @@ export async function cancelRangeAction(_previous: AdminFormState, form: FormDat
 export async function assignClientAction(_previous: AdminFormState, form: FormData): Promise<AdminFormState> {
   return run("bookings.manage", "/sprava", form, async (token) => {
     const result = await assignClient(token, { bookingId: text(form, "bookingId"), version: text(form, "version"), client: text(form, "client") });
+    bookingPages();
+    return result;
+  });
+}
+
+// The card file (spec M-6/AK4, AK5). Each form sends the version it showed; whatever the result, the card is read
+// again, so after a refusal (changed meanwhile) the page shows the real state. The list and the bookings' pages show
+// names and phones of cards too, so the whole owner's part is read again.
+export async function updateClientAction(_previous: AdminFormState, form: FormData): Promise<AdminFormState> {
+  return run("clients.manage", "/sprava", form, async (token) => {
+    const result = await updateClient(token, {
+      clientId: text(form, "clientId"),
+      version: text(form, "version"),
+      name: text(form, "name"),
+      phone: text(form, "phone"),
+      address: text(form, "address"),
+    });
+    bookingPages();
+    return result;
+  });
+}
+
+export async function addNoteAction(_previous: AdminFormState, form: FormData): Promise<AdminFormState> {
+  return run("clients.manage", "/sprava", form, async (token) => {
+    const result = await addNote(token, { clientId: text(form, "clientId"), noteDate: text(form, "noteDate"), text: text(form, "text") });
+    bookingPages();
+    return result;
+  });
+}
+
+export async function updateNoteAction(_previous: AdminFormState, form: FormData): Promise<AdminFormState> {
+  return run("clients.manage", "/sprava", form, async (token) => {
+    const result = await updateNote(token, {
+      noteId: text(form, "noteId"),
+      version: text(form, "version"),
+      noteDate: text(form, "noteDate"),
+      text: text(form, "text"),
+    });
+    bookingPages();
+    return result;
+  });
+}
+
+export async function deleteNoteAction(_previous: AdminFormState, form: FormData): Promise<AdminFormState> {
+  return run("clients.manage", "/sprava", form, async (token) => {
+    const result = await deleteNote(token, { noteId: text(form, "noteId"), version: text(form, "version") });
     bookingPages();
     return result;
   });

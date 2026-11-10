@@ -1,3 +1,14 @@
-export { clientChoices, clientExists, createClient, matchingClients } from "./api";
+export {
+  addNote,
+  clientCard,
+  clientChoices,
+  clientExists,
+  clientList,
+  createClient,
+  deleteNote,
+  matchingClients,
+  updateClient,
+  updateNote,
+} from "./api";
 export { ClientChoice } from "./contracts";
-export type { ClientSummary } from "./contracts";
+export type { ClientNote, ClientSummary } from "./contracts";

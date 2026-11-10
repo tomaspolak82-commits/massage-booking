@@ -78,7 +78,15 @@ export async function DetailSection({ params }: { params: Promise<{ id: string }
         <dt>{t.source}</dt>
         <dd>{t.sources[booking.source]}</dd>
         <dt>{texts.admin.client.label}</dt>
-        <dd data-testid="booking-client">{client ? `${client.name} · ${client.phone}` : texts.admin.client.none}</dd>
+        <dd>
+          <span data-testid="booking-client">{client ? `${client.name} · ${client.phone}` : texts.admin.client.none}</span>
+          {client && (
+            <>
+              {" "}
+              <Link href={`/sprava/klienti/${client.id}`}>{texts.admin.clients.openCard}</Link>
+            </>
+          )}
+        </dd>
       </dl>
       <p>
         <Link href={`/sprava/audit?rezervace=${booking.id}`}>{texts.audit.historyLink}</Link>

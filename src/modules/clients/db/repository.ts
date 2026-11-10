@@ -1,9 +1,14 @@
-import { eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { queries, type Tx } from "@/db/transaction";
-import { clients } from "./schema";
+import { inTransaction, queries, type Tx } from "@/db/transaction";
+import { clientNotes, clients } from "./schema";
 
 const summary = { id: clients.id, name: clients.name, phone: clients.phone };
+
+// The clients module owns the transactions of the card file (M-6/AK4, AK5); the audit joins them through its api.ts.
+export function withTransaction<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
+  return inTransaction(work);
+}
 
 // Czech alphabetical order: Č after C, Ch after H (predefined ICU collation, docs/decisions.md 2026-11-10).
 // The ID decides between two cards of the same name, so the order is always the same.
@@ -51,4 +56,62 @@ export async function findMatchingIn(tx: Tx, name: string, phone: string): Promi
     .where(sql`${clients.phone} = ${phone} or ${clients.name} = ${name} collate "clients_name_match"`)
     .orderBy(sql`${clients.name} collate "cs-x-icu"`, clients.id);
   return rows.map((row) => row.id);
+}
+
+const contacts = { ...summary, address: clients.address, version: clients.version };
+
+export async function findCard(tx: Tx, id: string) {
+  const rows = await queries(tx).select(contacts).from(clients).where(eq(clients.id, id));
+  return rows[0];
+}
+
+// The card locked until the end of the transaction: of two edits sent at once the second waits, then sees the
+// raised version and changes nothing (M-6/AK4).
+export async function lockCard(tx: Tx, id: string) {
+  const rows = await queries(tx).select(contacts).from(clients).where(eq(clients.id, id)).for("update");
+  return rows[0];
+}
+
+export async function saveContacts(tx: Tx, id: string, values: { name: string; phone: string; address: string | null }) {
+  await queries(tx)
+    .update(clients)
+    .set({ ...values, version: sql`${clients.version} + 1` })
+    .where(eq(clients.id, id));
+}
+
+// Newest massage first; notes of the same day newest written first, the ID keeps the order fixed (M-6/AK5).
+export function findNotes(tx: Tx, clientId: string) {
+  return queries(tx)
+    .select({ id: clientNotes.id, noteDate: clientNotes.noteDate, text: clientNotes.text, version: clientNotes.version })
+    .from(clientNotes)
+    .where(eq(clientNotes.clientId, clientId))
+    .orderBy(desc(clientNotes.noteDate), desc(clientNotes.createdAt), desc(clientNotes.id));
+}
+
+export async function insertNote(tx: Tx, values: { clientId: string; noteDate: string; text: string }): Promise<string> {
+  const rows = await queries(tx).insert(clientNotes).values(values).returning({ id: clientNotes.id });
+  return rows[0].id;
+}
+
+// The note locked until the end of the transaction, as lockCard.
+export async function lockNote(tx: Tx, id: string) {
+  const rows = await queries(tx)
+    .select({ clientId: clientNotes.clientId, noteDate: clientNotes.noteDate, text: clientNotes.text, version: clientNotes.version })
+    .from(clientNotes)
+    .where(eq(clientNotes.id, id))
+    .for("update");
+  return rows[0];
+}
+
+export async function saveNote(tx: Tx, id: string, values: { noteDate: string; text: string }) {
+  await queries(tx)
+    .update(clientNotes)
+    .set({ ...values, version: sql`${clientNotes.version} + 1` })
+    .where(eq(clientNotes.id, id));
+}
+
+export async function removeNote(tx: Tx, id: string, version: number) {
+  await queries(tx)
+    .delete(clientNotes)
+    .where(and(eq(clientNotes.id, id), eq(clientNotes.version, version)));
 }

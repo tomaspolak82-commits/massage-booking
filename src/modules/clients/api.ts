@@ -4,10 +4,39 @@ import type { Tx } from "@/db/transaction";
 import { recordAudit } from "@/modules/audit";
 import { requireOwner } from "@/modules/auth";
 import { fail, ok, type Result } from "@/shared/result";
-import type { ClientChoices, ClientError, NewClient } from "./contracts";
-import { exists, findAll, findMatching, findMatchingIn, insertClient } from "./db/repository";
+import {
+  CardAddress,
+  type ClientCard,
+  type ClientChoices,
+  ClientContactsInput,
+  type ClientError,
+  type ClientSummary,
+  type NewClient,
+  type NoteError,
+  NoteInput,
+  type UpdateClientError,
+  VersionInput,
+} from "./contracts";
+import {
+  exists,
+  findAll,
+  findCard,
+  findMatching,
+  findMatchingIn,
+  findNotes,
+  insertClient,
+  insertNote,
+  lockCard,
+  lockNote,
+  removeNote,
+  saveContacts,
+  saveNote,
+  withTransaction,
+} from "./db/repository";
+import { normalizePhone } from "./domain/phone";
 
 const ClientId = z.uuid();
+const NoteId = z.uuid();
 
 // What the owner chooses from when confirming the given bookings (spec M-6/AK1): all clients and, per booking,
 // the cards with the same phone or name. Only suggestions; the owner always decides (M-6/AK2).
@@ -21,6 +50,136 @@ export async function clientChoices(
   const suggested: string[][] = people.map(() => []);
   for (const match of await findMatching(people)) suggested[match.n - 1].push(match.id);
   return ok({ clients: all, suggested });
+}
+
+// The list of the card file (M-6/AK3): every client in Czech alphabetical order with the phone, no paging.
+export async function clientList(sessionToken: string | undefined): Promise<Result<ClientSummary[], "NOT_LOGGED_IN">> {
+  const owner = await requireOwner(sessionToken);
+  if (!owner.ok) return fail(owner.error);
+  return ok(await findAll());
+}
+
+// One card with its notes (M-6/AK4, AK5). Read in one transaction, so contacts and notes belong together.
+export async function clientCard(
+  sessionToken: string | undefined,
+  clientId: string,
+): Promise<Result<ClientCard, "NOT_LOGGED_IN" | "CLIENT_NOT_FOUND">> {
+  const owner = await requireOwner(sessionToken);
+  if (!owner.ok) return fail(owner.error);
+  if (!ClientId.safeParse(clientId).success) return fail("CLIENT_NOT_FOUND");
+  return withTransaction(async (tx): Promise<Result<ClientCard, "CLIENT_NOT_FOUND">> => {
+    const card = await findCard(tx, clientId);
+    if (!card) return fail("CLIENT_NOT_FOUND");
+    return ok({ ...card, notes: await findNotes(tx, clientId) });
+  });
+}
+
+const CONTACT_FIELDS = ["name", "phone", "address"] as const;
+
+// Editing the contacts of a card (M-6/AK4). Only in the version the form showed: of two edits sent at once the second
+// is refused. The bookings keep their own contacts (M-6/AK2). The audit names the changed fields only (L-1).
+// Nothing changed = nothing saved, no audit entry.
+export async function updateClient(
+  sessionToken: string | undefined,
+  input: { clientId: string; version: unknown; name: unknown; phone: unknown; address: unknown },
+): Promise<Result<null, UpdateClientError>> {
+  const owner = await requireOwner(sessionToken);
+  if (!owner.ok) return fail(owner.error);
+  if (!ClientId.safeParse(input.clientId).success) return fail("CLIENT_NOT_FOUND");
+  const version = VersionInput.safeParse(input);
+  if (!version.success) return fail("CLIENT_STALE");
+  const parsed = ClientContactsInput.safeParse({ name: input.name, phone: input.phone, address: input.address ?? "" });
+  if (!parsed.success) {
+    return fail(parsed.error.issues.some((issue) => issue.path[0] === "phone") ? "INVALID_PHONE" : "INVALID_INPUT");
+  }
+  const address = parsed.data.address === "" ? null : parsed.data.address;
+  if (address !== null && !CardAddress.safeParse(address).success) return fail("INVALID_CLIENT_ADDRESS");
+  const values = { name: parsed.data.name, phone: normalizePhone(parsed.data.phone), address };
+
+  return withTransaction(async (tx): Promise<Result<null, UpdateClientError>> => {
+    const card = await lockCard(tx, input.clientId);
+    if (!card) return fail("CLIENT_NOT_FOUND");
+    if (card.version !== version.data.version) return fail("CLIENT_STALE");
+    const changed = CONTACT_FIELDS.filter((field) => card[field] !== values[field]);
+    if (changed.length === 0) return ok(null);
+    await saveContacts(tx, input.clientId, values);
+    await recordAudit(tx, { action: "client.updated", actor: "owner", entityId: input.clientId, before: null, after: { changed: changed.join(",") } });
+    return ok(null);
+  });
+}
+
+// A new note on a card (M-6/AK5). The audit entry belongs to the client and names the note by ID and its date of the
+// massage; the text never goes there (L-1), so the client's audit filter finds deleted notes too (L-3/AK2).
+export async function addNote(
+  sessionToken: string | undefined,
+  input: { clientId: string; noteDate: unknown; text: unknown },
+): Promise<Result<null, NoteError>> {
+  const owner = await requireOwner(sessionToken);
+  if (!owner.ok) return fail(owner.error);
+  if (!ClientId.safeParse(input.clientId).success) return fail("CLIENT_NOT_FOUND");
+  const parsed = NoteInput.safeParse(input);
+  if (!parsed.success) return fail("INVALID_INPUT");
+
+  return withTransaction(async (tx): Promise<Result<null, NoteError>> => {
+    // A client is never deleted (M-6/AK3), so one that exists now still exists at the commit.
+    if (!(await exists(tx, input.clientId))) return fail("CLIENT_NOT_FOUND");
+    const noteId = await insertNote(tx, { clientId: input.clientId, ...parsed.data });
+    await recordAudit(tx, { action: "note.created", actor: "owner", entityId: input.clientId, before: null, after: { noteId, noteDate: parsed.data.noteDate } });
+    return ok(null);
+  });
+}
+
+// Editing a note (M-6/AK5), only in the version the form showed. The audit says whether the text changed, never what
+// it says. Nothing changed = nothing saved.
+export async function updateNote(
+  sessionToken: string | undefined,
+  input: { noteId: string; version: unknown; noteDate: unknown; text: unknown },
+): Promise<Result<null, NoteError>> {
+  const owner = await requireOwner(sessionToken);
+  if (!owner.ok) return fail(owner.error);
+  if (!NoteId.safeParse(input.noteId).success) return fail("NOTE_NOT_FOUND");
+  const version = VersionInput.safeParse(input);
+  if (!version.success) return fail("NOTE_STALE");
+  const parsed = NoteInput.safeParse(input);
+  if (!parsed.success) return fail("INVALID_INPUT");
+
+  return withTransaction(async (tx): Promise<Result<null, NoteError>> => {
+    const note = await lockNote(tx, input.noteId);
+    if (!note) return fail("NOTE_NOT_FOUND");
+    if (note.version !== version.data.version) return fail("NOTE_STALE");
+    const textChanged = note.text !== parsed.data.text;
+    if (!textChanged && note.noteDate === parsed.data.noteDate) return ok(null);
+    await saveNote(tx, input.noteId, parsed.data);
+    await recordAudit(tx, {
+      action: "note.updated",
+      actor: "owner",
+      entityId: note.clientId,
+      before: { noteId: input.noteId, noteDate: note.noteDate },
+      after: { noteId: input.noteId, noteDate: parsed.data.noteDate, ...(textChanged ? { changed: "text" } : {}) },
+    });
+    return ok(null);
+  });
+}
+
+// Deleting a note for good (M-6/AK5), only in the version the form showed. The audit keeps its ID and date only.
+export async function deleteNote(
+  sessionToken: string | undefined,
+  input: { noteId: string; version: unknown },
+): Promise<Result<null, NoteError>> {
+  const owner = await requireOwner(sessionToken);
+  if (!owner.ok) return fail(owner.error);
+  if (!NoteId.safeParse(input.noteId).success) return fail("NOTE_NOT_FOUND");
+  const version = VersionInput.safeParse(input);
+  if (!version.success) return fail("NOTE_STALE");
+
+  return withTransaction(async (tx): Promise<Result<null, NoteError>> => {
+    const note = await lockNote(tx, input.noteId);
+    if (!note) return fail("NOTE_NOT_FOUND");
+    if (note.version !== version.data.version) return fail("NOTE_STALE");
+    await removeNote(tx, input.noteId, note.version);
+    await recordAudit(tx, { action: "note.deleted", actor: "owner", entityId: note.clientId, before: { noteId: input.noteId, noteDate: note.noteDate }, after: null });
+    return ok(null);
+  });
 }
 
 // --- For api.ts of bookings only (docs/architecture.md, "Kartotéka"): called in the booking's transaction under
