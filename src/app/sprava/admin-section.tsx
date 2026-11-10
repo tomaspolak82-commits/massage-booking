@@ -61,7 +61,7 @@ export async function AdminSection({ searchParams }: { searchParams: Promise<Ove
       </form>
 
       {/* M-1/AK1: every pending booking, whatever days are shown below. */}
-      <section aria-labelledby="pending-heading" className="border-2 border-amber-500 p-4">
+      <section aria-labelledby="pending-heading" className="border-l-8 border-sun">
         <h2 id="pending-heading">{t.pendingHeading}</h2>
         {pending.length === 0 ? (
           <p>{t.noPending}</p>

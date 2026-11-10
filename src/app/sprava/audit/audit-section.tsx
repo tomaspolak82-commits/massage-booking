@@ -149,7 +149,9 @@ export async function AuditSection({ searchParams }: { searchParams: Promise<Aud
       ) : entries.length === 0 ? (
         <p>{t.empty}</p>
       ) : (
-        <table>
+        // A wide table scrolls inside its own box on a phone, never the whole page (N-1/AK1).
+        <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={t.heading}>
+        <table className="min-w-[44rem]">
           <thead>
             <tr>
               <th scope="col">{t.columns.when}</th>
@@ -178,6 +180,7 @@ export async function AuditSection({ searchParams }: { searchParams: Promise<Aud
             ))}
           </tbody>
         </table>
+        </div>
       )}
 
       {result.ok && (

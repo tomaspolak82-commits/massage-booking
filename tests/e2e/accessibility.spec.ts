@@ -66,6 +66,12 @@ async function violations(page: Page): Promise<string[]> {
   return result.violations.flatMap((v) => v.nodes.map((node) => `${v.id} (${v.impact}): ${node.target.join(" ")} – ${v.help}`));
 }
 
+// Opens a page and waits until its content has streamed in: axe must check the content, not "Načítám…".
+async function open(page: Page, path: string) {
+  await page.goto(path);
+  await expect(page.getByText("Načítám…")).toHaveCount(0);
+}
+
 async function logIn(page: Page) {
   await page.goto("/sprava");
   await page.getByLabel("Heslo").fill(PASSWORD);
@@ -107,7 +113,7 @@ for (const width of WIDTHS) {
     test(`N-2 axe finds no violation on the client pages and the login at ${width} px`, async ({ page }) => {
       const found: string[] = [];
       for (const path of CLIENT_PAGES) {
-        await page.goto(path);
+        await open(page, path);
         found.push(...(await violations(page)).map((line) => `${path} ${line}`));
       }
       await openDayWithFreeTime(page);
@@ -129,7 +135,7 @@ for (const width of WIDTHS) {
       await logIn(page);
       const found: string[] = [];
       for (const path of OWNER_PAGES()) {
-        await page.goto(path);
+        await open(page, path);
         found.push(...(await violations(page)).map((line) => `${path} ${line}`));
       }
       expect(found).toEqual([]);
