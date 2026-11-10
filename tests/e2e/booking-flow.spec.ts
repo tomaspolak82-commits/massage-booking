@@ -675,13 +675,21 @@ test("M-6/AK3 M-6/AK4 M-6/AK5 L-3/AK2 from the list the owner opens a card, sees
   const name = uniqueName();
   const phone = String(randomInt(700_000_000, 800_000_000)).replace(/(\d{3})(\d{3})(\d{3})/, "$1 $2 $3");
   const clientId = (await pool.query("insert into clients (name, phone) values ($1, $2) returning id", [name, phone])).rows[0].id;
-  // One confirmed booking of the card on a far Wednesday no other test uses.
-  await pool.query(
-    `insert into bookings (service_id, service_name, service_duration_minutes, service_price_czk, starts_at, ends_at, customer_name, customer_phone, status, form_token, client_id)
-     select id, name, 60, 700, '2031-03-26 10:00 Europe/Prague', '2031-03-26 11:00 Europe/Prague', $1, $2, 'confirmed', gen_random_uuid(), $3
-     from services where id = '6f1d2c3a-8b4e-4c5d-9a7f-2e3b4c5d6e7f'`,
-    [name, phone, clientId],
-  );
+  // One confirmed booking of the card on a far Wednesday no other test uses, with the audit entry of its confirmation:
+  // the client's audit must show it (L-3/AK2; a planted bug leaving out the bookings went unnoticed, phase 7 step 7).
+  const bookingId = (
+    await pool.query(
+      `insert into bookings (service_id, service_name, service_duration_minutes, service_price_czk, starts_at, ends_at, customer_name, customer_phone, status, form_token, client_id)
+       select id, name, 60, 700, '2031-03-26 10:00 Europe/Prague', '2031-03-26 11:00 Europe/Prague', $1, $2, 'confirmed', gen_random_uuid(), $3
+       from services where id = '6f1d2c3a-8b4e-4c5d-9a7f-2e3b4c5d6e7f' returning id`,
+      [name, phone, clientId],
+    )
+  ).rows[0].id;
+  await pool.query("insert into audit_log (action, actor, entity_id, before, after) values ('booking.confirmed', 'owner', $1, $2, $3)", [
+    bookingId,
+    JSON.stringify({ status: "pending" }),
+    JSON.stringify({ status: "confirmed", clientId }),
+  ]);
   const notes = async () => (await pool.query("select text from client_notes where client_id = $1", [clientId])).rows.map((row) => row.text);
   try {
     await logIn(page);
@@ -731,7 +739,9 @@ test("M-6/AK3 M-6/AK4 M-6/AK5 L-3/AK2 from the list the owner opens a card, sees
     await expect(page).toHaveURL(`/sprava/audit?klient=${clientId}`);
     await expect(page.getByTestId("audit-client")).toHaveText(`Klient: ${name} Všichni klienti`);
     const rows = page.getByTestId("audit-row");
-    await expect(rows).toHaveCount(4);
+    await expect(rows).toHaveCount(5);
+    await expect(rows.nth(4)).toContainText(`Rezervace potvrzena (${name})`);
+    await expect(rows.nth(4)).toContainText(`klient: — → ${name}`);
     await expect(rows.nth(0)).toContainText(`Poznámka smazána (${name})`);
     await expect(rows.nth(0)).toContainText("datum masáže: středa 26. 3. 2031");
     await expect(rows.nth(1)).toContainText(`Poznámka změněna (${name})`);
