@@ -31,8 +31,10 @@ function shown(key: keyof Fields, value: string | undefined): string {
     case "closed":
       return value === "yes" ? t.yes : t.no;
     case "durationMinutes":
+    case "serviceDurationMinutes":
       return `${value} ${texts.booking.minutes}`;
     case "priceCzk":
+    case "servicePriceCzk":
       return `${value} ${texts.booking.currency}`;
     default:
       return value;
@@ -40,8 +42,8 @@ function shown(key: keyof Fields, value: string | undefined): string {
 }
 
 // The changes of one entry, one line each: "label: before → after", or only the value when the entry is a creation
-// or a removal (spec M-9/AK1). A changed personal field is named without values (question 82). The service ID of a
-// new booking is left out: the booking itself shows its service.
+// or a removal (spec M-9/AK1). A changed personal field is named without values (question 82). The service ID is
+// left out: the owner reads the service's name, length and price (question 83).
 export function changeLines(entry: Pick<StoredAuditEntry, "before" | "after">): string[] {
   const before = entry.before ?? {};
   const after = entry.after ?? {};

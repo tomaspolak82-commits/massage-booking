@@ -372,6 +372,11 @@ export async function updateBooking(
     };
     const shown = {
       serviceName: [current.serviceName, next.serviceName],
+      // With its length and price; the ID keeps a switch to a service of the same name from an empty entry
+      // (spec M-3/AK6, Tomáš 2026-11-10, question 83).
+      serviceId: [current.serviceId, next.serviceId],
+      serviceDurationMinutes: [String(current.serviceDurationMinutes), String(next.serviceDurationMinutes)],
+      servicePriceCzk: [String(current.servicePriceCzk), String(next.servicePriceCzk)],
       startsAt: [current.startsAt.toISOString(), next.startsAt.toISOString()],
       location: [current.location, next.location],
     } as const;
@@ -385,8 +390,7 @@ export async function updateBooking(
     }
     const personal = (["customerName", "customerPhone", "customerAddress", "note"] as const).filter((key) => current[key] !== next[key]);
     if (personal.length > 0) after.changedPersonal = personal.join(",");
-    const serviceChanged = next.serviceId !== current.serviceId;
-    if (Object.keys(after).length === 0 && !serviceChanged) return ok({ status: "saved", changed: false });
+    if (Object.keys(after).length === 0) return ok({ status: "saved", changed: false });
 
     if (!(await updateDetails(tx, bookingId, current.version, next))) return fail("STALE");
     await recordAudit(tx, { action: "booking.updated", actor: "owner", entityId: bookingId, before, after });

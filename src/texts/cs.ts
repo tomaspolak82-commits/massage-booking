@@ -243,6 +243,8 @@ export const texts = {
       source: "zapsáno",
       cancelledBy: "kdo zrušil",
       serviceName: "služba",
+      serviceDurationMinutes: "délka služby",
+      servicePriceCzk: "cena služby",
       name: "název",
       description: "popis",
       durationMinutes: "délka",

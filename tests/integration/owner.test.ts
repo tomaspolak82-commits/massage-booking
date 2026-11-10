@@ -576,10 +576,29 @@ describe("editing a booking", () => {
       const [row] = await rows(sql`select service_id, service_name, service_duration_minutes, service_price_czk, starts_at, ends_at from bookings where id = ${id}`);
       expect(row).toMatchObject({ service_id: other.id, service_name: other.name, service_duration_minutes: 30, service_price_czk: 450 });
       expect(instant(row.ends_at).getTime() - instant(row.starts_at).getTime()).toBe(30 * 60_000);
-      expect((await auditOf(id)).at(-1)).toEqual({ action: "booking.updated", before: { serviceName: "Původní název" }, after: { serviceName: other.name } });
+      // Name, length and price before and after (spec M-3/AK6 changed by Tomáš 2026-11-10, question 83).
+      expect((await auditOf(id)).at(-1)).toEqual({
+        action: "booking.updated",
+        before: { serviceName: "Původní název", serviceId: SERVICE_ID, serviceDurationMinutes: "60", servicePriceCzk: "700" },
+        after: { serviceName: other.name, serviceId: String(other.id), serviceDurationMinutes: "30", servicePriceCzk: "450" },
+      });
     } finally {
       await getDb().execute(sql`delete from bookings where service_id = ${String(other.id)}`);
       await getDb().execute(sql`delete from services where id = ${String(other.id)}`);
+    }
+  });
+
+  test("M-3/AK6 a switch to another service of the same name, length and price still writes which service (question 83)", async () => {
+    const id = await newBooking("11:00");
+    const token = await signIn();
+    const [twin] = await rows(sql`insert into services (name, description, duration_minutes, price_czk)
+      select name, 'Dvojče služby testu úprav.', duration_minutes, price_czk from services where id = ${SERVICE_ID} returning id`);
+    try {
+      expect(await update(token, id, { serviceId: String(twin.id) })).toEqual(saved(true));
+      expect((await auditOf(id)).at(-1)).toEqual({ action: "booking.updated", before: { serviceId: SERVICE_ID }, after: { serviceId: String(twin.id) } });
+    } finally {
+      await getDb().execute(sql`delete from bookings where service_id = ${String(twin.id)}`);
+      await getDb().execute(sql`delete from services where id = ${String(twin.id)}`);
     }
   });
 

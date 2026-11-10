@@ -177,7 +177,7 @@ Každé pravidlo má číslo. Testy se na čísla odkazují.
 | M-3/AK3 | Majitelka upraví rezervaci z detailu; úprava se zapíše do auditního logu. | 6 |
 | M-3/AK4 | Dvě současná potvrzení téže rezervace zapíšou jediné potvrzení a jediný auditní záznam. | 2 |
 | M-3/AK5 | Zrušení vyžaduje volbu „na přání klienta“ / „ruším já“ (Tomáš 2026-11-09, otázka 74); stav, kdo zrušil a audit se uloží v jedné transakci. Zrušenou rezervaci nejde potvrdit ani upravit. | 6 |
-| M-3/AK6 | Úprava služby uloží nový snímek (R-13); úprava bez změny služby původní snímek nezmění. Úprava beze změny nezapíše audit. | 6 |
+| M-3/AK6 | Úprava služby uloží nový snímek (R-13) a audit zapíše název, délku a cenu služby před a po (Tomáš 2026-11-10, otázka 83); úprava bez změny služby původní snímek nezmění. Úprava beze změny nezapíše audit. | 6 |
 | M-3/AK7 | Současné potvrzení, zrušení, úprava a smazání téže rezervace: platí právě jedno pořadí, výsledek a audit odpovídají jemu (žádná potvrzená zrušená rezervace). | 6 |
 | M-3/AK8 | Úprava ze zastaralého formuláře (rezervace se mezi otevřením a odesláním změnila) neprojde a aplikace ukáže aktuální stav; nic se nepřepíše (Codex 2026-11-09). | 6 |
 | M-3/AK9 | Úprava nekoliduje sama se sebou: posun rezervace o 30 minut v rámci jejího vlastního času projde (Codex 2026-11-09). | 6 |
@@ -360,3 +360,4 @@ Potom: testovací strategie, testy a experiment s vloženými chybami (samostatn
 | 2026-11-08 | Fáze 5: telefon klienta se ukládá a všude ukazuje v jednom tvaru `777 123 456` (R-06/AK2, F-6/AK2); otázka 59 v plan-phase-5.md. |
 | 2026-11-09 | Fáze 6: ruční zápis je hned potvrzený; majitelka smí po upozornění porušit i pauzu R-02; její rezervace se do limitu na telefon nepočítají; upozornění a otázky (R-07, R-14, M-10, M-11, M-12) jako krok před uložením se znovu kontrolou na serveru; zrušení s údajem, kdo zrušil; blokace a změnu rozvrhu nabízí modul Rezervace; úpravy chrání verze rezervace; M-10 jen na neskončené rezervace; opakované odeslání smazané rezervace je nové odeslání; auditní log rezervací bez osobních údajů; filtr auditu podle klienta ve fázi 7; jedno nasazení na konci. Otázky 70–82 v plan-phase-6.md, druhý názor Codexu ověřený. |
 | 2026-11-07 | Fáze 2: přihlášení vlastní v databázi (scrypt, session 12 h, limit pokusů na IP i na účet), povinná hlavička Origin, výběr času bez kontroly obsazenosti, jediná služba migrací. Shoda s Codexem ve dvou kolech; Tomáš rozhodnutí svěřil (plan-phase-2.md). |
+| 2026-11-10 | Fáze 6: audit úpravy rezervace zapíše při změně služby i délku a cenu (před → po), ne jen název; žádná úprava služby nevytvoří záznam bez hodnot. Otázka 83 v plan-phase-6.md (review Codexem). |
