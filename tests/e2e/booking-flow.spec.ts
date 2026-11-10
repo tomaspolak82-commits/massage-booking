@@ -518,3 +518,40 @@ test("M-12/AK1 the owner cancels a day: the page lists the count and the booking
     await pool.query("delete from bookings where id = any($1::uuid[])", [[pending.id, confirmed.id]]);
   }
 });
+
+test("M-9/AK1 M-11/AK1 the audit of a booking reads in Czech, newest first, and after deleting shows smazaná rezervace", async ({ page }) => {
+  const booking = await farBooking("13:00", "pending");
+  try {
+    await logIn(page);
+    await page.goto(`/sprava/rezervace/${booking.id}`);
+    await page.getByRole("button", { name: `Potvrdit: ${booking.name}` }).click();
+    await expect(page.getByTestId("booking-detail").getByTestId("booking-status")).toHaveText("potvrzená");
+    await page.getByRole("link", { name: "Historie rezervace v auditu" }).click();
+
+    const rows = page.getByTestId("audit-row");
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText("majitelka");
+    await expect(rows.first()).toContainText(`Rezervace potvrzena (${booking.name})`);
+    await expect(rows.first()).toContainText("stav: čeká na potvrzení → potvrzená");
+
+    await page.goto(`/sprava/rezervace/${booking.id}`);
+    const form = page.getByRole("form", { name: "Smazat rezervaci" });
+    await form.getByRole("button", { name: "Smazat rezervaci" }).click();
+    await form.getByRole("button", { name: "Smazat natrvalo" }).click();
+    await expect(page).toHaveURL(/\/sprava$/);
+
+    await page.goto(`/sprava/audit?rezervace=${booking.id}`);
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0)).toContainText("Rezervace smazána (smazaná rezervace)");
+    await expect(rows.nth(1)).toContainText("Rezervace potvrzena (smazaná rezervace)");
+    await expect(page.getByText(booking.name)).toHaveCount(0);
+
+    // The filter by type works from the form, without JavaScript-only controls.
+    await page.getByLabel("Typ záznamu").selectOption({ label: "Rezervace smazána" });
+    await page.getByRole("button", { name: "Zobrazit" }).click();
+    await expect(page).toHaveURL(/typ=booking\.deleted/);
+    await expect(rows).toHaveCount(1);
+  } finally {
+    await pool.query("delete from bookings where id = $1", [booking.id]);
+  }
+});

@@ -73,6 +73,9 @@ export async function DetailSection({ params }: { params: Promise<{ id: string }
         <dt>{t.source}</dt>
         <dd>{t.sources[booking.source]}</dd>
       </dl>
+      <p>
+        <Link href={`/sprava/audit?rezervace=${booking.id}`}>{texts.audit.historyLink}</Link>
+      </p>
 
       {/* M-3/AK5: a cancelled booking cannot be confirmed or edited. */}
       {booking.status === "cancelled" ? (

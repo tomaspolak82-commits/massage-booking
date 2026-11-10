@@ -1,6 +1,7 @@
 export {
   addBlock,
   bookingDetail,
+  bookingNames,
   bookingOptions,
   cancelBooking,
   cancelRange,

@@ -56,6 +56,7 @@ import {
   deleteRow,
   findByFormToken,
   findDetail,
+  findNames,
   findOccupying,
   findState,
   insertByOwner,
@@ -729,4 +730,18 @@ export async function cancelRange(
     }
     return ok({ status: "cancelled", cancelled: affected });
   });
+}
+
+// Names of bookings for the owner's audit list (spec M-9, L-1): the audit keeps no personal data, so the list takes
+// the name from the booking while it exists (question 82). IDs that are not bookings are left out; at most one page.
+export async function bookingNames(
+  sessionToken: string | undefined,
+  ids: string[],
+): Promise<Result<Record<string, string>, "NOT_LOGGED_IN">> {
+  const owner = await requireOwner(sessionToken);
+  if (!owner.ok) return fail(owner.error);
+  const valid = [...new Set(ids)].filter((id) => BookingId.safeParse(id).success).slice(0, 100);
+  if (valid.length === 0) return ok({});
+  const rows = await withTransaction((tx) => findNames(tx, valid));
+  return ok(Object.fromEntries(rows.map((row) => [row.id, row.customerName])));
 }

@@ -211,6 +211,7 @@ describe("owner operations", () => {
     createBooking: "client creates a new booking",
     ownerOverview: "owner reads (Z-2/AK1)",
     bookingDetail: "owner reads (Z-2/AK1)",
+    bookingNames: "owner reads (Z-2/AK1)",
     confirmBooking: "owner changes an existing booking",
     cancelBooking: "owner changes an existing booking",
     updateBooking: "owner changes an existing booking",
@@ -1066,6 +1067,16 @@ describe("deleting a booking", () => {
     });
     expect(await exists(id)).toBe(true);
     expect(await rows(sql`select 1 from audit_log where entity_id = ${id} and action = 'booking.deleted'`)).toEqual([]);
+  });
+
+  test("M-11/AK1 the audit list takes the name from the booking; a deleted booking has none (shown as smazaná rezervace)", async () => {
+    const token = await signIn();
+    const kept = await newBooking("11:00");
+    const deleted = await newBooking("13:00");
+    expect((await deleteBooking(token, { bookingId: deleted, version: 1, confirm: await ask(token, deleted) })).ok).toBe(true);
+    expect(await bookingsModule.bookingNames(token, [kept, deleted, kept, "not-an-id", "1"])).toEqual({ ok: true, data: { [kept]: "Test Klient" } });
+    expect(await bookingsModule.bookingNames(token, [])).toEqual({ ok: true, data: {} });
+    expect(await bookingsModule.bookingNames(undefined, [kept])).toEqual({ ok: false, error: "NOT_LOGGED_IN" });
   });
 
   test("M-11/AK2 no audit entry of a booking holds the client's personal data, also after editing it; the database refuses one that does", async () => {

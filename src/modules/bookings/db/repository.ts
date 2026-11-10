@@ -1,4 +1,4 @@
-import { and, asc, count, eq, gt, lt, ne, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, lt, ne, sql } from "drizzle-orm";
 import { inTransaction, lockAvailabilityWrites, queries, type Tx } from "@/db/transaction";
 import { bookings } from "./schema";
 
@@ -232,4 +232,9 @@ export async function updateDetails(tx: Tx, id: string, version: number, details
     .where(and(eq(bookings.id, id), ne(bookings.status, "cancelled"), eq(bookings.version, version)))
     .returning({ id: bookings.id });
   return rows.length === 1;
+}
+
+// Names of the given bookings, for the owner's audit list (spec L-1, question 82): a deleted one is missing.
+export function findNames(tx: Tx, ids: string[]) {
+  return queries(tx).select({ id: bookings.id, customerName: bookings.customerName }).from(bookings).where(inArray(bookings.id, ids));
 }
