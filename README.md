@@ -7,7 +7,7 @@ Data jsou jen vymyšlená.
 ## Navázat
 
 - Stav (2026-11-10): fáze 1–7 uzavřené. Fáze 7: kartotéka klientů, poznámky, filtr auditu podle klienta; vložené chyby 14 (13 chyceno hned, 1 po doplnění testu), review Codexem, ruční kontrola v produkci. Nasazeno: migrace 0017 a 0018 na Neonu (0018 podle Tomáše, výstup neviděn), produkce na https://massage-booking-psi.vercel.app (testy jen pro čtení 7/7). Push na `main` = produkční nasazení (decisions.md 2026-11-09).
-- Další krok: plán fáze 8 (vzhled a přístupnost); podklady v `docs/plany/plan-phase-7.md` („Pro fázi 8“: Tomášův nástřel `design.jpg`, ověřené galerie). Otázky číslovat od 91. Lokální PostgreSQL se spouští ručně jako správce.
+- Další krok: noční práce na fázi 8 podle `docs/plany/plan-phase-8.md` (sekce „Noční práce“ a „Kde navázat“). Otázky číslovat od 93. Lokální PostgreSQL se spouští ručně jako správce.
 - Spustit z: `C:\git\massage-booking`
 
 ## Spuštění (Windows, PowerShell)
