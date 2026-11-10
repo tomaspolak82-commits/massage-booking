@@ -155,3 +155,15 @@ export function freeStarts(input: DayInput): string[] {
   }
   return starts;
 }
+
+// Whether a booking lies wholly inside the working hours of its Prague day (spec M-10/AK1): false on a closed day,
+// or when it starts before opening or ends after closing. Opening and closing are compared as instants, like the
+// offer does, so the days of a clock change and closing at 24:00 count real time.
+export function insideHours(booking: TimeRange, schedule: DayHours[]): boolean {
+  const date = pragueDate(booking.startsAt);
+  const hours = schedule[weekdayIndex(date)];
+  if (!hours) return false;
+  const opensAt = pragueToUtc(date, hours.opensAt);
+  const closesAt = hours.closesAt === "24:00" ? pragueToUtc(addDays(date, 1), "00:00") : pragueToUtc(date, hours.closesAt);
+  return booking.startsAt.getTime() >= opensAt.getTime() && booking.endsAt.getTime() <= closesAt.getTime();
+}

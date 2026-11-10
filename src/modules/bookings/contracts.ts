@@ -112,6 +112,10 @@ export type AddBlockError =
 
 export type RemoveBlockError = "NOT_LOGGED_IN" | "BLOCK_NOT_FOUND";
 
+// Saving the schedule (M-8, M-10/AK1): saved is null, as it always was (phase 4); bookings that would lie outside
+// the new hours make it ask first, with the same list as a block (R-14/AK1).
+export type ScheduleOutcome = null | { status: "needs_confirmation"; affected: AffectedBooking[]; fingerprint: string };
+
 // A block on the owner's page: what it covers, to show and to remove it (M-5/AK1).
 export type OwnerBlock = { id: string; startsAt: Date; endsAt: Date };
 

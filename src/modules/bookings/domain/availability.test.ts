@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { bookableDays, checkOwnerStart, checkStart, type DayInput, freeStarts, type Location } from "./availability";
+import { bookableDays, checkOwnerStart, checkStart, type DayInput, freeStarts, insideHours, type Location } from "./availability";
 import { pragueDate, pragueTime } from "./prague-time";
 
 // Default demo settings (migration 0004): Mon–Fri 9:00–17:00, weekend closed.
@@ -294,5 +294,37 @@ describe("the owner's booking or edit (R-07)", () => {
     expect(owner(day({ ...short, date: "2026-10-25", now: new Date("2026-10-20T10:00:00Z") }), "02:00")).toBe("TIME_NOT_OFFERED");
     // On a closed day too, where no grid applies.
     expect(owner(day({ date: "2026-03-29", now: new Date("2026-03-20T10:00:00Z") }), "02:30")).toBe("TIME_NOT_OFFERED");
+  });
+});
+
+describe("bookings inside the working hours (M-10/AK1)", () => {
+  // Monday to Friday 9:00-17:00, Wednesday until 24:00, weekend closed.
+  const week = [
+    { opensAt: "09:00", closesAt: "17:00" },
+    { opensAt: "09:00", closesAt: "17:00" },
+    { opensAt: "09:00", closesAt: "24:00" },
+    { opensAt: "09:00", closesAt: "17:00" },
+    { opensAt: "09:00", closesAt: "17:00" },
+    null,
+    null,
+  ];
+  const at = (start: string, end: string) => ({ startsAt: new Date(start), endsAt: new Date(end) });
+
+  test.each([
+    ["the whole working day", at("2026-11-12T08:00:00Z", "2026-11-12T16:00:00Z"), true],
+    ["starting before opening", at("2026-11-12T07:55:00Z", "2026-11-12T08:55:00Z"), false],
+    ["ending after closing", at("2026-11-12T15:30:00Z", "2026-11-12T16:30:00Z"), false],
+    ["on a closed day", at("2026-11-14T09:00:00Z", "2026-11-14T10:00:00Z"), false],
+    ["until 24:00 on a day closing at 24:00", at("2026-11-11T22:00:00Z", "2026-11-11T23:00:00Z"), true],
+    ["over midnight", at("2026-11-11T22:30:00Z", "2026-11-11T23:30:00Z"), false],
+  ])("%s -> %s", (_, booking, inside) => {
+    expect(insideHours(booking, week)).toBe(inside);
+  });
+
+  test("on the Sunday of the clock change in October 01:00 to 04:00 local time is four real hours", () => {
+    const sunday = [null, null, null, null, null, null, { opensAt: "01:00", closesAt: "04:00" }];
+    // 2026-10-25: 01:00 CEST = 23:00Z the day before, 04:00 CET = 03:00Z; four real hours.
+    expect(insideHours(at("2026-10-24T23:00:00Z", "2026-10-25T03:00:00Z"), sunday)).toBe(true);
+    expect(insideHours(at("2026-10-24T23:00:00Z", "2026-10-25T03:05:00Z"), sunday)).toBe(false);
   });
 });

@@ -12,6 +12,9 @@ import {
   listBlocks,
   listStoredBlocks,
   addBlock as saveBlock,
+  replaceSchedule,
+  scheduleHours,
+  type SettingsError,
 } from "@/modules/settings";
 import { fail, ok, type Result } from "@/shared/result";
 import {
@@ -38,6 +41,7 @@ import {
   OwnerBookingInput,
   type OwnerSaveOutcome,
   type RemoveBlockError,
+  type ScheduleOutcome,
   type UpdateError,
 } from "./contracts";
 import {
@@ -51,6 +55,7 @@ import {
   insertByOwner,
   insertPending,
   listCovered,
+  listNotEnded,
   listPending,
   listTouching,
   lockBookingWrites,
@@ -63,6 +68,7 @@ import {
   checkStart,
   type DayInput,
   freeStarts,
+  insideHours,
   type HardStartError,
   type Location,
   type Violation,
@@ -478,6 +484,36 @@ export async function ownerBlocks(sessionToken: string | undefined, clock: () =>
   return withTransaction((tx) => listStoredBlocks(tx, clock(), NO_END));
 }
 const NO_END = new Date("9999-12-31T00:00:00Z");
+
+// The owner saves the weekly schedule (spec M-8, M-10/AK1). Pending and confirmed bookings that have not ended yet
+// (running ones too, question 80) and would lie wholly or partly outside the new hours or on a closed day make it
+// ask first, with the fingerprint of this schedule and these bookings in their versions (T3). After the
+// confirmation the schedule is saved and the bookings stay. Runs under the availability lock (T1); settings
+// checks and writes the schedule and its audit (T5). Called the same way as the former settings.saveSchedule.
+export async function saveSchedule(
+  sessionToken: string | undefined,
+  input: unknown,
+  confirm?: unknown,
+  clock: () => Date = () => new Date(),
+): Promise<Result<ScheduleOutcome, SettingsError>> {
+  const owner = await requireOwner(sessionToken);
+  if (!owner.ok) return fail(owner.error);
+  const hours = scheduleHours(input);
+  if (!hours.ok) return hours;
+
+  return withTransaction(async (tx): Promise<Result<ScheduleOutcome, SettingsError>> => {
+    await lockBookingWrites(tx);
+    const outside = (await listNotEnded(tx, clock())).filter((booking) => !insideHours(booking, hours.data));
+    if (outside.length > 0) {
+      const expected = fingerprint({ operation: "saveSchedule", schedule: hours.data, bookings: outside.map(({ id, version }) => [id, version]) });
+      if (confirm !== expected) {
+        const affected = outside.map(({ id, startsAt, endsAt, customerName, customerPhone }) => ({ id, startsAt, endsAt, customerName, customerPhone }));
+        return ok({ status: "needs_confirmation", affected, fingerprint: expected });
+      }
+    }
+    return replaceSchedule(tx, input);
+  });
+}
 
 const OverviewQuery = z.object({ view: z.enum(["day", "week"]).catch("week"), date: z.iso.date().optional().catch(undefined) });
 

@@ -123,34 +123,42 @@ export function checkSchedule(input: unknown): Result<ScheduleProblem[], "INVALI
 type StoredDay = { closed: boolean; opensAt: string | null; closesAt: string | null };
 const dayValue = (day: StoredDay) => ({ closed: day.closed ? "yes" : "no", opensAt: day.opensAt ?? "", closesAt: day.closesAt ?? "" });
 
+// A schedule from the settings page checked as a whole: the first wrong day's error, or the working hours it would
+// give, Monday first, null for a closed day (spec M-8/AK2). bookings.saveSchedule needs them to find the bookings
+// the new schedule would leave outside the hours before saving it (M-10/AK1, plan phase 6, T5).
+export function scheduleHours(input: unknown): Result<DayHours[], SettingsError> {
+  const parsed = ScheduleInput.safeParse(input);
+  if (!parsed.success) return fail("INVALID_INPUT");
+  const [problem] = scheduleProblems(parsed.data);
+  if (problem) return fail(problem.error);
+  return ok(parsed.data.map((day): DayHours => (day.closed ? null : { opensAt: day.opensAt, closesAt: day.closesAt })));
+}
+
 // All seven days at once, so the schedule is never saved half changed. One audit entry per changed day.
-export async function saveSchedule(sessionToken: string | undefined, input: unknown): Promise<Result<null, SettingsError>> {
-  const owner = await requireOwner(sessionToken);
-  if (!owner.ok) return fail(owner.error);
+// Written inside the caller's transaction (bookings.saveSchedule), which has checked the login, taken the
+// availability lock and warned about the bookings outside the new hours (M-10/AK1, T5).
+export async function replaceSchedule(tx: Tx, input: unknown): Promise<Result<null, SettingsError>> {
   const parsed = ScheduleInput.safeParse(input);
   if (!parsed.success) return fail("INVALID_INPUT");
   const [problem] = scheduleProblems(parsed.data);
   if (problem) return fail(problem.error);
 
-  return withTransaction(async (tx) => {
-    await lockSettingsWrites(tx);
-    const current = await findSchedule(tx);
-    if (current.length !== 7) throw new Error("settings rows are missing");
-    for (const [index, day] of parsed.data.entries()) {
-      const before = current[index];
-      const next = storedDay(day);
-      const weekday = index + 1;
-      await updateDay(tx, weekday, next);
-      await recordChange(tx, {
-        action: "schedule.updated",
-        actor: "owner",
-        entityId: String(weekday),
-        before: dayValue({ closed: before.closed, opensAt: hhmm(before.opensAt), closesAt: hhmm(before.closesAt) }),
-        after: dayValue(next),
-      });
-    }
-    return ok(null);
-  });
+  const current = await findSchedule(tx);
+  if (current.length !== 7) throw new Error("settings rows are missing");
+  for (const [index, day] of parsed.data.entries()) {
+    const before = current[index];
+    const next = storedDay(day);
+    const weekday = index + 1;
+    await updateDay(tx, weekday, next);
+    await recordChange(tx, {
+      action: "schedule.updated",
+      actor: "owner",
+      entityId: String(weekday),
+      before: dayValue({ closed: before.closed, opensAt: hhmm(before.opensAt), closesAt: hhmm(before.closesAt) }),
+      after: dayValue(next),
+    });
+  }
+  return ok(null);
 }
 
 const ruleValues = (rules: AvailabilitySettings["rules"]): Record<string, string> =>

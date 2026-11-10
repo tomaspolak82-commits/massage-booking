@@ -10,10 +10,11 @@ import {
   createManualBooking,
   type OwnerViolation,
   removeBlock,
+  saveSchedule,
   updateBooking,
 } from "@/modules/bookings";
 import { createService, deleteService, setServiceActive, updateService } from "@/modules/services";
-import { checkSchedule, type ScheduleDayError, saveContact, saveRules, saveSchedule } from "@/modules/settings";
+import { checkSchedule, type ScheduleDayError, saveContact, saveRules } from "@/modules/settings";
 import { type LogOperation, logError } from "@/shared/log";
 import type { AdminErrorCode } from "@/texts/cs";
 import { isFromThisSite } from "../request-guard";
@@ -94,7 +95,7 @@ export async function deleteServiceAction(_previous: AdminFormState, form: FormD
 
 // Seven days, Monday first. Times go along also for a closed day, which keeps them (spec M-8/AK6).
 // When the module refuses a day (after checking the login, Z-2), every wrong day is named, so the page can say
-// what is wrong at each of them (M-8/AK2).
+// what is wrong at each of them (M-8/AK2). Bookings left outside the new hours make the form ask first (M-10/AK1).
 const DAY_ERRORS = new Set<AdminErrorCode>(["DAY_TIMES_MISSING", "DAY_TIME_FORMAT", "CLOSES_BEFORE_OPENS"]);
 export async function saveScheduleAction(_previous: AdminFormState, form: FormData): Promise<AdminFormState> {
   const days = [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({
@@ -102,8 +103,12 @@ export async function saveScheduleAction(_previous: AdminFormState, form: FormDa
     opensAt: text(form, `opensAt-${weekday}`),
     closesAt: text(form, `closesAt-${weekday}`),
   }));
-  return run("settings.save", "/sprava/nastaveni", form, async (token) => {
-    const saved = await saveSchedule(token, days);
+  return run("settings.save", "/sprava/nastaveni", form, async (token): Promise<Outcome> => {
+    const saved = await saveSchedule(token, days, form.get("confirm") ?? undefined);
+    if (saved.ok && saved.data) {
+      return { ok: true, confirm: { violations: [], affected: saved.data.affected, fingerprint: saved.data.fingerprint } };
+    }
+    if (saved.ok) bookingPages();
     if (saved.ok || !DAY_ERRORS.has(saved.error)) return saved;
     const problems = checkSchedule(days);
     if (!problems.ok) return problems;

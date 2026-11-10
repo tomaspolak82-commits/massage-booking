@@ -9,6 +9,7 @@ export {
   removeBlock,
   saveContact,
   saveRules,
-  saveSchedule,
+  replaceSchedule,
+  scheduleHours,
 } from "./api";
-export type { AvailabilitySettings, OwnerSettings, ScheduleDayError } from "./contracts";
+export type { AvailabilitySettings, OwnerSettings, ScheduleDayError, SettingsError } from "./contracts";

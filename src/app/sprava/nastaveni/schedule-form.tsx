@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import type { OwnerSettings } from "@/modules/settings";
 import { texts } from "@/texts/cs";
 import { type AdminFormState, saveScheduleAction } from "../admin-actions";
+import { AffectedBookings } from "../affected-bookings";
 import { FormMessage } from "../form-message";
 
 const initial: AdminFormState = { status: "idle" };
@@ -15,13 +16,16 @@ const initial: AdminFormState = { status: "idle" };
 export function ScheduleForm({ schedule }: { schedule: OwnerSettings["schedule"] }) {
   const [state, action, pending] = useActionState(saveScheduleAction, initial);
   const t = texts.settings;
-  const sent = state.status === "error" ? state.values : null;
+  const sent = state.status === "error" || state.status === "confirm" ? state.values : null;
 
   return (
     <form action={action} aria-labelledby="schedule-heading">
       <h2 id="schedule-heading">{t.scheduleHeading}</h2>
       <p>{t.scheduleHint}</p>
       <FormMessage state={state} />
+      {state.status === "confirm" && (
+        <AffectedBookings heading={t.scheduleWarningHeading} hint={t.scheduleWarningHint} affected={state.affected ?? []} />
+      )}
       {schedule.map((day, index) => {
         const weekday = index + 1;
         const name = t.weekdays[index];
@@ -65,6 +69,11 @@ export function ScheduleForm({ schedule }: { schedule: OwnerSettings["schedule"]
       <button type="submit" disabled={pending}>
         {t.save}
       </button>
+      {state.status === "confirm" && (
+        <button type="submit" name="confirm" value={state.fingerprint} disabled={pending}>
+          {t.saveAnyway}
+        </button>
+      )}
     </form>
   );
 }

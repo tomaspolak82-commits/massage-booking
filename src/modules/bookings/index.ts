@@ -9,6 +9,7 @@ export {
   ownerBlocks,
   ownerOverview,
   removeBlock,
+  saveSchedule,
   updateBooking,
 } from "./api";
 export type { AffectedBooking, OwnerBlock, OwnerBooking, OwnerBookingDetail, OwnerViolation } from "./contracts";

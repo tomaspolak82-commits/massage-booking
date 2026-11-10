@@ -215,6 +215,7 @@ describe("owner operations", () => {
     createManualBooking: "owner creates a new booking (Z-2/AK1)",
     addBlock: "owner adds a block (Z-2/AK1)",
     removeBlock: "owner removes a block (Z-2/AK1)",
+    saveSchedule: "owner saves the schedule (Z-2/AK1, M-7/AK3)",
     ownerBlocks: "owner reads (Z-2/AK1)",
   } as const;
   const CHANGES_EXISTING = {

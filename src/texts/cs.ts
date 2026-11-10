@@ -143,6 +143,10 @@ export const texts = {
     heading: "Nastavení",
     scheduleHeading: "Pracovní doba",
     scheduleHint: "Časy pište jako 09:00, po 5 minutách; konec nejpozději 24:00.",
+    // Bookings outside the new hours (spec M-10/AK1).
+    scheduleWarningHeading: "Tyto rezervace by po změně ležely mimo pracovní dobu:",
+    scheduleWarningHint: "Uložit ji můžete i tak. Rezervace zůstanou, jak jsou; klientům se ozvěte sama.",
+    saveAnyway: "Přesto uložit",
     weekdays: ["Pondělí", "Úterý", "Středa", "Čtvrtek", "Pátek", "Sobota", "Neděle"],
     closed: "Zavřeno",
     opensAt: "Od",

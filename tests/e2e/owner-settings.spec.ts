@@ -27,6 +27,10 @@ async function restoreDefaults() {
   await pool.query(
     "delete from bookings where service_id in (select id from services where name like 'E2E Služba%') or customer_name like 'E2E Nastavení%' or customer_name like 'E2E Klient %'",
   );
+  // Since phase 6 a schedule leaving a booking outside the hours asks first (M-10/AK1). The schedule tests here are
+  // about saving without bookings, so bookings that have not ended, left by integration tests of the same test
+  // database, go as well.
+  await pool.query("delete from bookings where ends_at > now()");
   await pool.query("delete from services where name like 'E2E Služba%'");
   await pool.query(`update weekly_schedule set closed = weekday > 5, opens_at = case when weekday <= 5 then time '09:00' end,
     closes_at = case when weekday <= 5 then time '17:00' end`);
@@ -185,6 +189,32 @@ test("M-8/AK1 M-8/AK2 changed working hours show in the client's offer; a closed
   await page.goto(`/?misto=studio&den=${wednesday}`);
   await expect(page.getByText("V tento den není volný termín.")).toBeVisible();
   await expect(page.getByRole("group", { name: "Čas" }).getByRole("radio")).toHaveCount(0);
+});
+
+test("M-10/AK1 a schedule leaving a booking outside the hours lists it, saves after Přesto uložit and keeps the booking", async ({ page }) => {
+  const wednesday = await offeredWednesday(page);
+  const name = `E2E Nastavení ${randomUUID().slice(0, 8)}`;
+  await pool.query(
+    `insert into bookings (service_id, service_name, service_duration_minutes, service_price_czk, starts_at, ends_at, customer_name, customer_phone, form_token)
+     select id, name, 60, 700, ($1 || ' 09:00 Europe/Prague')::timestamptz, ($1 || ' 10:00 Europe/Prague')::timestamptz, $2, '777 000 321', gen_random_uuid()
+     from services where id = '6f1d2c3a-8b4e-4c5d-9a7f-2e3b4c5d6e7f'`,
+    [wednesday, name],
+  );
+  await logIn(page, "/sprava/nastaveni");
+  const schedule = page.getByRole("form", { name: "Pracovní doba" });
+  await schedule.getByRole("group", { name: "Středa" }).getByLabel("Od").fill("10:00");
+  await schedule.getByRole("button", { name: "Uložit", exact: true }).click();
+
+  const warning = schedule.getByRole("alert").filter({ hasText: "mimo pracovní dobu" });
+  await expect(warning).toContainText(name);
+  await expect(warning).toContainText("777 000 321");
+  await expect(schedule.getByRole("group", { name: "Středa" }).getByLabel("Od")).toHaveValue("10:00");
+  expect((await scheduleRows())[2]).toMatchObject({ opens: "09:00" });
+
+  await schedule.getByRole("button", { name: "Přesto uložit" }).click();
+  await expect(schedule.getByRole("status")).toContainText("Uloženo.");
+  expect((await scheduleRows())[2]).toMatchObject({ opens: "10:00" });
+  expect((await pool.query("select status from bookings where customer_name = $1", [name])).rows).toEqual([{ status: "pending" }]);
 });
 
 const scheduleRows = async () =>

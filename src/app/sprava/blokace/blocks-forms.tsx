@@ -2,8 +2,8 @@
 
 import { useActionState } from "react";
 import { texts } from "@/texts/cs";
-import { formatDateTime, formatTime } from "../../format";
 import { type AdminFormState, addBlockAction, removeBlockAction } from "../admin-actions";
+import { AffectedBookings } from "../affected-bookings";
 import { FormMessage } from "../form-message";
 
 const initial: AdminFormState = { status: "idle" };
@@ -21,19 +21,7 @@ export function BlockForm() {
     <form action={action} aria-labelledby="block-heading">
       <h2 id="block-heading">{t.newHeading}</h2>
       <FormMessage state={state} />
-      {state.status === "confirm" && (
-        <div role="alert" data-testid="affected">
-          <p>{t.warningHeading}</p>
-          <ul>
-            {affected.map((booking) => (
-              <li key={booking.id}>
-                {formatDateTime(booking.startsAt)}–{formatTime(booking.endsAt)}, {booking.customerName}, {booking.customerPhone}
-              </li>
-            ))}
-          </ul>
-          <p>{t.warningHint}</p>
-        </div>
-      )}
+      {state.status === "confirm" && <AffectedBookings heading={t.warningHeading} hint={t.warningHint} affected={affected} />}
       <p>
         <label htmlFor="block-date">{t.date}</label>
         <input id="block-date" name="date" type="date" required defaultValue={sent.date ?? ""} key={`date-${sent.date ?? ""}`} />

@@ -4,8 +4,8 @@ import pg from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
 import { getDb } from "@/db/client";
 import { login } from "@/modules/auth";
-import { bookingOptions, createBooking } from "@/modules/bookings";
-import { checkSchedule, getContactPhone, getOwnerSettings, saveContact, saveRules, saveSchedule } from "@/modules/settings";
+import { bookingOptions, cancelBooking, confirmBooking, createBooking, saveSchedule } from "@/modules/bookings";
+import { checkSchedule, getContactPhone, getOwnerSettings, saveContact, saveRules } from "@/modules/settings";
 import { setOwnerPassword } from "../../scripts/owner-set-password.mjs";
 import { bookingGuard, randomPhone } from "./support";
 
@@ -25,6 +25,10 @@ async function rows(query: ReturnType<typeof sql>) {
 beforeAll(async () => {
   await setOwnerPassword(pool, PASSWORD);
   await getDb().execute(sql`delete from login_attempts`);
+  // Since phase 6 a schedule leaving a booking outside the hours asks first (M-10/AK1). Browser tests share this
+  // database and may leave bookings of their own (e.g. on a closed Saturday, M-4/AK1); they would make the schedule
+  // tests here ask. Browser tests remove the same bookings at their start.
+  await getDb().execute(sql`delete from bookings where customer_name like 'E2E %'`);
   const session = await login(PASSWORD, `test-${randomUUID()}`);
   if (!session.ok) throw new Error(session.error);
   token = session.data.token;
@@ -154,6 +158,75 @@ describe("schedule", () => {
       entry({ opensAt: "09:00" }, { opensAt: "10:00" }),
       entry({ opensAt: "10:00", closesAt: "17:00" }, { opensAt: "", closesAt: "" }),
     ]);
+  });
+});
+
+describe("M-10 bookings outside a new schedule", () => {
+  const bookingId = async (time: string) => {
+    const result = await book(WEDNESDAY, time);
+    if (!result.ok) throw new Error(result.error);
+    return result.data.id;
+  };
+  const wednesdayOpens = async () => (await offered()).times[0];
+  const asked = (result: Awaited<ReturnType<typeof saveSchedule>>) => {
+    if (!result.ok || !result.data) throw new Error(JSON.stringify(result));
+    return result.data;
+  };
+  const statuses = () => rows(sql`select status, version from bookings where customer_name = 'Test Nastavení' order by starts_at`);
+
+  test("M-10/AK1 a schedule leaving a booking partly outside the hours lists it and saves only after the confirmation; the booking stays", async () => {
+    const early = await bookingId("10:00");
+    await bookingId("13:00");
+    const late = await bookingId("16:00");
+    await confirmBooking(token, late);
+    const before = await statuses();
+
+    // 10:30 to 16:30: the 10:00 booking starts before opening, the 16:00 one ends after closing; 13:00 fits.
+    const first = asked(await saveSchedule(token, withWednesday(open("10:30", "16:30"))));
+    expect(first.affected.map((booking) => booking.id)).toEqual([early, late]);
+    expect(first.affected[0]).toMatchObject({ startsAt: new Date("2026-11-25T09:00:00Z"), endsAt: new Date("2026-11-25T10:00:00Z"), customerName: "Test Nastavení" });
+    expect(first.affected[0].customerPhone).toMatch(/^\d{3} \d{3} \d{3}$/);
+    expect(await wednesdayOpens()).toBe("09:00");
+
+    // Another schedule or a forged fingerprint: asked again, nothing saved.
+    expect(asked(await saveSchedule(token, withWednesday(open("10:30", "16:00")), first.fingerprint)).affected).toHaveLength(2);
+    asked(await saveSchedule(token, withWednesday(open("10:30", "16:30")), "forged"));
+    expect(await wednesdayOpens()).toBe("09:00");
+
+    expect(await saveSchedule(token, withWednesday(open("10:30", "16:30")), first.fingerprint)).toEqual({ ok: true, data: null });
+    expect((await offered()).times).not.toContain("10:00");
+    expect(await wednesdayOpens() >= "10:30").toBe(true);
+    expect(await statuses()).toEqual(before);
+  });
+
+  test("M-10/AK1 closing the day lists its pending and confirmed bookings, not a cancelled one", async () => {
+    const pending = await bookingId("10:00");
+    const confirmed = await bookingId("13:00");
+    const cancelled = await bookingId("15:00");
+    await confirmBooking(token, confirmed);
+    await cancelBooking(token, { bookingId: cancelled, version: 1, cancelledBy: "client" });
+    expect(asked(await saveSchedule(token, withWednesday(closed))).affected.map((booking) => booking.id)).toEqual([pending, confirmed]);
+  });
+
+  test("M-10/AK1 a running booking is listed, one that has already ended is not", async () => {
+    await bookingId("10:00"); // 10:00 to 11:00 Prague time = 09:00 to 10:00 UTC
+    const running = () => new Date("2026-11-25T09:30:00Z");
+    const ended = () => new Date("2026-11-25T10:00:00Z");
+    expect(asked(await saveSchedule(token, withWednesday(closed), undefined, running)).affected).toHaveLength(1);
+    expect(await saveSchedule(token, withWednesday(closed), undefined, ended)).toEqual({ ok: true, data: null });
+  });
+
+  test("M-10/AK1 a booking added or changed between the warning and the confirmation asks again", async () => {
+    const early = await bookingId("10:00");
+    const first = asked(await saveSchedule(token, withWednesday(open("11:00", "17:00"))));
+    await confirmBooking(token, early);
+    const second = asked(await saveSchedule(token, withWednesday(open("11:00", "17:00")), first.fingerprint));
+    expect(second.fingerprint).not.toBe(first.fingerprint);
+    // A new booking that also starts before opening joins the list: asked again.
+    const another = await bookingId("16:00");
+    const third = asked(await saveSchedule(token, withWednesday(open("11:00", "16:30")), second.fingerprint));
+    expect(third.affected.map((booking) => booking.id)).toEqual([early, another]);
+    expect(await saveSchedule(token, withWednesday(open("11:00", "16:30")), third.fingerprint)).toEqual({ ok: true, data: null });
   });
 });
 
