@@ -21,3 +21,7 @@ GRANT SELECT, UPDATE ON weekly_schedule, booking_rules, contact TO massage_runti
 GRANT SELECT, INSERT, DELETE ON blocks TO massage_runtime;
 -- Protection against robots (spec R-18): used ALTCHA solutions and saved bookings per IP; old rows are deleted.
 GRANT SELECT, INSERT, DELETE ON altcha_used_challenges, booking_submissions TO massage_runtime;
+-- Card file (spec M-6, plan phase 7, T7): clients are created and changed, never deleted (M-6/AK3);
+-- notes are added, changed and deleted (M-6/AK5).
+GRANT SELECT, INSERT, UPDATE ON clients TO massage_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON client_notes TO massage_runtime;

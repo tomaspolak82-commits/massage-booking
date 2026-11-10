@@ -18,11 +18,18 @@ const BOOKING_KEYS = [
   "serviceDurationMinutes",
   "servicePriceCzk",
   "changedPersonal",
+  // The client of the card file a booking belongs to: an ID, not a personal value (plan phase 7, T5).
+  "clientId",
 ];
-const bookingKeys = sql.raw(`array[${BOOKING_KEYS.map((key) => `'${key}'`).join(", ")}]`);
+const keyArray = (keys: string[]) => sql.raw(`array[${keys.map((key) => `'${key}'`).join(", ")}]`);
 const personalNames = "(customerName|customerPhone|customerAddress|note)";
-const onlyKnown = (column: unknown) =>
-  sql`(coalesce(jsonb_typeof(${column}), 'object') = 'object' and (coalesce(${column}, '{}'::jsonb) - ${bookingKeys}) = '{}'::jsonb and not jsonb_path_exists(coalesce(${column}, '{}'::jsonb), '$.* ? (@.type() != "string")'))`;
+const onlyKnown = (column: unknown, keys: string[]) =>
+  sql`(coalesce(jsonb_typeof(${column}), 'object') = 'object' and (coalesce(${column}, '{}'::jsonb) - ${keyArray(keys)}) = '{}'::jsonb and not jsonb_path_exists(coalesce(${column}, '{}'::jsonb), '$.* ? (@.type() != "string")'))`;
+
+// Entries of the card file (client.*, note.*) never hold the contacts nor the text of a note (spec L-1, M-6/AK5):
+// only the note's ID and date and the names of changed fields (plan phase 7, T5). entity_id is the client's ID.
+const CLIENT_KEYS = ["noteId", "noteDate", "changed"];
+const clientFieldNames = "(name|phone|address|text)";
 
 // Owned by the audit module. The application role may only insert and read (spec L-1, Z-*; grants in scripts/db).
 export const auditLog = pgTable(
@@ -48,7 +55,11 @@ export const auditLog = pgTable(
     // Only known keys with text values; the changed personal fields only by their names, and only after a change.
     check(
       "audit_log_booking_values_known",
-      sql`${table.action} not like 'booking.%' or (${onlyKnown(table.before)} and ${onlyKnown(table.after)} and ${table.before} -> 'changedPersonal' is null and coalesce(${table.after} ->> 'changedPersonal' ~ ${sql.raw(`'^${personalNames}(,${personalNames})*$'`)}, true))`,
+      sql`${table.action} not like 'booking.%' or (${onlyKnown(table.before, BOOKING_KEYS)} and ${onlyKnown(table.after, BOOKING_KEYS)} and ${table.before} -> 'changedPersonal' is null and coalesce(${table.after} ->> 'changedPersonal' ~ ${sql.raw(`'^${personalNames}(,${personalNames})*$'`)}, true))`,
+    ),
+    check(
+      "audit_log_client_values_known",
+      sql`not (${table.action} like 'client.%' or ${table.action} like 'note.%') or (${onlyKnown(table.before, CLIENT_KEYS)} and ${onlyKnown(table.after, CLIENT_KEYS)} and ${table.before} -> 'changed' is null and coalesce(${table.after} ->> 'changed' ~ ${sql.raw(`'^${clientFieldNames}(,${clientFieldNames})*$'`)}, true))`,
     ),
     // The list goes by date, by action and date, and by booking (spec L-3/AK1, plan phase 6, T8).
     index("audit_log_occurred_at_idx").on(table.occurredAt),

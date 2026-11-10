@@ -49,6 +49,9 @@ describe("restricted application role massage_runtime", () => {
     ["add and remove a block", "with b as (insert into blocks (starts_at, ends_at) values (now(), now() + interval '1 hour') returning id) delete from blocks where id in (select id from b)"],
     // Plan phase 6, T6 (spec M-11/AK1): the owner deletes a booking for good; the audit log stays insert-only.
     ["delete a booking", "delete from bookings where id is null"],
+    // Plan phase 7, T7 (spec M-6): clients are created and changed; notes are added, changed and deleted.
+    ["create and change a client", "with c as (insert into clients (name, phone) values ('Role Test', '777 000 111') returning id) update clients set version = version + 1 where id in (select id from c)"],
+    ["add, change and delete a note", "with c as (insert into clients (name, phone) values ('Role Test', '777 000 111') returning id), n as (insert into client_notes (client_id, note_date, text) select id, '2035-01-08', 'Role test.' from c returning id), u as (update client_notes set text = 'Role test 2.' where id in (select id from n) returning id) delete from client_notes where id in (select id from u)"],
   ])("may %s", async (_, statement) => {
     await expect(asRuntime(statement)).resolves.toBeDefined();
   });
@@ -63,6 +66,8 @@ describe("restricted application role massage_runtime", () => {
     ["delete the booking rules", "delete from booking_rules"],
     ["delete the contact", "delete from contact"],
     ["change a block", "update blocks set ends_at = ends_at"],
+    // M-6/AK3: a client of the card file cannot be deleted (spec chapter 15, point 1).
+    ["delete a client", "delete from clients"],
     ["change the owner password", "update owner set password_hash = 'x'"],
     ["read the migration history", "select * from drizzle.__drizzle_migrations"],
   ])("may not %s", async (_, statement) => {

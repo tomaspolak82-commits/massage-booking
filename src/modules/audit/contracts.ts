@@ -18,6 +18,12 @@ export const AUDIT_ACTIONS = [
   "contact.updated",
   "block.created",
   "block.removed",
+  "booking.client_assigned",
+  "client.created",
+  "client.updated",
+  "note.created",
+  "note.updated",
+  "note.deleted",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 type AuditActor = "client" | "owner";

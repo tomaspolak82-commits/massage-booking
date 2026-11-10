@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { check, index, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 // Owned by the bookings module. The foreign key to services is added in a custom migration,
 // so this schema does not import another module's table (rule A-3). The overlap guard (R-01/AK6) is also in a
@@ -37,6 +37,9 @@ export const bookings = pgTable(
     source: text("source").notNull().default("web"),
     // Raised by every change; a form sent with an older version changes nothing (M-3/AK8, plan phase 6, T11).
     version: integer("version").notNull().default(1),
+    // The client of the card file the owner chose when confirming or writing the booking (spec M-6/AK1, AK6);
+    // empty until then. The foreign key to clients is in a custom migration (rule A-3).
+    clientId: uuid("client_id"),
   },
   (table) => [
     check("bookings_status_known", sql`${table.status} in ('pending', 'confirmed', 'cancelled')`),
@@ -54,5 +57,7 @@ export const bookings = pgTable(
     check("bookings_cancelled_by_with_status", sql`(${table.status} = 'cancelled') = (${table.cancelledBy} is not null)`),
     check("bookings_source_known", sql`${table.source} in ('web', 'owner')`),
     check("bookings_version_positive", sql`${table.version} >= 1`),
+    // The history on the client's card and the audit filter by client read the bookings of one client (M-6/AK4, L-3/AK2).
+    index("bookings_client_id_idx").on(table.clientId),
   ],
 );

@@ -235,6 +235,12 @@ export const texts = {
       "contact.updated": "Změněn kontaktní telefon",
       "block.created": "Blokace přidána",
       "block.removed": "Blokace odstraněna",
+      "booking.client_assigned": "Rezervace přiřazena klientovi",
+      "client.created": "Nový klient v kartotéce",
+      "client.updated": "Karta klienta upravena",
+      "note.created": "Poznámka přidána",
+      "note.updated": "Poznámka změněna",
+      "note.deleted": "Poznámka smazána",
     },
     deletedBooking: "smazaná rezervace",
     fields: {
