@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { randomInt } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import pg from "pg";
 
 // N-2: the automatic accessibility check axe-core (WCAG 2.0, 2.1 and 2.2, levels A and AA) on every page of the
@@ -28,6 +28,8 @@ test.beforeAll(async ({ baseURL }) => {
   if (!new URL(databaseUrl).pathname.endsWith("_test")) throw new Error("refusing a database not ending with _test (spec R-20)");
   pool = new pg.Pool({ connectionString: databaseUrl, max: 1 });
   await pool.query("delete from login_attempts");
+  // The limit of 10 bookings per address in an hour (R-18/AK3) would refuse the keyboard booking after other files.
+  await pool.query("delete from booking_submissions where client_key not like 'test-%'");
   // The same code as `npm run owner:set-password`, run as an ES module in its own process (as in booking-flow).
   execFileSync(
     process.execPath,
@@ -54,7 +56,7 @@ test.beforeAll(async ({ baseURL }) => {
   bookingId = booking.rows[0].id;
 });
 test.afterAll(async () => {
-  await pool.query("delete from bookings where id = $1", [bookingId]);
+  await pool.query("delete from bookings where id = $1 or customer_name like 'E2E Přístupnost %'", [bookingId]);
   await pool.query("delete from client_notes where client_id = $1", [clientId]);
   await pool.query("delete from clients where id = $1", [clientId]);
   await pool.end();
@@ -80,16 +82,26 @@ async function logIn(page: Page) {
 }
 
 // Opens the first offered day that still has a free time, so the booking form with its times is on the page.
-async function openDayWithFreeTime(page: Page) {
+async function openDayWithFreeTime(page: Page): Promise<string> {
   await page.goto("/");
   const days = await page.getByLabel("Den").locator("option").evaluateAll((options) => options.map((o) => (o as HTMLOptionElement).value));
   for (const day of days.slice(0, 10)) {
     await page.goto(`/?misto=studio&den=${day}`);
     const firstTime = page.getByRole("group", { name: "Čas" }).getByRole("radio").first();
     await expect(firstTime.or(page.getByText("V tento den není volný termín."))).toBeVisible();
-    if (await firstTime.isVisible()) return;
+    if (await firstTime.isVisible()) return day;
   }
   throw new Error("no free time in the first 10 days");
+}
+
+// N-1/AK1: the page itself never scrolls sideways; a wide table scrolls only inside its own box.
+const scrollsSideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+
+// axe violations and a page that scrolls sideways (N-1/AK1), as readable lines.
+async function problems(page: Page, where: string): Promise<string[]> {
+  const found = (await violations(page)).map((line) => `${where} ${line}`);
+  if (await scrollsSideways(page)) found.push(`${where} scrolls sideways`);
+  return found;
 }
 
 const CLIENT_PAGES = ["/", "/?misto=client_home", "/stranka-ktera-neexistuje", "/sprava"];
@@ -110,35 +122,152 @@ for (const width of WIDTHS) {
   test.describe(`${width} px`, () => {
     test.use({ viewport: { width, height: 800 } });
 
-    test(`N-2 axe finds no violation on the client pages and the login at ${width} px`, async ({ page }) => {
+    test(`N-1 N-2 the client pages and the login: no axe violation, no sideways scrolling at ${width} px`, async ({ page }) => {
       const found: string[] = [];
       for (const path of CLIENT_PAGES) {
         await open(page, path);
-        found.push(...(await violations(page)).map((line) => `${path} ${line}`));
+        found.push(...(await problems(page, path)));
       }
-      await openDayWithFreeTime(page);
-      found.push(...(await violations(page)).map((line) => `booking form ${line}`));
+      const day = await openDayWithFreeTime(page);
+      found.push(...(await problems(page, "booking form at our place")));
+      await open(page, `/?misto=client_home&den=${day}`);
+      await expect(page.getByLabel("Adresa")).toBeVisible();
+      found.push(...(await problems(page, "booking form at the client's place")));
       expect(found).toEqual([]);
     });
 
-    test(`N-2 axe finds no violation on a refused login at ${width} px`, async ({ page }) => {
+    test(`N-1 N-2 a refused login: no axe violation, no sideways scrolling at ${width} px`, async ({ page }) => {
       await page.goto("/sprava");
       await page.getByLabel("Heslo").fill("wrong password");
       await page.getByRole("button", { name: "Přihlásit" }).click();
       await expect(page.getByRole("alert")).toBeVisible();
-      expect(await violations(page)).toEqual([]);
+      expect(await problems(page, "refused login")).toEqual([]);
       await pool.query("delete from login_attempts");
     });
 
-    test(`N-2 axe finds no violation on the owner's pages at ${width} px`, async ({ page }) => {
+    test(`N-1 N-2 the owner's pages: no axe violation, no sideways scrolling at ${width} px`, async ({ page }) => {
       test.setTimeout(120_000);
       await logIn(page);
       const found: string[] = [];
       for (const path of OWNER_PAGES()) {
         await open(page, path);
-        found.push(...(await violations(page)).map((line) => `${path} ${line}`));
+        found.push(...(await problems(page, path)));
       }
       expect(found).toEqual([]);
     });
   });
 }
+
+// Presses Tab until the element has the focus; fails when it is not reachable by keyboard within 40 steps.
+async function tabTo(page: Page, target: Locator) {
+  for (let step = 0; step < 40; step++) {
+    if (await target.evaluate((element) => element === document.activeElement)) return;
+    await page.keyboard.press("Tab");
+  }
+  throw new Error(`not reachable by Tab: ${target}`);
+}
+
+test("N-2 the client books only with the keyboard, on a phone width", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const day = await openDayWithFreeTime(page);
+  // Start without a place, as the client does; everything from here is keys only.
+  await open(page, `/?den=${day}`);
+  await tabTo(page, page.getByRole("radio", { name: "U nás" }));
+  await page.keyboard.press("Space");
+  await tabTo(page, page.getByRole("button", { name: "Zobrazit volné časy" }));
+  await page.keyboard.press("Enter");
+  const firstTime = page.getByRole("group", { name: "Čas" }).getByRole("radio").first();
+  await expect(firstTime).toBeVisible();
+  const time = await firstTime.getAttribute("value");
+  await tabTo(page, firstTime);
+  await page.keyboard.press("Space");
+  await expect(firstTime).toBeChecked();
+  const name = `E2E Přístupnost Klávesnice ${randomInt(100_000)}`;
+  await tabTo(page, page.getByRole("textbox", { name: "Jméno a příjmení" }));
+  await page.keyboard.type(name);
+  await tabTo(page, page.getByRole("textbox", { name: "Telefon" }));
+  await page.keyboard.type(String(randomInt(700_000_000, 800_000_000)));
+  await tabTo(page, page.getByRole("button", { name: "Odeslat rezervaci" }));
+  await page.keyboard.press("Enter");
+  const confirmation = page.getByTestId("confirmation");
+  await expect(confirmation.getByRole("heading", { name: "Děkujeme, rezervaci jsme přijali" })).toBeVisible();
+  await expect(confirmation).toContainText(name);
+  await expect(confirmation).toContainText(time ?? "no time");
+  expect((await pool.query("select status from bookings where customer_name = $1", [name])).rows).toEqual([{ status: "pending" }]);
+});
+
+// Tabs through the whole page and returns every focused element whose focus outline is missing or thinner than 2 px.
+async function withoutVisibleFocus(page: Page): Promise<string[]> {
+  const missing: string[] = [];
+  const seen = new Set<string>();
+  for (let step = 0; step < 80; step++) {
+    await page.keyboard.press("Tab");
+    const focused = await page.evaluate(() => {
+      const element = document.activeElement as HTMLElement | null;
+      if (!element || element === document.body) return undefined;
+      const style = getComputedStyle(element);
+      const text = (element.getAttribute("aria-label") ?? element.textContent ?? element.getAttribute("name") ?? "").trim().slice(0, 40);
+      const label = `${element.tagName.toLowerCase()} "${text}"`;
+      return { label, key: `${label}#${[...document.querySelectorAll("*")].indexOf(element)}`, style: style.outlineStyle, width: parseFloat(style.outlineWidth) };
+    });
+    if (!focused) continue;
+    if (seen.has(focused.key)) break; // back at the start: every element had its turn
+    seen.add(focused.key);
+    if (focused.style === "none" || focused.width < 2) missing.push(`${focused.label}: outline ${focused.style} ${focused.width}px`);
+  }
+  expect(seen.size).toBeGreaterThan(3);
+  return missing;
+}
+
+test("N-2 every control of the booking form and the owner's overview shows a visible focus outline", async ({ page }) => {
+  await openDayWithFreeTime(page);
+  const found = await withoutVisibleFocus(page);
+  await logIn(page);
+  found.push(...(await withoutVisibleFocus(page)));
+  expect(found).toEqual([]);
+});
+
+test("N-2 M-2/AK3 the states of a booking differ in text, colour and border, never in colour alone", async ({ page }) => {
+  const phone = String(randomInt(700_000_000, 800_000_000)).replace(/(\d{3})(\d{3})(\d{3})/, "$1 $2 $3");
+  for (const [hour, status] of [
+    ["12", "pending"],
+    ["13", "confirmed"],
+    ["14", "cancelled"],
+  ] as const) {
+    await pool.query(
+      `insert into bookings (service_id, service_name, service_duration_minutes, service_price_czk, starts_at, ends_at, customer_name, customer_phone, status, form_token, cancelled_by)
+       select id, name, 60, 700, ('2031-04-15 ' || $1 || ':00 Europe/Prague')::timestamptz, ('2031-04-15 ' || $1 || ':55 Europe/Prague')::timestamptz,
+              'E2E Přístupnost Stav', $2, $3, gen_random_uuid(), case when $3 = 'cancelled' then 'owner' end
+       from services where id = '6f1d2c3a-8b4e-4c5d-9a7f-2e3b4c5d6e7f'`,
+      [hour, phone, status],
+    );
+  }
+  await logIn(page);
+  await open(page, "/sprava?pohled=den&den=2031-04-15");
+  const states = await page
+    .getByTestId("booking-row")
+    .filter({ hasText: "E2E Přístupnost Stav" })
+    .getByTestId("booking-status")
+    .evaluateAll((spans) =>
+      spans.map((span) => {
+        const style = getComputedStyle(span);
+        return { text: span.textContent, colour: style.backgroundColor, border: style.borderTopStyle };
+      }),
+    );
+  expect(states).toHaveLength(3);
+  for (const key of ["text", "colour", "border"] as const) expect(new Set(states.map((state) => state[key])).size).toBe(3);
+});
+
+test("N-2 the base text is at least 18 px and text enlarged to 200 % never makes the page scroll sideways", async ({ page }) => {
+  await openDayWithFreeTime(page);
+  const size = await page.evaluate(() => parseFloat(getComputedStyle(document.body).fontSize));
+  expect(size).toBeGreaterThanOrEqual(18);
+  // 200 % of the user's text size: the root size doubled, on a phone width.
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.evaluate(() => (document.documentElement.style.fontSize = "225%"));
+  expect(await scrollsSideways(page)).toBe(false);
+  await logIn(page);
+  await open(page, "/sprava");
+  await page.evaluate(() => (document.documentElement.style.fontSize = "225%"));
+  expect(await scrollsSideways(page)).toBe(false);
+});

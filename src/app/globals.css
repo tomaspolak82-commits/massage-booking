@@ -49,6 +49,8 @@
     color: var(--color-ink);
     font-family: var(--font-sans);
     line-height: 1.55;
+    /* A long word (an address, a name) wraps instead of pushing the page sideways at large text. */
+    overflow-wrap: break-word;
     /* The colour band of the draft: decoration only, it carries no information. */
     border-top: 0.5rem solid transparent;
     border-image: var(--gradient-draft) 1;
@@ -195,6 +197,8 @@
   }
 
   fieldset {
+    /* Browsers give a fieldset min-width: min-content; with large text it then pushed the page sideways. */
+    min-width: 0;
     border: 2px solid var(--color-line);
     border-radius: var(--radius-control);
     padding: 0.5rem 1rem 0.75rem;

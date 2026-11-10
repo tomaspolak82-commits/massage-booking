@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 
 // Contrast of the theme colours computed by the WCAG 2.x formula (relative luminance of sRGB), not guessed
@@ -94,5 +94,25 @@ describe("N-2 theme colours pass WCAG AA", () => {
   });
   test.each(CONTROL_PAIRS)("N-2 control part %s next to %s has at least 3:1", (part, background) => {
     expect(contrast(colour(part), colour(background))).toBeGreaterThanOrEqual(3);
+  });
+});
+
+// N-3/AK1: the default palette of Tailwind is switched off and no code uses one of its colours; with the palette off
+// such a class would silently give no colour at all.
+const DEFAULT_COLOURS = "slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|white|black";
+const COLOUR_CLASS = new RegExp(String.raw`\b(?:bg|text|border(?:-[trblxy])?|outline|ring|accent|decoration|fill|stroke|from|via|to|divide|caret)-(${DEFAULT_COLOURS})(-\d{2,3})?\b`, "g");
+
+describe("N-3 own theme only", () => {
+  test("N-3 the default colour palette of Tailwind is switched off in the theme", () => {
+    expect(theme).toMatch(/--color-\*:\s*initial;/);
+  });
+  test("N-3 no file in src uses a colour class that is not in the theme", () => {
+    const files = readdirSync(new URL("../../src", import.meta.url), { recursive: true, encoding: "utf8" }).filter((file) => /\.tsx?$/.test(file));
+    const found = files.flatMap((file) => {
+      const text = readFileSync(new URL(`../../src/${file.replaceAll("\\", "/")}`, import.meta.url), "utf8");
+      return [...text.matchAll(COLOUR_CLASS)].filter((m) => m[2] || !colours.has(m[1])).map((m) => `${file}: ${m[0]}`);
+    });
+    expect(files.length).toBeGreaterThan(50);
+    expect(found).toEqual([]);
   });
 });
