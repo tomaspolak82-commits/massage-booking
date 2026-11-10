@@ -124,6 +124,8 @@ export const texts = {
       newHeading: "Zablokovat čas",
       date: "Den",
       wholeDay: "Celý den",
+      // How a whole-day block reads in the lists (not "00:00–00:00").
+      wholeDayLabel: "celý den",
       from: "Od (po 5 minutách)",
       to: "Do (po 5 minutách)",
       timesHint: "U celého dne čas nevyplňujte.",

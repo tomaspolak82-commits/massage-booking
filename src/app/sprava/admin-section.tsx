@@ -2,7 +2,7 @@ import Link from "next/link";
 import { type OwnerBooking, ownerOverview } from "@/modules/bookings";
 import { texts } from "@/texts/cs";
 import { confirmAction, logoutAction } from "../actions";
-import { formatDateTime, formatDay, formatTime, pragueDayOf } from "../format";
+import { formatDateTime, formatDay, formatTime, isWholeDay, pragueDayOf } from "../format";
 import { sessionToken } from "../session";
 import { AdminNav } from "./admin-nav";
 import { BookingStatus } from "./booking-status";
@@ -97,7 +97,7 @@ export async function AdminSection({ searchParams }: { searchParams: Promise<Ove
               <ul>
                 {dayBlocks.map((block) => (
                   <li key={`${block.startsAt.toISOString()}-${block.endsAt.toISOString()}`} data-testid="block-row">
-                    {t.blocked} {formatTime(block.startsAt)}–{formatTime(block.endsAt)}
+                    {t.blocked} {isWholeDay(block) ? t.blocks.wholeDayLabel : `${formatTime(block.startsAt)}–${formatTime(block.endsAt)}`}
                   </li>
                 ))}
                 {dayBookings.map((booking) => (

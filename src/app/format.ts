@@ -32,3 +32,12 @@ export function formatTime(instant: Date): string {
 export function pragueDayOf(instant: Date): string {
   return pragueDay.format(instant);
 }
+
+// A block from one Prague midnight to the next is a whole day (spec M-5/AK1): shown as "celý den", not 00:00–00:00.
+export function isWholeDay(block: { startsAt: Date; endsAt: Date }): boolean {
+  return (
+    formatTime(block.startsAt) === "00:00" &&
+    formatTime(block.endsAt) === "00:00" &&
+    pragueDayOf(block.startsAt) === pragueDayOf(new Date(block.endsAt.getTime() - 1))
+  );
+}

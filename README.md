@@ -6,9 +6,9 @@ Data jsou jen vymyšlená.
 
 ## Navázat
 
-- Stav (2026-11-09): fáze 1–5 uzavřené; fáze 5 (formulář s místem, adresou a ALTCHA, limit na telefon, ochrana proti robotům, R-10 až R-12, vložené chyby 12/12, review Codexem; `--phase 5` zelené). Nasazeno: migrace 0010–0012 na Neonu, `0c18cf5` v produkci na https://massage-booking-psi.vercel.app (CI zelené, testy jen pro čtení 7/7). Push na `main` = produkční nasazení (decisions.md 2026-11-09).
-- Fáze 6 rozpracovaná (2026-11-10): kroky 1–12 hotové (nasazená databáze má migrace 0013–0016), otázka 83 vyřešená.
-- Další krok: krok 13 (push na `main` = nasazení, jen na Tomášovo „push“) podle `docs/plany/plan-phase-6.md`, sekce „Kde navázat“. Otázky číslovat od 84.
+- Stav (2026-11-10): fáze 1–6 uzavřené; fáze 6 (správa majitelky: přehled, detail, úprava, ruční zápis, blokace, rozvrh, smazání, zrušení dnů, auditní log; vložené chyby 15/15, review Codexem, ruční kontrola v produkci). Nasazeno: migrace 0013–0016 na Neonu, `f4a8dd5` v produkci na https://massage-booking-psi.vercel.app (CI zelené, testy jen pro čtení 7/7). Push na `main` = produkční nasazení (decisions.md 2026-11-09).
+- Lokálně nepushnuté: oprava popisu celodenní blokace („celý den“ místo „00:00–00:00“).
+- Další krok: push opravy (jen na Tomášovo „push“), pak plán fáze 7 (kartotéka) podle `docs/spec.md`. Otázky číslovat od 84.
 - Spustit z: `C:\git\massage-booking`
 
 ## Spuštění (Windows, PowerShell)

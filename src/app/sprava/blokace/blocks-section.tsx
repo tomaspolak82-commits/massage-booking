@@ -1,6 +1,6 @@
 import { ownerBlocks } from "@/modules/bookings";
 import { texts } from "@/texts/cs";
-import { formatDateTime, formatTime, pragueDayOf } from "../../format";
+import { formatDateTime, formatDay, formatTime, isWholeDay, pragueDayOf } from "../../format";
 import { sessionToken } from "../../session";
 import { AdminNav } from "../admin-nav";
 import { LoginForm } from "../login-form";
@@ -26,7 +26,9 @@ export async function BlocksSection() {
             {blocks.data.map((block) => {
               // A block ending on another day shows that day's date too (whole day: next midnight).
               const sameDay = pragueDayOf(block.startsAt) === pragueDayOf(new Date(block.endsAt.getTime() - 1));
-              const label = `${formatDateTime(block.startsAt)}–${sameDay ? formatTime(block.endsAt) : formatDateTime(block.endsAt)}`;
+              const label = isWholeDay(block)
+                ? `${formatDay(pragueDayOf(block.startsAt))}, ${t.wholeDayLabel}`
+                : `${formatDateTime(block.startsAt)}–${sameDay ? formatTime(block.endsAt) : formatDateTime(block.endsAt)}`;
               return (
                 <li key={block.id} data-testid="block-row">
                   {label} <RemoveBlock id={block.id} label={label} />

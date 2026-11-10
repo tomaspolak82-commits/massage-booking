@@ -555,3 +555,28 @@ test("M-9/AK1 M-11/AK1 the audit of a booking reads in Czech, newest first, and 
     await pool.query("delete from bookings where id = $1", [booking.id]);
   }
 });
+
+test("M-5/AK1 a whole-day block reads as celý den in the list of blocks and in the day overview, not 00:00–00:00", async ({ page }) => {
+  const day = "2031-03-16"; // a Sunday far ahead, no other test uses it
+  const blocksOfTheDay = `delete from blocks where starts_at = ($1 || ' 00:00 Europe/Prague')::timestamptz`;
+  await pool.query(blocksOfTheDay, [day]);
+  try {
+    await logIn(page);
+    await page.goto("/sprava/blokace");
+    const form = page.getByRole("form", { name: "Zablokovat čas" });
+    await form.getByLabel("Den", { exact: true }).fill(day);
+    await form.getByLabel("Celý den").check();
+    await form.getByRole("button", { name: "Zablokovat", exact: true }).click();
+    await expect(form.getByRole("status")).toContainText("Uloženo.");
+
+    const row = page.getByTestId("block-row").filter({ hasText: "16. 3. 2031" });
+    await expect(row).toContainText("neděle 16. 3. 2031, celý den");
+    await expect(row).not.toContainText("00:00");
+
+    await page.goto(`/sprava?pohled=den&den=${day}`);
+    const overviewRow = page.getByTestId("overview-day").getByTestId("block-row");
+    await expect(overviewRow).toHaveText("Blokováno celý den");
+  } finally {
+    await pool.query(blocksOfTheDay, [day]);
+  }
+});
