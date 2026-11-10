@@ -30,6 +30,7 @@ npm run db:migrate         # apply migrations to DATABASE_URL (local development
 npm run db:migrate:test    # apply migrations to TEST_DATABASE_URL (runs before every npm run test:unit)
 npm run owner:set-password # set the owner password in DATABASE_URL (hidden input, signs out all sessions)
 npm run db:setup-deployed  # deployed (Neon) database: migrations, role massage_runtime, privileges, owner password (hidden input)
+$env:BASE_URL = "https://massage-booking-psi.vercel.app"; npx playwright test tests/e2e/health.spec.ts tests/e2e/pages.spec.ts tests/e2e/public-exposure.spec.ts  # read-only tests against the deployed demo (R-20)
 ```
 
 ## Proměnné prostředí
