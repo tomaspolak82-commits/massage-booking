@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { cancelBooking, confirmBooking, type OwnerViolation, updateBooking } from "@/modules/bookings";
+import { redirect } from "next/navigation";
+import { cancelBooking, confirmBooking, createManualBooking, type OwnerViolation, updateBooking } from "@/modules/bookings";
 import { createService, deleteService, setServiceActive, updateService } from "@/modules/services";
 import { checkSchedule, type ScheduleDayError, saveContact, saveRules, saveSchedule } from "@/modules/settings";
 import { type LogOperation, logError } from "@/shared/log";
@@ -141,22 +142,25 @@ export async function cancelBookingAction(_previous: AdminFormState, form: FormD
   });
 }
 
+// The fields of the owner's booking form (BookingFields): the edit and the owner's own booking send the same ones.
+const bookingFields = (form: FormData) => ({
+  serviceId: form.get("serviceId"),
+  location: form.get("location"),
+  date: form.get("date"),
+  time: form.get("time"),
+  name: form.get("name"),
+  phone: form.get("phone"),
+  address: form.get("address"),
+  note: form.get("note"),
+});
+
 export async function updateBookingAction(_previous: AdminFormState, form: FormData): Promise<AdminFormState> {
   return run("bookings.manage", "/sprava", form, async (token): Promise<Outcome> => {
     const result = await updateBooking(token, {
       bookingId: text(form, "bookingId"),
       version: text(form, "version"),
       confirm: form.get("confirm") ?? undefined,
-      fields: {
-        serviceId: form.get("serviceId"),
-        location: form.get("location"),
-        date: form.get("date"),
-        time: form.get("time"),
-        name: form.get("name"),
-        phone: form.get("phone"),
-        address: form.get("address"),
-        note: form.get("note"),
-      },
+      fields: bookingFields(form),
     });
     bookingPages();
     if (!result.ok) return result;
@@ -165,4 +169,25 @@ export async function updateBookingAction(_previous: AdminFormState, form: FormD
     }
     return { ok: true };
   });
+}
+
+// The owner's own booking (spec M-4/AK1). After saving, the page goes to the booking's detail. redirect() throws to
+// do that, so it is called after run(), outside its try (Next.js 16.4.5 docs, redirect: "outside the try block").
+export async function createManualBookingAction(_previous: AdminFormState, form: FormData): Promise<AdminFormState> {
+  const saved = { bookingId: "" };
+  const state = await run("bookings.manage", "/sprava", form, async (token): Promise<Outcome> => {
+    const result = await createManualBooking(token, {
+      confirm: form.get("confirm") ?? undefined,
+      fields: { ...bookingFields(form), formToken: form.get("formToken") },
+    });
+    if (!result.ok) return result;
+    if (result.data.status === "needs_confirmation") {
+      return { ok: true, confirm: { violations: result.data.violations, fingerprint: result.data.fingerprint } };
+    }
+    saved.bookingId = result.data.bookingId;
+    bookingPages();
+    return { ok: true };
+  });
+  if (state.status === "saved" && saved.bookingId) redirect(`/sprava/rezervace/${saved.bookingId}`);
+  return state;
 }

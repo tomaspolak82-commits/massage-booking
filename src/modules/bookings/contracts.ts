@@ -92,6 +92,9 @@ export const OwnerBookingInput = CreateBookingInput.omit({ formToken: true }).ex
   time: z.string().regex(/^([01]\d|2[0-3]):[0-5][05]$/),
 });
 
+// The owner's own booking (M-4/AK1): the edit's fields plus a form token, so sending the form twice saves one booking.
+export const ManualBookingInput = OwnerBookingInput.extend({ formToken: z.uuid() });
+
 // Rules the owner may break after a warning (R-07/AK1); the same list as domain/availability.ts (Violation).
 export type OwnerViolation = "BOOKING_CLOSED" | "TOO_FAR_AHEAD" | "DAY_CLOSED" | "OUTSIDE_HOURS" | "NOT_ON_GRID" | "PAUSE";
 
@@ -101,6 +104,22 @@ export type OwnerViolation = "BOOKING_CLOSED" | "TOO_FAR_AHEAD" | "DAY_CLOSED" |
 export type OwnerSaveOutcome =
   | { status: "saved"; changed: boolean }
   | { status: "needs_confirmation"; violations: OwnerViolation[]; fingerprint: string };
+
+// A saved owner's booking returns its ID, so the page can open its detail (M-4/AK1).
+export type ManualSaveOutcome =
+  | { status: "saved"; bookingId: string }
+  | { status: "needs_confirmation"; violations: OwnerViolation[]; fingerprint: string };
+
+export type ManualBookingError =
+  | "NOT_LOGGED_IN"
+  | "INVALID_INPUT"
+  | "INVALID_LOCATION"
+  | "INVALID_PHONE"
+  | "INVALID_ADDRESS"
+  | "SERVICE_NOT_FOUND"
+  | "SLOT_TAKEN" // overlaps another booking or a block, never allowed (R-07/AK2)
+  | "TIME_NOT_OFFERED" // does not exist once in Prague (R-07/AK4)
+  | "OUTSIDE_HOURS"; // not a time of the day at all
 
 export type UpdateError =
   | "NOT_LOGGED_IN"

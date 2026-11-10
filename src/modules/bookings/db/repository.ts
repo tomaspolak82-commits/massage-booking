@@ -21,13 +21,16 @@ export function findOccupying(tx: Tx, from: Date, to: Date) {
     .where(and(ne(bookings.status, "cancelled"), lt(bookings.startsAt, to), gt(bookings.endsAt, from)));
 }
 
-// Future bookings of one phone that occupy time (R-06/AK1): pending or confirmed, starting after `now`.
+// Future bookings of one phone that occupy time (R-06/AK1): pending or confirmed, starting after `now`, sent through
+// the web; bookings the owner wrote do not count, also after she edits them (R-06/AK5, `source` never changes).
 // Read under the availability lock, so two submissions for one phone cannot both see room for one more (R-06/AK3).
 export async function countFutureByPhone(tx: Tx, phone: string, now: Date): Promise<number> {
   const [row] = await queries(tx)
     .select({ total: count() })
     .from(bookings)
-    .where(and(eq(bookings.customerPhone, phone), ne(bookings.status, "cancelled"), gt(bookings.startsAt, now)));
+    .where(
+      and(eq(bookings.customerPhone, phone), eq(bookings.source, "web"), ne(bookings.status, "cancelled"), gt(bookings.startsAt, now)),
+    );
   return row?.total ?? 0;
 }
 
@@ -70,6 +73,17 @@ export async function insertPending(tx: Tx, booking: NewBooking) {
     .values({ ...booking, status: "pending", source: "web" })
     .onConflictDoNothing({ target: bookings.formToken })
     .returning(columns);
+  return rows[0];
+}
+
+// The owner's own booking is confirmed at once (M-4/AK1, question 70) and marked as hers (R-06/AK5).
+// Returns undefined when the same form was saved meanwhile (unique form token).
+export async function insertByOwner(tx: Tx, booking: NewBooking) {
+  const rows = await queries(tx)
+    .insert(bookings)
+    .values({ ...booking, status: "confirmed", source: "owner" })
+    .onConflictDoNothing({ target: bookings.formToken })
+    .returning({ id: bookings.id });
   return rows[0];
 }
 

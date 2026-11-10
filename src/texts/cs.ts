@@ -46,7 +46,7 @@ export const texts = {
     empty: "Zatím žádné rezervace.",
     columns: { when: "Termín", service: "Služba", name: "Jméno", phone: "Telefon", status: "Stav", action: "Akce" },
     confirm: "Potvrdit",
-    nav: { label: "Správa", bookings: "Rezervace", services: "Služby", settings: "Nastavení" },
+    nav: { label: "Správa", bookings: "Rezervace", newBooking: "Zapsat rezervaci", services: "Služby", settings: "Nastavení" },
     // Owner's overview (spec M-1, M-2/AK3).
     pendingHeading: "Čeká na potvrzení",
     noPending: "Žádná rezervace nečeká na potvrzení.",
@@ -94,6 +94,13 @@ export const texts = {
       warningHeading: "Změna porušuje pravidla, která klient přes web porušit nemůže:",
       warningHint: "Uložit ji můžete i tak. Překryv s jinou rezervací nebo blokací by neprošel ani tak.",
       saveAnyway: "Přesto uložit",
+    },
+    // The owner's own booking (spec M-4/AK1); the fields use the labels of the detail.
+    manual: {
+      heading: "Zapsat rezervaci",
+      intro: "Rezervace, kterou jste s klientem domluvila, třeba po telefonu. Uloží se rovnou jako potvrzená.",
+      save: "Zapsat rezervaci",
+      warningHeading: "Rezervace porušuje pravidla, která klient přes web porušit nemůže:",
     },
   },
   services: {

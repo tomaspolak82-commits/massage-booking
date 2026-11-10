@@ -20,6 +20,9 @@ import {
   ClientAddress,
   type ConfirmError,
   CreateBookingInput,
+  ManualBookingInput,
+  type ManualBookingError,
+  type ManualSaveOutcome,
   type OwnerBookingDetail,
   OwnerBookingInput,
   type OwnerSaveOutcome,
@@ -33,6 +36,7 @@ import {
   findDetail,
   findOccupying,
   findState,
+  insertByOwner,
   insertPending,
   listPending,
   listTouching,
@@ -40,7 +44,16 @@ import {
   updateDetails,
   withTransaction,
 } from "./db/repository";
-import { bookableDays, checkOwnerStart, checkStart, type DayInput, freeStarts, type Location } from "./domain/availability";
+import {
+  bookableDays,
+  checkOwnerStart,
+  checkStart,
+  type DayInput,
+  freeStarts,
+  type HardStartError,
+  type Location,
+  type Violation,
+} from "./domain/availability";
 import { addDays, overviewDays } from "./domain/calendar";
 import { normalizePhone, phoneLimitReached } from "./domain/phone";
 import { pragueDate, pragueToUtc } from "./domain/prague-time";
@@ -228,6 +241,21 @@ function fingerprint(parts: Record<string, unknown>): string {
   return JSON.stringify(parts);
 }
 
+type OwnerStart = { status: "allowed"; startsAt: Date; endsAt: Date } | { status: "ask"; violations: Violation[]; fingerprint: string };
+
+// The rules for an owner's time (R-07): overlap and a time that does not exist once are refused, other broken rules
+// pass only when `confirm` is the fingerprint of this very operation with these very warnings (T3, R-07/AK3).
+function ownerStart(day: DayInput, time: string, confirm: unknown, operation: Record<string, unknown>): Result<OwnerStart, HardStartError> {
+  const start = checkOwnerStart(day, time);
+  if (!start.ok) return fail(start.error);
+  const { violations, startsAt, endsAt } = start.data;
+  if (violations.length > 0) {
+    const expected = fingerprint({ ...operation, violations });
+    if (confirm !== expected) return ok({ status: "ask", violations, fingerprint: expected });
+  }
+  return ok({ status: "allowed", startsAt, endsAt });
+}
+
 const sameTime = (a: Date, b: Date) => a.getTime() === b.getTime();
 
 // Owner edits a booking from its detail (spec M-3/AK3). Service, place, day, time and the client's fields can change.
@@ -285,22 +313,17 @@ export async function updateBooking(
       const settings = await getAvailabilitySettings(tx);
       if (!settings.ok) return settings;
       const day = await dayInput(tx, settings.data, sent.date, snapshot.serviceDurationMinutes, sent.location, clock(), bookingId);
-      const start = checkOwnerStart(day, sent.time);
+      const start = ownerStart(day, sent.time, input.confirm, {
+        operation: "updateBooking",
+        bookingId,
+        version: current.version,
+        serviceId: snapshot.serviceId,
+        location: sent.location,
+        date: sent.date,
+        time: sent.time,
+      });
       if (!start.ok) return fail(start.error);
-      const { violations } = start.data;
-      if (violations.length > 0) {
-        const expected = fingerprint({
-          operation: "updateBooking",
-          bookingId,
-          version: current.version,
-          serviceId: snapshot.serviceId,
-          location: sent.location,
-          date: sent.date,
-          time: sent.time,
-          violations,
-        });
-        if (input.confirm !== expected) return ok({ status: "needs_confirmation", violations, fingerprint: expected });
-      }
+      if (start.data.status === "ask") return ok({ status: "needs_confirmation", violations: start.data.violations, fingerprint: start.data.fingerprint });
       startsAt = start.data.startsAt;
       endsAt = start.data.endsAt;
     }
@@ -336,6 +359,54 @@ export async function updateBooking(
     if (!(await updateDetails(tx, bookingId, current.version, next))) return fail("STALE");
     await recordAudit(tx, { action: "booking.updated", actor: "owner", entityId: bookingId, before, after });
     return ok({ status: "saved", changed: true });
+  });
+}
+
+// The owner writes a booking she agreed with the client, e.g. by phone (spec M-4/AK1, R-07). The fields are checked
+// as for the client (R-08, R-09); the time goes through the owner's rules with a confirmation (R-07/AK1 to AK4).
+// No ALTCHA, no limit per address (R-18) and no limit per phone (R-06/AK5). It is saved confirmed and marked as the
+// owner's (question 70); the audit names the owner and holds no personal data of the client (L-1, question 82).
+// The same form sent twice saves one booking (form token, as F-6/AK3). Runs under the availability lock (T1).
+export async function createManualBooking(
+  sessionToken: string | undefined,
+  input: { confirm?: unknown; fields: unknown },
+  clock: () => Date = () => new Date(),
+): Promise<Result<ManualSaveOutcome, ManualBookingError>> {
+  const owner = await requireOwner(sessionToken);
+  if (!owner.ok) return fail(owner.error);
+  const checked = checkFields(ManualBookingInput.safeParse(input.fields));
+  if (!checked.ok) return checked;
+  const { serviceId, location, date, time, name, phone, address, note, formToken } = checked.data;
+
+  return withTransaction(async (tx): Promise<Result<ManualSaveOutcome, ManualBookingError>> => {
+    await lockBookingWrites(tx);
+    // A second sending of the same form (double click, "Přesto uložit" twice) answers with the booking already saved.
+    const earlier = await findByFormToken(tx, formToken);
+    if (earlier) return ok({ status: "saved", bookingId: earlier.id });
+
+    const service = await getActiveService(tx, serviceId);
+    if (!service.ok) return fail(service.error);
+    const settings = await getAvailabilitySettings(tx);
+    if (!settings.ok) return settings;
+    const day = await dayInput(tx, settings.data, date, service.data.durationMinutes, location, clock());
+    const start = ownerStart(day, time, input.confirm, { operation: "createManualBooking", formToken, serviceId, location, date, time });
+    if (!start.ok) return fail(start.error);
+    if (start.data.status === "ask") return ok({ status: "needs_confirmation", violations: start.data.violations, fingerprint: start.data.fingerprint });
+    const { startsAt, endsAt } = start.data;
+
+    const snapshot = { serviceName: service.data.name, serviceDurationMinutes: service.data.durationMinutes, servicePriceCzk: service.data.priceCzk };
+    const client = { customerName: name, customerPhone: phone, customerAddress: address, note };
+    const saved = await insertByOwner(tx, { serviceId, ...snapshot, startsAt, endsAt, ...client, location, formToken });
+    if (!saved) throw new Error("booking with this form token appeared despite the write lock");
+
+    await recordAudit(tx, {
+      action: "booking.created",
+      actor: "owner",
+      entityId: saved.id,
+      before: null,
+      after: { status: "confirmed", source: "owner", serviceId, startsAt: startsAt.toISOString(), location },
+    });
+    return ok({ status: "saved", bookingId: saved.id });
   });
 }
 

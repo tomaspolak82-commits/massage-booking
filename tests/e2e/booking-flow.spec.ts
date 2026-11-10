@@ -270,6 +270,42 @@ test("M-3/AK3 R-07/AK1 an edit off the grid shows the broken rule, saves nothing
   expect(await stored()).toEqual([{ time: later, note: "Přesunuto po telefonu" }]);
 });
 
+test("M-4/AK1 R-07/AK1 the owner writes a booking on a closed day: it asks first, then saves it confirmed and opens its detail", async ({ page }) => {
+  const name = uniqueName();
+  // The first Saturday among the days clients can book: closed by the schedule, so nobody else books it.
+  await page.goto("/");
+  const days = await page.getByLabel("Den").locator("option").evaluateAll((options) => options.map((o) => (o as HTMLOptionElement).value));
+  const saturday = days.find((day) => new Date(`${day}T12:00:00Z`).getUTCDay() === 6);
+  if (!saturday) throw new Error("no Saturday among the offered days");
+
+  await logIn(page);
+  await page.getByRole("navigation", { name: "Správa" }).getByRole("link", { name: "Zapsat rezervaci" }).click();
+  const form = page.getByRole("form", { name: "Zapsat rezervaci" });
+  await form.getByLabel("u nás").check();
+  await form.getByLabel("Den").fill(saturday);
+  await form.getByLabel("Čas (po 5 minutách)").fill("10:00");
+  await form.getByLabel("Jméno").fill(name);
+  const phone = randomPhone();
+  await form.getByLabel("Telefon").fill(phone.typed);
+  await form.getByLabel("Poznámka", { exact: true }).fill("Domluveno po telefonu");
+  await form.getByRole("button", { name: "Zapsat rezervaci" }).click();
+
+  const warning = form.getByRole("alert").filter({ hasText: "porušuje pravidla" });
+  await expect(warning).toContainText("V tento den podle pracovní doby nepracujete.");
+  // Nothing is saved yet and the form keeps what was sent.
+  await expect(form.getByLabel("Jméno")).toHaveValue(name);
+  const stored = async () => (await pool.query("select status, source, customer_phone, note from bookings where customer_name = $1", [name])).rows;
+  expect(await stored()).toEqual([]);
+
+  await form.getByRole("button", { name: "Přesto uložit" }).click();
+  await expect(page).toHaveURL(/\/sprava\/rezervace\/[0-9a-f-]{36}$/);
+  const detail = page.getByTestId("booking-detail");
+  await expect(detail).toContainText(name);
+  await expect(detail).toContainText("potvrzená");
+  await expect(detail).toContainText("majitelkou");
+  expect(await stored()).toEqual([{ status: "confirmed", source: "owner", customer_phone: phone.stored, note: "Domluveno po telefonu" }]);
+});
+
 test("F-3/AK1 R-01/AK1 the client sees only free times of the chosen day; a booked time disappears", async ({ page }) => {
   const chosen = await fillBooking(page, uniqueName());
   await expect(page.getByLabel("Den")).toHaveValue(chosen.day);

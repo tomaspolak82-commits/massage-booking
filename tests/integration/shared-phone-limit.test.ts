@@ -4,7 +4,7 @@ import pg from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
 import { getDb } from "@/db/client";
 import { login } from "@/modules/auth";
-import { createBooking } from "@/modules/bookings";
+import { createBooking, createManualBooking, updateBooking } from "@/modules/bookings";
 import { saveRules } from "@/modules/settings";
 import { setOwnerPassword } from "../../scripts/owner-set-password.mjs";
 import { bookingGuard, randomPhone } from "./support";
@@ -110,6 +110,41 @@ describe("R-06 limit of future web bookings per phone", () => {
       expect(await bookingsOf(phone)).toHaveLength(2);
       await getDb().execute(sql`delete from bookings where customer_name = 'Test Limit'`);
     }
+  });
+});
+
+describe("R-06/AK5 bookings the owner wrote do not count", () => {
+  const ownerBooks = async (phone: string, time: string) => {
+    const result = await createManualBooking(
+      token,
+      { fields: { serviceId: SERVICE_ID, location: "studio", date: DAY, time, name: "Test Limit", phone, formToken: randomUUID() } },
+      () => NOW,
+    );
+    if (!result.ok || result.data.status !== "saved") throw new Error(JSON.stringify(result));
+    return result.data.bookingId;
+  };
+
+  test("R-06/AK5 two bookings written by the owner, one of them edited later, leave the phone its full limit on the web", async () => {
+    const phone = randomPhone();
+    await ownerBooks(phone, "09:00");
+    const edited = await ownerBooks(phone, "10:00");
+    const saved = await updateBooking(
+      token,
+      { bookingId: edited, version: 1, fields: { serviceId: SERVICE_ID, location: "studio", date: DAY, time: "10:00", name: "Test Limit", phone, note: "Upraveno" } },
+      () => NOW,
+    );
+    expect(saved).toEqual({ ok: true, data: { status: "saved", changed: true } });
+    expect(await rows(sql`select source from bookings where customer_phone = ${spaced(phone)} order by starts_at`)).toEqual([
+      { source: "owner" },
+      { source: "owner" },
+    ]);
+
+    expect(await code(book(phone, "11:00"))).toBe("ok");
+    expect(await code(book(phone, "12:00"))).toBe("ok");
+    expect(await code(book(phone, "13:00"))).toBe("PHONE_LIMIT");
+    // The owner's operations do not check the limit: she can still write one more.
+    await ownerBooks(phone, "14:00");
+    expect(await bookingsOf(phone)).toHaveLength(5);
   });
 });
 

@@ -5,7 +5,16 @@ import { afterAll, beforeEach, describe, expect, test } from "vitest";
 import { getDb } from "@/db/client";
 import { login, logout, requireOwner } from "@/modules/auth";
 import * as bookingsModule from "@/modules/bookings";
-import { bookingDetail, bookingOptions, cancelBooking, confirmBooking, createBooking, ownerOverview, updateBooking } from "@/modules/bookings";
+import {
+  bookingDetail,
+  bookingOptions,
+  cancelBooking,
+  confirmBooking,
+  createBooking,
+  createManualBooking,
+  ownerOverview,
+  updateBooking,
+} from "@/modules/bookings";
 import { hashPassword, passwordProblem, setOwnerPassword } from "../../scripts/owner-set-password.mjs";
 import { bookingGuard, randomPhone } from "./support";
 
@@ -198,6 +207,7 @@ describe("owner operations", () => {
     confirmBooking: "owner changes an existing booking",
     cancelBooking: "owner changes an existing booking",
     updateBooking: "owner changes an existing booking",
+    createManualBooking: "owner creates a new booking (Z-2/AK1)",
   } as const;
   const CHANGES_EXISTING = {
     confirmBooking: (token: string | undefined, id: string) => bookingsModule.confirmBooking(token, id),
@@ -495,7 +505,7 @@ describe("editing a booking", () => {
   }
   const versionOf = async (id: string) => Number((await rows(sql`select version from bookings where id = ${id}`))[0].version);
   const update = async (token: string, id: string, overrides: Partial<Fields>, confirm?: string) =>
-    updateBooking(token, { bookingId: id, version: await versionOf(id), confirm, fields: await fieldsOf(token, id, overrides) });
+    updateBooking(token, { bookingId: id, version: await versionOf(id), confirm, fields: await fieldsOf(token, id, overrides) }, () => NOW);
   // A raw query returns times as text.
   const instant = (value: unknown) => new Date(String(value));
   const startOf = async (id: string) => instant((await rows(sql`select starts_at from bookings where id = ${id}`))[0].starts_at).toISOString();
@@ -659,5 +669,146 @@ describe("editing a booking", () => {
       if (cancelled.ok) expect([state.status, actions[1]]).toEqual(["cancelled", "booking.cancelled"]);
       if (edited.ok) expect([state.status, actions[1]]).toEqual(["pending", "booking.updated"]);
     }
+  });
+});
+
+describe("the owner's own booking", () => {
+  type Fields = { serviceId: string; location: string; date: string; time: string; name: string; phone: string; address?: string; note?: string; formToken: string };
+  const fieldsFor = (overrides: Partial<Fields> = {}): Fields => ({
+    serviceId: SERVICE_ID,
+    location: "studio",
+    date: "2026-11-12",
+    time: "11:00",
+    name: "Ruční Klient",
+    phone: "777 000 555",
+    note: "",
+    formToken: randomUUID(),
+    ...overrides,
+  });
+  const write = (token: string | undefined, fields: Fields, confirm?: string) => createManualBooking(token, { confirm, fields }, () => NOW);
+  const onTheDay = () =>
+    rows(sql`select status, source, customer_name from bookings where starts_at >= '2026-11-12' and starts_at < '2026-11-13' order by starts_at`);
+  const savedId = (result: Awaited<ReturnType<typeof write>>) => {
+    if (!result.ok || result.data.status !== "saved") throw new Error(JSON.stringify(result));
+    return result.data.bookingId;
+  };
+
+  test("M-4/AK1 a booking written by the owner is confirmed, hers, with the client's fields and an audit entry without personal data", async () => {
+    const token = await signIn();
+    const fields = fieldsFor({ location: "client_home", address: "Dlouhá 12, Praha", note: "Zvonek nefunguje", phone: "+420 777 000 555" });
+    const id = savedId(await write(token, fields));
+
+    expect(await rows(sql`select status, source, customer_name, customer_phone, customer_address, note, location from bookings where id = ${id}`)).toEqual([
+      {
+        status: "confirmed",
+        source: "owner",
+        customer_name: "Ruční Klient",
+        customer_phone: "777 000 555",
+        customer_address: "Dlouhá 12, Praha",
+        note: "Zvonek nefunguje",
+        location: "client_home",
+      },
+    ]);
+    const [{ starts_at }] = await rows(sql`select starts_at from bookings where id = ${id}`);
+    expect(new Date(String(starts_at)).toISOString()).toBe("2026-11-12T10:00:00.000Z");
+
+    const audit = await rows(sql`select action, actor, before, after from audit_log where entity_id = ${id}`);
+    expect(audit).toEqual([
+      {
+        action: "booking.created",
+        actor: "owner",
+        before: null,
+        after: { status: "confirmed", source: "owner", serviceId: SERVICE_ID, startsAt: "2026-11-12T10:00:00.000Z", location: "client_home" },
+      },
+    ]);
+    for (const value of ["Ruční Klient", "777 000 555", "Dlouhá 12", "Zvonek"]) expect(JSON.stringify(audit)).not.toContain(value);
+  });
+
+  test("M-4/AK1 the same form sent twice, also at the same time, saves one booking", async () => {
+    const token = await signIn();
+    const fields = fieldsFor();
+    const first = savedId(await write(token, fields));
+    expect(savedId(await write(token, fields))).toBe(first);
+
+    const parallel = fieldsFor({ time: "14:00" });
+    const ids = (await Promise.all([write(token, parallel), write(token, parallel), write(token, parallel)])).map(savedId);
+    expect(new Set(ids).size).toBe(1);
+    expect(await onTheDay()).toHaveLength(2);
+    expect(await rows(sql`select 1 from audit_log where entity_id in (${first}, ${ids[0]})`)).toHaveLength(2);
+  });
+
+  test("M-4/AK1 Z-2/AK1 without a valid login nothing is written", async () => {
+    for (const token of [undefined, "", "made-up-token"]) {
+      expect(await write(token, fieldsFor())).toEqual({ ok: false, error: "NOT_LOGGED_IN" });
+    }
+    expect(await onTheDay()).toEqual([]);
+  });
+
+  test("M-4/AK1 the fields are checked as for the client: phone, address at the client, place, time on 5 minutes, service, form token", async () => {
+    const token = await signIn();
+    expect(await write(token, fieldsFor({ phone: "12345" }))).toEqual({ ok: false, error: "INVALID_PHONE" });
+    expect(await write(token, fieldsFor({ location: "client_home", address: "" }))).toEqual({ ok: false, error: "INVALID_ADDRESS" });
+    expect(await write(token, fieldsFor({ location: "garden" }))).toEqual({ ok: false, error: "INVALID_LOCATION" });
+    expect(await write(token, fieldsFor({ time: "11:03" }))).toEqual({ ok: false, error: "INVALID_INPUT" });
+    expect(await write(token, fieldsFor({ name: "" }))).toEqual({ ok: false, error: "INVALID_INPUT" });
+    expect(await write(token, fieldsFor({ formToken: "not-a-token" }))).toEqual({ ok: false, error: "INVALID_INPUT" });
+    expect(await write(token, fieldsFor({ serviceId: randomUUID() }))).toEqual({ ok: false, error: "SERVICE_NOT_FOUND" });
+    expect(await onTheDay()).toEqual([]);
+    // An address sent for the studio is not stored (F-4/AK1).
+    const id = savedId(await write(token, fieldsFor({ address: "Nikde 1, Praha" })));
+    expect(await rows(sql`select customer_address from bookings where id = ${id}`)).toEqual([{ customer_address: null }]);
+  });
+
+  test("R-07/AK1 R-07/AK3 a booking breaking a rule saves nothing until sent again with the same fingerprint; another change asks again", async () => {
+    const token = await signIn();
+    const fields = fieldsFor({ time: "09:15" });
+    const asked = await write(token, fields);
+    if (!asked.ok || asked.data.status !== "needs_confirmation") throw new Error(JSON.stringify(asked));
+    expect(asked.data.violations).toEqual(["NOT_ON_GRID"]);
+    expect(await onTheDay()).toEqual([]);
+
+    const others: Partial<Fields>[] = [{ time: "09:45" }, { time: "16:30" }, { location: "client_home", address: "Dlouhá 1, Praha" }, { formToken: randomUUID() }];
+    for (const overrides of others) {
+      const again = await write(token, { ...fields, ...overrides }, asked.data.fingerprint);
+      expect(again.ok && again.data.status, JSON.stringify(overrides)).toBe("needs_confirmation");
+    }
+    const forged = await write(token, fields, "forged");
+    expect(forged.ok && forged.data.status).toBe("needs_confirmation");
+    expect(await onTheDay()).toEqual([]);
+
+    savedId(await write(token, fields, asked.data.fingerprint));
+    expect(await onTheDay()).toEqual([{ status: "confirmed", source: "owner", customer_name: "Ruční Klient" }]);
+
+    // Without a broken rule it is saved without a warning; too far and outside the hours, or today: all named.
+    savedId(await write(token, fieldsFor({ time: "13:00" })));
+    const far = await write(token, fieldsFor({ date: "2027-06-07", time: "18:00" }));
+    expect(far.ok && far.data.status === "needs_confirmation" && far.data.violations).toEqual(["TOO_FAR_AHEAD", "OUTSIDE_HOURS"]);
+    const today = await write(token, fieldsFor({ date: "2026-11-07", time: "15:00" }));
+    expect(today.ok && today.data.status === "needs_confirmation" && today.data.violations).toContain("BOOKING_CLOSED");
+  });
+
+  test("R-07/AK2 a booking overlapping another booking is refused, with or without a confirmation", async () => {
+    await newBooking("11:00");
+    const token = await signIn();
+    expect(await write(token, fieldsFor({ time: "11:30" }))).toEqual({ ok: false, error: "SLOT_TAKEN" });
+    expect(await write(token, fieldsFor({ time: "10:30" }), "anything")).toEqual({ ok: false, error: "SLOT_TAKEN" });
+    expect(await onTheDay()).toHaveLength(1);
+  });
+
+  test("R-07/AK3 a booking that appears between the warning and the confirmation and overlaps the time stops the owner's booking", async () => {
+    const token = await signIn();
+    const fields = fieldsFor({ time: "15:15" });
+    const asked = await write(token, fields);
+    if (!asked.ok || asked.data.status !== "needs_confirmation") throw new Error(JSON.stringify(asked));
+    await newBooking("15:00");
+    expect(await write(token, fields, asked.data.fingerprint)).toEqual({ ok: false, error: "SLOT_TAKEN" });
+    expect(await onTheDay()).toEqual([{ status: "pending", source: "web", customer_name: "Test Klient" }]);
+  });
+
+  test("R-07/AK4 a time that does not exist once in Prague is refused, also with a confirmation", async () => {
+    const token = await signIn();
+    expect(await write(token, fieldsFor({ date: "2027-03-28", time: "02:30" }))).toEqual({ ok: false, error: "TIME_NOT_OFFERED" });
+    expect(await write(token, fieldsFor({ date: "2026-10-25", time: "02:30" }), "anything")).toEqual({ ok: false, error: "TIME_NOT_OFFERED" });
+    expect(await rows(sql`select 1 from bookings where customer_name = 'Ruční Klient'`)).toEqual([]);
   });
 });
