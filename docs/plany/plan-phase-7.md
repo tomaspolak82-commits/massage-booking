@@ -10,6 +10,7 @@ Diagram: [plan-phase-7.html](plan-phase-7.html)
 - **90 (Tomáš 2026-11-10): datum místo vazby.** Poznámka má vlastní datum masáže, s rezervací propojená není. M-6/AK5 upraveno.
 - Push `0bf9330` (odpověď 84): CI zelené, Vercel „success“, `/api/health` 200.
 - **Krok 1 hotový (2026-11-10):** 8 kritérií ve spec.md (M-6/AK1–AK7, L-3/AK2 přepsané), kap. 15 bod 1 (smazání klienta), kap. 17 řádek 2026-11-10. Další: krok 2 (dokumentace). Otázky číslovat od 91.
+- **Krok 2 hotový (2026-11-10):** decisions.md: nedeterministická ICU kolace `und-u-ks-level1` (bez rozšíření, ověřeno na lokální 18.6), česká abeceda `"cs-x-icu"`, ICU na Neonu podle dokumentace (spuštěním ověří krok 9). architecture.md: kartotéka (vlastnictví, směr `bookings → clients`, skládání v `app/`); nové A- ani S-pravidlo není potřeba (směr hlídá A-6, tvar modulu S-3). Další: krok 3 (modul a migrace). Otázky od 91.
 
 ## Cíl
 
