@@ -278,6 +278,11 @@ describe("the owner's booking or edit (R-07)", () => {
     expect(owner(day(), "07:00")).toEqual(["OUTSIDE_HOURS"]);
   });
 
+  test("R-07/AK1 a start before opening and off the grid names both rules; the client still sees the first (Codex review of phase 6)", () => {
+    expect(owner(day(), "08:15")).toEqual(["OUTSIDE_HOURS", "NOT_ON_GRID"]);
+    expect(checkStart(day(), "08:15")).toEqual({ ok: false, error: "OUTSIDE_HOURS" });
+  });
+
   test("R-07/AK2 overlap with a booking or a block is refused, never a warning; touching is not overlap", () => {
     expect(owner(day({ bookings: [booking("10:00", "11:00")] }), "10:30")).toBe("SLOT_TAKEN");
     expect(owner(day({ bookings: [booking("10:00", "11:00")] }), "09:30")).toBe("SLOT_TAKEN");

@@ -93,8 +93,9 @@ function assessStart(input: DayInput, time: string): { findings: Finding[]; rang
   if (start >= 24 * 60) return { findings: [...findings, { code: "OUTSIDE_HOURS", breakable: false }] };
   if (hours) {
     const opens = toMinutes(hours.opensAt);
+    // Both are listed for the owner (R-07/AK1, Codex review of phase 6); the client sees the first one, as before.
     if (start < opens) breaks("OUTSIDE_HOURS");
-    else if ((start - opens) % rules.slotIntervalMinutes !== 0) breaks("NOT_ON_GRID");
+    if ((start - opens) % rules.slotIntervalMinutes !== 0) breaks("NOT_ON_GRID");
   }
 
   const startsAt = pragueToUtc(date, toTime(start));

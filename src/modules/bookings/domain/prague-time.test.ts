@@ -43,8 +43,13 @@ describe("block range (M-5/AK1, M-5/AK2)", () => {
       startsAt: new Date("2026-07-01T07:05:00Z"),
       endsAt: new Date("2026-07-01T10:30:00Z"),
     });
-    // 01:00 to 04:00 on the day the clock goes back holds four hours, not three.
+    expect(blockRange({ date: "2026-07-01", wholeDay: false, from: "09:00", to: "12:30" })).toEqual({
+      startsAt: new Date("2026-07-01T07:00:00Z"),
+      endsAt: new Date("2026-07-01T10:30:00Z"),
+    });
+    // 01:00 to 04:00 on the day the clock goes back holds four hours, not three; on the day it goes forward two.
     expect(hours(blockRange({ date: "2026-10-25", wholeDay: false, from: "01:00", to: "04:00" }))).toBe(4);
+    expect(hours(blockRange({ date: "2027-03-28", wholeDay: false, from: "01:00", to: "04:00" }))).toBe(2);
   });
 
   test("M-5/AK2 an end before or equal to the start is refused", () => {
@@ -58,40 +63,10 @@ describe("block range (M-5/AK1, M-5/AK2)", () => {
     expect(exactPragueInstant("2026-10-25", "03:00")).toEqual(new Date("2026-10-25T02:00:00Z"));
     expect(exactPragueInstant("2026-10-25", "02:00")).toBeNull();
     expect(exactPragueInstant("2027-03-28", "02:00")).toBeNull();
-  });
-});
-
-describe("blocked time (M-5/AK1, M-5/AK2)", () => {
-  const hours = (range: ReturnType<typeof blockRange>) => (typeof range === "string" ? range : (range.endsAt.getTime() - range.startsAt.getTime()) / 3_600_000);
-
-  test("M-5/AK1 a whole day is Prague midnight to midnight: 24 hours, 23 in March and 25 in October", () => {
-    expect(blockRange({ date: "2026-11-12", wholeDay: true })).toEqual({
-      startsAt: new Date("2026-11-11T23:00:00Z"),
-      endsAt: new Date("2026-11-12T23:00:00Z"),
-    });
-    expect(hours(blockRange({ date: "2027-03-28", wholeDay: true }))).toBe(23);
-    expect(hours(blockRange({ date: "2026-10-25", wholeDay: true }))).toBe(25);
-  });
-
-  test("M-5/AK1 part of a day runs from one Prague wall-clock time to another", () => {
-    expect(blockRange({ date: "2026-07-01", wholeDay: false, from: "09:00", to: "12:30" })).toEqual({
-      startsAt: new Date("2026-07-01T07:00:00Z"),
-      endsAt: new Date("2026-07-01T10:30:00Z"),
-    });
-  });
-
-  test("M-5/AK2 a block ending before or when it starts is refused", () => {
-    expect(blockRange({ date: "2026-11-12", wholeDay: false, from: "15:00", to: "14:00" })).toBe("BLOCK_ENDS_BEFORE_START");
-    expect(blockRange({ date: "2026-11-12", wholeDay: false, from: "15:00", to: "15:00" })).toBe("BLOCK_ENDS_BEFORE_START");
-  });
-
-  test("R-16/AK4 a time skipped or repeated on a day of a clock change is refused, the hours around it are not", () => {
+    // The hours around the gap and the repeated hour.
     expect(exactPragueInstant("2027-03-28", "02:30")).toBeNull();
     expect(exactPragueInstant("2026-10-25", "02:30")).toBeNull();
-    expect(exactPragueInstant("2026-10-25", "03:00")).toEqual(new Date("2026-10-25T02:00:00Z"));
     expect(exactPragueInstant("2027-03-28", "01:55")).toEqual(new Date("2027-03-28T00:55:00Z"));
     expect(blockRange({ date: "2027-03-28", wholeDay: false, from: "01:00", to: "02:30" })).toBe("TIME_NOT_OFFERED");
-    expect(hours(blockRange({ date: "2027-03-28", wholeDay: false, from: "01:00", to: "04:00" }))).toBe(2);
-    expect(hours(blockRange({ date: "2026-10-25", wholeDay: false, from: "01:00", to: "04:00" }))).toBe(4);
   });
 });

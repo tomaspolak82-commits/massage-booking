@@ -610,6 +610,18 @@ describe("editing a booking", () => {
     expect(far.ok && far.data.status === "needs_confirmation" && far.data.violations).toEqual(["TOO_FAR_AHEAD", "OUTSIDE_HOURS"]);
   });
 
+  test("R-07/AK3 the client's fields of an edit changed after the warning ask again (T3, Codex review of phase 6)", async () => {
+    const id = await newBooking("13:00");
+    const token = await signIn();
+    const asked = await update(token, id, { time: "09:15" });
+    if (!asked.ok || asked.data.status !== "needs_confirmation") throw new Error(JSON.stringify(asked));
+    for (const overrides of [{ name: "Jiná Klientka" }, { phone: "777 999 888" }, { note: "Jiná poznámka" }] as Partial<Fields>[]) {
+      const again = await update(token, id, { time: "09:15", ...overrides }, asked.data.fingerprint);
+      expect(again.ok && again.data.status, JSON.stringify(overrides)).toBe("needs_confirmation");
+    }
+    expect(await startOf(id)).toBe("2026-11-12T12:00:00.000Z");
+  });
+
   test("R-07/AK3 a booking that appears between the warning and the confirmation and overlaps the time stops the edit", async () => {
     const id = await newBooking("11:00");
     const token = await signIn();
@@ -828,6 +840,18 @@ describe("the owner's own booking", () => {
     expect(far.ok && far.data.status === "needs_confirmation" && far.data.violations).toEqual(["TOO_FAR_AHEAD", "OUTSIDE_HOURS"]);
     const today = await write(token, fieldsFor({ date: "2026-11-07", time: "15:00" }));
     expect(today.ok && today.data.status === "needs_confirmation" && today.data.violations).toContain("BOOKING_CLOSED");
+  });
+
+  test("R-07/AK3 the client's fields changed after the warning ask again (T3: every sent value, Codex review of phase 6)", async () => {
+    const token = await signIn();
+    const fields = fieldsFor({ time: "09:15" });
+    const asked = await write(token, fields);
+    if (!asked.ok || asked.data.status !== "needs_confirmation") throw new Error(JSON.stringify(asked));
+    for (const overrides of [{ name: "Jiná Klientka" }, { phone: "777 999 888" }, { note: "Jiná poznámka" }] as Partial<Fields>[]) {
+      const again = await write(token, { ...fields, ...overrides }, asked.data.fingerprint);
+      expect(again.ok && again.data.status, JSON.stringify(overrides)).toBe("needs_confirmation");
+    }
+    expect(await onTheDay()).toEqual([]);
   });
 
   test("R-07/AK2 a booking overlapping another booking is refused, with or without a confirmation", async () => {
@@ -1106,6 +1130,29 @@ describe("deleting a booking", () => {
     expect(leaking).toEqual([{ n: 0 }]);
     await expect(pool.query(`insert into audit_log (action, actor, entity_id, after) values ('booking.created', 'client', $1, '{"customerName": "X"}')`, [id])).rejects.toMatchObject({ code: "23514" });
     await expect(pool.query(`insert into audit_log (action, actor, entity_id, before) values ('booking.updated', 'owner', $1, '{"note": "X"}')`, [id])).rejects.toMatchObject({ code: "23514" });
+  });
+
+  test("M-11/AK2 the database takes only known keys with text values in an entry of a booking (Codex review of phase 6)", async () => {
+    const id = randomUUID();
+    const refused = [
+      ["booking.updated", "after", { changedPersonal: "Jan Novák, 777123456" }],
+      ["booking.updated", "after", { status: { customerName: "Jan Novák" } }],
+      ["booking.updated", "after", { who: "Jan Novák" }],
+      ["booking.updated", "after", { startsAt: 1 }],
+      ["booking.updated", "before", { changedPersonal: "note" }],
+      ["booking.created", "after", ["Jan Novák"]],
+    ] as const;
+    for (const [action, column, value] of refused) {
+      await expect(
+        pool.query(`insert into audit_log (action, actor, entity_id, ${column}) values ($1, 'owner', $2, $3)`, [action, id, JSON.stringify(value)]),
+        JSON.stringify(value),
+      ).rejects.toMatchObject({ code: "23514" });
+    }
+    const allowed = { status: "pending", serviceName: "Masáž", changedPersonal: "customerName,note" };
+    await pool.query("insert into audit_log (action, actor, entity_id, after) values ('booking.updated', 'owner', $1, $2)", [id, JSON.stringify(allowed)]);
+    // Entries of other things keep their own keys (a service's name is no client's data).
+    await pool.query(`insert into audit_log (action, actor, entity_id, after) values ('service.created', 'owner', $1, '{"name": "Masáž"}')`, [id]);
+    await pool.query("delete from audit_log where entity_id = $1", [id]);
   });
 
   test("M-11/AK3 the form of a deleted booking sent again is a new submission with every check, ALTCHA too", async () => {

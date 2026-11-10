@@ -344,10 +344,15 @@ export async function updateBooking(
         operation: "updateBooking",
         bookingId,
         version: current.version,
-        serviceId: snapshot.serviceId,
+        // Every sent value and the service as read now (T3, Codex review of phase 6): any change asks again.
+        ...snapshot,
         location: sent.location,
         date: sent.date,
         time: sent.time,
+        name: sent.name,
+        phone: sent.phone,
+        address: sent.address,
+        note: sent.note,
       });
       if (!start.ok) return fail(start.error);
       if (start.data.status === "ask") return ok({ status: "needs_confirmation", violations: start.data.violations, fingerprint: start.data.fingerprint });
@@ -416,7 +421,22 @@ export async function createManualBooking(
     const settings = await getAvailabilitySettings(tx);
     if (!settings.ok) return settings;
     const day = await dayInput(tx, settings.data, date, service.data.durationMinutes, location, clock());
-    const start = ownerStart(day, time, input.confirm, { operation: "createManualBooking", formToken, serviceId, location, date, time });
+    // Every sent value and the service as read now (T3, Codex review of phase 6): any change asks again.
+    const start = ownerStart(day, time, input.confirm, {
+      operation: "createManualBooking",
+      formToken,
+      serviceId,
+      serviceName: service.data.name,
+      durationMinutes: service.data.durationMinutes,
+      priceCzk: service.data.priceCzk,
+      location,
+      date,
+      time,
+      name,
+      phone,
+      address,
+      note,
+    });
     if (!start.ok) return fail(start.error);
     if (start.data.status === "ask") return ok({ status: "needs_confirmation", violations: start.data.violations, fingerprint: start.data.fingerprint });
     const { startsAt, endsAt } = start.data;
