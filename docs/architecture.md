@@ -86,6 +86,13 @@ Typ `Result` a pomocné funkce `ok()` a `fail()` jsou v `src/shared/result.ts` (
 - `api.ts` začíná `import "server-only"`: Next.js odmítne sestavení, pokud by se dostal do kódu pro prohlížeč.
 - Do prohlížeče smí jen typy a schémata z `contracts.ts`.
 
+## Vzhled (fáze 8, plán fáze 8, T1–T6)
+
+- Jediný soubor se styly je `src/app/globals.css`: téma Tailwindu v `@theme` (barvy, písmo, velikosti, mezery; výchozí paleta vypnutá `--color-*: initial`) a základní vzhled prvků v `@layer base`. Další soubory CSS, CSS moduly ani styly v `style={…}` ne.
+- Komponenty v `app/` používají jen třídy Tailwindu z tématu. Moduly (`src/modules`) o vzhledu nic nevědí.
+- Žádné písmo se nestahuje z internetu (otázka 95).
+- Kontrolu přístupnosti dělá `@axe-core/playwright` (vývojová závislost) v `tests/e2e/accessibility.spec.ts`; kontrast tokenů ověřuje `tests/architecture/theme-contrast.test.ts` (čte `globals.css`). Oba soubory odpovídají S-10 beze změny.
+
 ## Testy
 
 - Testy obchodních pravidel leží v `domain/` vedle pravidel a nesmí potřebovat databázi ani Next.js: načítají jen `domain/` svého modulu a `vitest` (A-17).

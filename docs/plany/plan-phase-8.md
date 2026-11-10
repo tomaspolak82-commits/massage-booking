@@ -6,9 +6,10 @@ Diagram: [plan-phase-8.html](plan-phase-8.html)
 
 - Fáze 1–7 uzavřené a nasazené. Poslední push `123ba63` (uzavření fáze 7).
 - Podklady pro vzhled: `docs/plany/plan-phase-7.md`, odrážka „Pro fázi 8“ (Tomášův nástřel `design.jpg` v kořeni repozitáře, ve skutečnosti AVIF; změřené barvy `#F3BE31`, `#EE9127`, `#EA2653`, `#D41874`; ověřené galerie). Tomáš: galerie chce projít spolu, výběr bez předem daného filtru („neber to, že je to jen pro seniory“).
-- Otázky číslovat od 97 (93–96 jsou níže).
+- Otázky číslovat od 98 (93–97 jsou níže).
 - **Krok 1 (2026-11-10 21:43):** `/api/health` na veřejné adrese 200 `{"app":"ok","database":"ok"}`, fra1. CI běh 42897331668 pro `123ba63`: success (8 min 50 s). Neověřeno: že Vercel už servíruje `123ba63` (commit mění jen dokumenty, z odpovědi to poznat nejde).
 - **Krok 2 (2026-11-10):** plán napsán (výchozí stav, návrh kritérií, T1–T8, kroky, rizika, otázky 93–96), diagram `plan-phase-8.html`. `npm run check` zelený (606 testů). Další: krok 3 (dokumentace).
+- **Krok 3 hotový (2026-11-10):** decisions.md: Tailwind `--color-*: initial`, Next.js (`@tailwindcss/turbopack` místo `postcss` z dokumentace, `next/font`), `@axe-core/playwright` 4.14.0 (štítky, `target-size` vypnuté, fokus axe nekontroluje, 57 % problémů). architecture.md: oddíl „Vzhled“ (styly jen v `globals.css`, třídy jen z tématu, testy v existujících složkách). Balíček axe nainstalován, ale do `package.json` jde až s testem v kroku 5 (knip by nepoužitou závislost odmítl). **Nález (nízká, mimo fázi):** `npm audit` hlásí 11 středních zranitelností ve vývojových závislostech (`esbuild` přes `@esbuild-kit` z `drizzle-kit`, `minimatch` přes `@typescript-eslint`), produkční závislosti 0; existovaly už předtím. Bezpečnostní oprava = otázka 97. `npm run check`: první běh 1 test architektury vypršel na limit 120 s při vytíženém počítači (běh 520 s), druhý běh zelený (606, 301 s). Další: krok 4.
 
 ## Noční práce (Tomáš 2026-11-10: „přes noc maximum možného bez mého klikání“)
 
@@ -107,7 +108,7 @@ Lokální commit po každém kroku 2–8 se zelenou kontrolou. Push až po kroku
 
 - Vzhled podle nástřelu (krok 6) vzniká dřív než společný výběr inspirací (N-3). Když Tomáš vybere jiný směr, část práce se přepíše; tokeny (T8) to zmenšují.
 - Preflight a základní styly mění vzhled všech stránek najednou; test, který by závisel na rozložení (viditelnost, klikatelnost), může začít padat. Pak se opravuje vzhled, ne test.
-- axe nenajde všechno (asi třetinu až polovinu problémů WCAG podle dokumentace Deque, ověřím v kroku 3); klávesnice, fokus a zvětšení mají vlastní testy a ruční kontrolu.
+- axe nenajde všechno (README axe-core: v průměru 57 % problémů WCAG; viditelný fokus nekontroluje vůbec); klávesnice, fokus a zvětšení mají vlastní testy a ruční kontrolu.
 - Tabulka auditu je široká; na 360 px musí mít vlastní posuvník, jinak N-1/AK1 neprojde.
 
 ## Otázky pro Tomáše
@@ -116,6 +117,7 @@ Lokální commit po každém kroku 2–8 se zelenou kontrolou. Push až po kroku
 94. **Kritéria N-1/AK1 až N-3/AK1** (tabulka výše). **Návrh:** zapsat do spec.md, jak jsou. Hranice 24 px je minimum WCAG 2.2 AA, 44 px pro tlačítka klienta je přísnější volba kvůli seniorům a telefonu.
 95. **Písmo.** Nástřel má tenké bezpatkové písmo. **Návrh:** systémové písmo zařízení v běžné a tučné váze (nic se nestahuje, čte se dobře). Alternativa: vlastní písmo přibalené k aplikaci (`next/font`, při sestavení se stáhne a pak servíruje z naší adresy); hezčí, ale +1 závislost na písmu a jeho licenci.
 96. **Nová vývojová závislost `@axe-core/playwright` 4.14.0.** Je v rozsahu spec (N-2, testy), proto ji přidávám bez čekání; píšu jen pro informaci. Jde do `devDependencies`, do nasazené aplikace se nedostane.
+97. **Bezpečnostní: zranitelnosti ve vývojových závislostech** (`npm audit`: 11 středních; `esbuild` ≤0.24.2 přes `drizzle-kit` → `@esbuild-kit`, umožní webu číst odpovědi vývojového serveru esbuild; `minimatch` přes `@typescript-eslint`, zahlcení). Nasazené aplikace se netýkají, `esbuild` z `drizzle-kit` při běhu `next dev` neběží. **Návrh:** `npm audit fix` bez `--force` (jen `minimatch`), `esbuild` nechat, dokud `drizzle-kit` nevydá verzi bez `@esbuild-kit` (oprava přes `--force` by měnila hlavní verzi `drizzle-kit`). Neprovedeno, čeká na OK.
 
 ## Čas (jen pro nás)
 

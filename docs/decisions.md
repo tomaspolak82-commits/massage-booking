@@ -53,6 +53,11 @@
 - **Česká abeceda v PostgreSQL 18** (ověřeno dotazem na lokální 18.6, 2026-11-10): předdefinovaná kolace `"cs-x-icu"` existuje a řadí `Cibulka, Čapek, Dvořák, Horák, Chalupa` (Č za C, Ch za H). Použije seznam klientů (M-6/AK3).
 - **Neon a ICU** (neon.com/docs/reference/compatibility, „Collation support“, přes Context7 2026-11-10): Neon má předdefinované ICU kolace a dovoluje vlastní ICU kolace (`CREATE COLLATION … provider = icu`). Na Neonu spuštěním neověřeno, ověří `db:setup-deployed` v kroku 9 (migrace s `CREATE COLLATION` by jinak skončila chybou).
 
+- **Tailwind CSS 4.3.4, vlastní téma** (Context7 `/tailwindlabs/tailwindcss.com`, docs `theme.mdx` a `colors.mdx`, 2026-11-10): `@theme { --color-*: initial; --color-…: … }` vypne všechny výchozí barvy a nechá jen vlastní; obdobně jde vyprázdnit každý jmenný prostor, `--*: initial` celé výchozí téma. Proměnné v `@theme` vytvářejí třídy (`--color-ink` → `text-ink`, `bg-ink`). Spuštěním ověří krok 6 fáze 8.
+- **Next.js 16.4.5 a Tailwind** (`node_modules/next/dist/docs/01-app/01-getting-started/11-css.md`, 2026-11-10): dokumentace uvádí `@tailwindcss/postcss` a `postcss.config.mjs`; projekt od fáze 1 používá `@tailwindcss/turbopack` přes `turbopack.rules` v `next.config.ts` Rozdíl proti dokumentaci; že z vlastního tématu vzniknou třídy, ověří krok 6 fáze 8 (dnes je v `src` jen pár tříd z výchozí palety).
+- **Next.js 16.4.5, písma** (`13-fonts.md`, 2026-11-10): `next/font` písmo při sestavení stáhne a servíruje z vlastní adresy, prohlížeč návštěvníka na Google nic neposílá. Zatím nepoužito (otázka 95).
+- **@axe-core/playwright 4.14.0** (`npm view` 2026-11-10: vydáno 2026-10-15, licence MPL-2.0, závislost `axe-core ~4.14.0`, peer `playwright-core >=1.0.0`; Context7 `/dequelabs/axe-core-npm` a `/dequelabs/axe-core`): `new AxeBuilder({ page }).withTags([...]).analyze()` vrací `violations`. Štítky: `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`. Jediné pravidlo WCAG 2.2 je `target-size` (2.5.8) a je ve výchozím stavu vypnuté; viditelný fokus (2.4.7) axe nekontroluje vůbec. axe najde podle README „on average 57% of WCAG issues automatically“, zbytek potřebuje vlastní testy a ruční kontrolu. `npm audit` po instalaci: 0 zranitelností v produkčních závislostech.
+
 ## Rozhodnutí
 
 | Datum | Rozhodnutí | Důvod |
