@@ -23,11 +23,13 @@ export function findOccupying(tx: Tx, from: Date, to: Date) {
 
 // Pending and confirmed bookings a block over [from, to) would cover, soonest first (R-14/AK1): a cancelled one does
 // not count and one ending exactly when the block starts does not touch it. The version goes into the fingerprint.
+// The same bookings are cancelled together for days of illness (M-12/AK1).
 export function listCovered(tx: Tx, from: Date, to: Date) {
   return queries(tx)
     .select({
       id: bookings.id,
       version: bookings.version,
+      status: bookings.status,
       startsAt: bookings.startsAt,
       endsAt: bookings.endsAt,
       customerName: bookings.customerName,
@@ -196,6 +198,16 @@ export async function cancel(tx: Tx, id: string, version: number, cancelledBy: "
     .where(and(eq(bookings.id, id), ne(bookings.status, "cancelled"), eq(bookings.version, version)))
     .returning({ id: bookings.id });
   return rows.length === 1;
+}
+
+// Deletes a booking for good while it still has the given version (M-11/AK1, M-3/AK8). What the audit entry
+// keeps of it is returned: no personal data (M-11/AK2).
+export async function deleteRow(tx: Tx, id: string, version: number) {
+  const rows = await queries(tx)
+    .delete(bookings)
+    .where(and(eq(bookings.id, id), eq(bookings.version, version)))
+    .returning({ status: bookings.status, startsAt: bookings.startsAt, location: bookings.location, serviceName: bookings.serviceName });
+  return rows[0];
 }
 
 type BookingDetails = {

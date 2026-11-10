@@ -217,7 +217,9 @@ describe("audit log in the same transaction", () => {
     const entries = await auditFor(result.data.id);
     expect(entries).toHaveLength(1);
     expect(entries[0]).toMatchObject({ action: "booking.created", actor: "client", before: null });
-    expect(entries[0].after).toMatchObject({ status: "pending", customerName: "Test Klient", startsAt: "2026-11-10T09:00:00.000Z" });
+    // No personal data of the client in the audit (spec L-1 changed after question 82, M-11/AK2).
+    expect(entries[0].after).toMatchObject({ status: "pending", startsAt: "2026-11-10T09:00:00.000Z" });
+    expect(entries[0].after).not.toHaveProperty("customerName");
     expect(Math.abs(Date.now() - new Date(String(entries[0].occurred_at)).getTime())).toBeLessThan(60_000);
   });
 

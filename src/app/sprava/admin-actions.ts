@@ -6,8 +6,10 @@ import {
   type AffectedBooking,
   addBlock,
   cancelBooking,
+  cancelRange,
   confirmBooking,
   createManualBooking,
+  deleteBooking,
   type OwnerViolation,
   removeBlock,
   saveSchedule,
@@ -30,14 +32,15 @@ type DayErrors = Partial<Record<number, ScheduleDayError>>;
 // and puts back each field's default value (react.dev, useActionState, "preserving form values").
 export type AdminFormState =
   | { status: "idle" }
-  | { status: "saved" }
+  // After cancelling days of illness the page lists the clients to call (M-12/AK1).
+  | { status: "saved"; done?: AffectedBooking[] }
   | { status: "error"; code: AdminErrorCode; values: Record<string, string>; days?: DayErrors }
   // A change that breaks a rule the owner may break, or a block over bookings: nothing is saved yet, the form asks
   // (R-07/AK1, R-14/AK1, plan phase 6, T3).
   | { status: "confirm"; violations: OwnerViolation[]; affected?: AffectedBooking[]; fingerprint: string; values: Record<string, string> };
 
 type Confirmation = { violations: OwnerViolation[]; affected?: AffectedBooking[]; fingerprint: string };
-type Outcome = { ok: true; confirm?: Confirmation } | { ok: false; error: AdminErrorCode; days?: DayErrors };
+type Outcome = { ok: true; confirm?: Confirmation; done?: AffectedBooking[] } | { ok: false; error: AdminErrorCode; days?: DayErrors };
 
 // Fields as sent; React's own hidden fields (names starting with "$") are left out.
 function sentValues(form: FormData): Record<string, string> {
@@ -65,7 +68,7 @@ async function run(
   if (result.confirm) return { status: "confirm", ...result.confirm, values };
   // The client page reads services and settings at request time; the owner's page shows the saved state.
   revalidatePath(path);
-  return { status: "saved" };
+  return { status: "saved", done: result.done };
 }
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? "");
@@ -229,5 +232,38 @@ export async function removeBlockAction(_previous: AdminFormState, form: FormDat
     const result = await removeBlock(token, text(form, "blockId"));
     bookingPages();
     return result;
+  });
+}
+
+// Deleting a booking for good (spec M-11/AK1): the first sending asks, "Smazat natrvalo" sends the server's
+// fingerprint back. The deleted booking has no detail any more, so the page goes to the overview (redirect() after
+// run(), outside its try, as for the owner's own booking).
+export async function deleteBookingAction(_previous: AdminFormState, form: FormData): Promise<AdminFormState> {
+  const state = await run("bookings.manage", "/sprava", form, async (token): Promise<Outcome> => {
+    const result = await deleteBooking(token, {
+      bookingId: text(form, "bookingId"),
+      version: text(form, "version"),
+      confirm: form.get("confirm") ?? undefined,
+    });
+    bookingPages();
+    if (!result.ok) return result;
+    if (result.data.status === "needs_confirmation") return { ok: true, confirm: { violations: [], fingerprint: result.data.fingerprint } };
+    return { ok: true };
+  });
+  if (state.status === "saved") redirect("/sprava");
+  return state;
+}
+
+// Cancelling every booking of one or more days (spec M-12): the first sending lists them, "Zrušit vše" sends the
+// server's fingerprint back; afterwards the page lists the clients to call.
+export async function cancelRangeAction(_previous: AdminFormState, form: FormData): Promise<AdminFormState> {
+  return run("bookings.manage", "/sprava", form, async (token): Promise<Outcome> => {
+    const result = await cancelRange(token, { confirm: form.get("confirm") ?? undefined, range: { from: text(form, "from"), to: text(form, "to") } });
+    bookingPages();
+    if (!result.ok) return result;
+    if (result.data.status === "needs_confirmation") {
+      return { ok: true, confirm: { violations: [], affected: result.data.affected, fingerprint: result.data.fingerprint } };
+    }
+    return { ok: true, done: result.data.cancelled };
   });
 }

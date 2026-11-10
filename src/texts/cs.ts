@@ -46,7 +46,15 @@ export const texts = {
     empty: "Zatím žádné rezervace.",
     columns: { when: "Termín", service: "Služba", name: "Jméno", phone: "Telefon", status: "Stav", action: "Akce" },
     confirm: "Potvrdit",
-    nav: { label: "Správa", bookings: "Rezervace", newBooking: "Zapsat rezervaci", blocks: "Blokace", services: "Služby", settings: "Nastavení" },
+    nav: {
+      label: "Správa",
+      bookings: "Rezervace",
+      newBooking: "Zapsat rezervaci",
+      blocks: "Blokace",
+      cancelRange: "Zrušit dny",
+      services: "Služby",
+      settings: "Nastavení",
+    },
     // Owner's overview (spec M-1, M-2/AK3).
     pendingHeading: "Čeká na potvrzení",
     noPending: "Žádná rezervace nečeká na potvrzení.",
@@ -94,6 +102,12 @@ export const texts = {
       warningHeading: "Změna porušuje pravidla, která klient přes web porušit nemůže:",
       warningHint: "Uložit ji můžete i tak. Překryv s jinou rezervací nebo blokací by neprošel ani tak.",
       saveAnyway: "Přesto uložit",
+      // Deleting for good (spec M-11); cancelling stays the usual end of a booking.
+      deleteHeading: "Smazat rezervaci",
+      deleteIntro: "Jen pro zlomyslnou, nesmyslnou nebo testovací rezervaci. Běžně rezervaci zrušte.",
+      delete: "Smazat rezervaci",
+      deleteWarning: "Rezervace zmizí natrvalo a nepůjde obnovit. V auditu zůstane jen datum a čas.",
+      deleteAnyway: "Smazat natrvalo",
     },
     // The owner's own booking (spec M-4/AK1); the fields use the labels of the detail.
     manual: {
@@ -119,6 +133,21 @@ export const texts = {
       listHeading: "Naplánované blokace",
       empty: "Žádné blokace.",
       remove: "Odstranit",
+    },
+    // Cancelling every booking of one or more days, e.g. in illness (spec M-12).
+    cancelRange: {
+      heading: "Zrušit rezervace ve dnech",
+      intro: "Když nemůžete pracovat, třeba kvůli nemoci. Zruší všechny čekající a potvrzené rezervace ve zvolených dnech.",
+      from: "První den",
+      to: "Poslední den",
+      toHint: "Jen u více dnů; u jednoho dne nechte prázdné.",
+      show: "Ukázat rezervace",
+      warningHeading: "V těchto dnech zrušíte tyto rezervace:",
+      warningHint: "Zrušení provede všechny najednou, nebo žádnou. Klientům aplikace nic nepošle.",
+      cancelAll: "Zrušit vše",
+      count: (count: number) => `Počet rezervací: ${count}`,
+      nothing: "V těchto dnech není žádná čekající ani potvrzená rezervace.",
+      doneHeading: "Rezervace jsou zrušené. Ozvěte se prosím těmto klientům:",
     },
   },
   services: {
@@ -199,6 +228,8 @@ export const texts = {
     // Blocks (spec M-5); codes of the bookings module.
     BLOCK_ENDS_BEFORE_START: "Blokace musí končit později, než začíná.",
     BLOCK_NOT_FOUND: "Blokace už neexistuje.",
+    // Cancelling days (spec M-12); codes of the bookings module.
+    RANGE_ENDS_BEFORE_START: "Poslední den nesmí být dřív než první.",
   },
   // Rules the owner may break after a warning (spec R-07/AK1); codes of the bookings module (OwnerViolation).
   violations: {

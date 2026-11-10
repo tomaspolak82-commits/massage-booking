@@ -154,11 +154,14 @@ test("F-5/AK1 R-18/AK3 after a refused booking the corrected form is checked aga
 });
 
 // Makes the audit write fail for clients named "E2E Výpadek …" only, so saving is rolled back in the middle
-// (found by the planted bug "an error after saving shown as booking received", plan phase 5, step 8).
+// (found by the planted bug "an error after saving shown as booking received", plan phase 5, step 8). The audit entry
+// holds no name (M-11/AK2), so the trigger finds it on the booking saved earlier in the same transaction.
 const OUTAGE_TRIGGER = `
   create or replace function e2e_audit_outage() returns trigger language plpgsql as $$
   begin
-    if new.after ->> 'customerName' like 'E2E Výpadek %' then raise exception 'planted outage (test)'; end if;
+    if exists (select 1 from bookings where id::text = new.entity_id::text and customer_name like 'E2E Výpadek %') then
+      raise exception 'planted outage (test)';
+    end if;
     return new;
   end $$;
   drop trigger if exists e2e_audit_outage on audit_log;

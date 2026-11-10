@@ -8,7 +8,8 @@ GRANT USAGE ON SCHEMA public TO massage_runtime;
 
 -- Services can be deleted only while no booking points to them (foreign key, spec R-15).
 GRANT SELECT, INSERT, UPDATE, DELETE ON services TO massage_runtime;
-GRANT SELECT, INSERT, UPDATE ON bookings TO massage_runtime;
+-- The owner deletes a booking for good (spec M-11, plan phase 6, T6); the audit log stays insert-only.
+GRANT SELECT, INSERT, UPDATE, DELETE ON bookings TO massage_runtime;
 GRANT SELECT, INSERT ON audit_log TO massage_runtime;
 GRANT SELECT ON owner TO massage_runtime;
 GRANT SELECT, INSERT, DELETE ON sessions TO massage_runtime;

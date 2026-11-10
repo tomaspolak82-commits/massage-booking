@@ -177,6 +177,24 @@ export type OwnerBookingDetail = OwnerBooking & {
   version: number;
 };
 
+// Deleting a booking for good (M-11/AK1) asks first: the first sending deletes nothing and returns the fingerprint
+// of this booking in this version; sending it back deletes it (plan phase 6, question 73, T3).
+export type DeleteOutcome = { status: "deleted" } | { status: "needs_confirmation"; fingerprint: string };
+
+export type DeleteError = "NOT_LOGGED_IN" | "BOOKING_NOT_FOUND" | "STALE";
+
+// Days of illness (M-12/AK1): one Prague day, or from and to; "to" left empty means the same day.
+export const CancelRangeInput = z.object({ from: z.iso.date(), to: z.union([z.iso.date(), z.literal("")]).optional() });
+
+// Cancelling every pending and confirmed booking of the chosen days (M-12/AK1, AK2): the first sending lists them
+// with a fingerprint of the days and the bookings in their versions; sending it back cancels them all and returns
+// them, so the owner can call the clients. With no booking on the days there is nothing to ask.
+export type CancelRangeOutcome =
+  | { status: "cancelled"; cancelled: AffectedBooking[] }
+  | { status: "needs_confirmation"; affected: AffectedBooking[]; fingerprint: string };
+
+export type CancelRangeError = "NOT_LOGGED_IN" | "INVALID_INPUT" | "RANGE_ENDS_BEFORE_START";
+
 export type ConfirmError =
   | "NOT_LOGGED_IN"
   | "BOOKING_NOT_FOUND"

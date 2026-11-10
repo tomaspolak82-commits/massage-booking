@@ -13,5 +13,12 @@ export const auditLog = pgTable(
     before: jsonb("before"),
     after: jsonb("after"),
   },
-  (table) => [check("audit_log_actor_known", sql`${table.actor} in ('client', 'owner')`)],
+  (table) => [
+    check("audit_log_actor_known", sql`${table.actor} in ('client', 'owner')`),
+    // Entries of bookings never hold the client's personal data (spec L-1, M-11/AK2, plan phase 6, question 82).
+    check(
+      "audit_log_booking_without_personal_data",
+      sql`${table.action} not like 'booking.%' or not (coalesce(${table.before}, '{}'::jsonb) ?| array['customerName', 'customerPhone', 'customerAddress', 'note'] or coalesce(${table.after}, '{}'::jsonb) ?| array['customerName', 'customerPhone', 'customerAddress', 'note'])`,
+    ),
+  ],
 );

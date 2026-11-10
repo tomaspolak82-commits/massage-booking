@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { texts } from "@/texts/cs";
-import { type AdminFormState, cancelBookingAction, confirmFromDetailAction, updateBookingAction } from "../../admin-actions";
+import { type AdminFormState, cancelBookingAction, confirmFromDetailAction, deleteBookingAction, updateBookingAction } from "../../admin-actions";
 import { FormMessage } from "../../form-message";
 import { type BookingFieldName, BookingFields, ViolationsWarning } from "../booking-fields";
 
@@ -88,6 +88,32 @@ export function CancelForm({ id, version }: { id: string; version: number }) {
       <button type="submit" disabled={pending}>
         {t.cancel}
       </button>
+    </form>
+  );
+}
+
+// M-11/AK1: deleting for good, in any state (question 77). The first sending deletes nothing and warns; "Smazat
+// natrvalo" sends the server's fingerprint back (question 73, T3). After deleting, the action goes to the overview.
+export function DeleteForm({ id, version }: { id: string; version: number }) {
+  const [state, action, pending] = useActionState(deleteBookingAction, initial);
+  const t = texts.admin.detail;
+  return (
+    <form action={action} aria-labelledby="delete-heading">
+      <h2 id="delete-heading">{t.deleteHeading}</h2>
+      <p>{t.deleteIntro}</p>
+      {state.status === "error" && <FormMessage state={state} />}
+      {state.status === "confirm" && <p role="alert">{t.deleteWarning}</p>}
+      <input type="hidden" name="bookingId" value={id} />
+      <input type="hidden" name="version" value={version} />
+      {state.status === "confirm" ? (
+        <button type="submit" name="confirm" value={state.fingerprint} disabled={pending}>
+          {t.deleteAnyway}
+        </button>
+      ) : (
+        <button type="submit" disabled={pending}>
+          {t.delete}
+        </button>
+      )}
     </form>
   );
 }

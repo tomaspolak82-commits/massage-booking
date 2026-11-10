@@ -4,6 +4,7 @@ type AuditAction =
   | "booking.confirmed"
   | "booking.cancelled"
   | "booking.updated"
+  | "booking.deleted"
   | "service.created"
   | "service.updated"
   | "service.deactivated"

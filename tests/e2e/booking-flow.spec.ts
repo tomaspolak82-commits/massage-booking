@@ -443,3 +443,78 @@ test("Z-3/AK1 a confirmation or logout sent from another site, with Origin null 
     await expect(page.getByRole("button", { name: "Odhlásit" }), String(origin)).toBeVisible();
   }
 });
+
+// Deleting and cancelling whole days work on a day far ahead that no other test books, so cancelling the day cannot
+// touch bookings of other tests. The bookings are written directly; their status is set as the test needs.
+const FAR_DAY = "2031-03-12";
+async function farBooking(time: string, status: "pending" | "confirmed"): Promise<{ id: string; name: string; phone: string }> {
+  const name = uniqueName();
+  // Stored as the app stores it: three groups of three digits (check bookings_phone_format).
+  const phone = String(randomInt(700_000_000, 800_000_000)).replace(/(\d{3})(\d{3})(\d{3})/, "$1 $2 $3");
+  const [hours] = time.split(":").map(Number);
+  const { rows } = await pool.query(
+    `insert into bookings (service_id, service_name, service_duration_minutes, service_price_czk, starts_at, ends_at, customer_name, customer_phone, status, form_token)
+     select id, name, 60, 700, ($1 || ' ' || $2 || ' Europe/Prague')::timestamptz, ($1 || ' ' || $3 || ' Europe/Prague')::timestamptz, $4, $5, $6, gen_random_uuid()
+     from services where id = '6f1d2c3a-8b4e-4c5d-9a7f-2e3b4c5d6e7f' returning id`,
+    [FAR_DAY, time, `${String(hours + 1).padStart(2, "0")}:00`, name, phone, status],
+  );
+  return { id: rows[0].id, name, phone };
+}
+const statesOn = async (ids: string[]) =>
+  (await pool.query("select status, cancelled_by from bookings where id = any($1::uuid[]) order by starts_at", [ids])).rows;
+
+test("M-11/AK1 from the detail the owner deletes a booking after Smazat natrvalo; it is gone and the audit keeps a record", async ({ page }) => {
+  const booking = await farBooking("10:00", "confirmed");
+  try {
+    await logIn(page);
+    await page.goto(`/sprava/rezervace/${booking.id}`);
+    await expect(page.getByTestId("booking-detail").getByText(booking.name)).toBeVisible();
+    const form = page.getByRole("form", { name: "Smazat rezervaci" });
+
+    await form.getByRole("button", { name: "Smazat rezervaci" }).click();
+    await expect(form.getByRole("alert")).toContainText("Rezervace zmizí natrvalo");
+    expect(await statesOn([booking.id])).toEqual([{ status: "confirmed", cancelled_by: null }]);
+
+    await form.getByRole("button", { name: "Smazat natrvalo" }).click();
+    await expect(page).toHaveURL(/\/sprava$/);
+    expect(await statesOn([booking.id])).toEqual([]);
+    const audit = (await pool.query("select actor, after from audit_log where entity_id = $1 and action = 'booking.deleted'", [booking.id])).rows;
+    expect(audit).toEqual([{ actor: "owner", after: null }]);
+  } finally {
+    await pool.query("delete from bookings where id = $1", [booking.id]);
+  }
+});
+
+test("M-12/AK1 the owner cancels a day: the page lists the count and the bookings, cancels after Zrušit vše and lists whom to call", async ({ page }) => {
+  const pending = await farBooking("09:00", "pending");
+  const confirmed = await farBooking("11:00", "confirmed");
+  try {
+    await logIn(page);
+    await page.getByRole("navigation", { name: "Správa" }).getByRole("link", { name: "Zrušit dny" }).click();
+    const form = page.getByRole("form", { name: "Zrušit rezervace ve dnech" });
+    await form.getByLabel("První den").fill(FAR_DAY);
+    await form.getByRole("button", { name: "Ukázat rezervace" }).click();
+
+    await expect(form.getByText("Počet rezervací: 2")).toBeVisible();
+    const warning = form.getByTestId("affected");
+    for (const booking of [pending, confirmed]) {
+      await expect(warning).toContainText(booking.name);
+      await expect(warning).toContainText(booking.phone);
+    }
+    expect(await statesOn([pending.id, confirmed.id])).toEqual([
+      { status: "pending", cancelled_by: null },
+      { status: "confirmed", cancelled_by: null },
+    ]);
+
+    await form.getByRole("button", { name: "Zrušit vše" }).click();
+    const done = form.getByTestId("affected").filter({ hasText: "Ozvěte se prosím těmto klientům" });
+    await expect(done).toContainText(pending.name);
+    await expect(done).toContainText(confirmed.phone);
+    expect(await statesOn([pending.id, confirmed.id])).toEqual([
+      { status: "cancelled", cancelled_by: "owner" },
+      { status: "cancelled", cancelled_by: "owner" },
+    ]);
+  } finally {
+    await pool.query("delete from bookings where id = any($1::uuid[])", [[pending.id, confirmed.id]]);
+  }
+});

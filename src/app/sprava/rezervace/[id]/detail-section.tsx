@@ -8,7 +8,7 @@ import { sessionToken } from "../../../session";
 import { AdminNav } from "../../admin-nav";
 import { BookingStatus } from "../../booking-status";
 import { LoginForm } from "../../login-form";
-import { CancelForm, ConfirmFromDetail, EditForm } from "./detail-forms";
+import { CancelForm, ConfirmFromDetail, DeleteForm, EditForm } from "./detail-forms";
 
 // The module checks the login on the server (Z-2); an unknown ID is a 404 page.
 export async function DetailSection({ params }: { params: Promise<{ id: string }> }) {
@@ -98,6 +98,8 @@ export async function DetailSection({ params }: { params: Promise<{ id: string }
           <CancelForm id={booking.id} version={booking.version} />
         </>
       )}
+      {/* M-11: any booking can be deleted, a cancelled one too (question 77). */}
+      <DeleteForm id={booking.id} version={booking.version} />
     </>
   );
 }

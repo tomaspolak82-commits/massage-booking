@@ -47,6 +47,8 @@ describe("restricted application role massage_runtime", () => {
     ["delete old login attempts", "delete from login_attempts where attempted_at < now() - interval '1 year'"],
     // Plan phase 6, T5 (spec M-5/AK1): the owner adds and removes blocks.
     ["add and remove a block", "with b as (insert into blocks (starts_at, ends_at) values (now(), now() + interval '1 hour') returning id) delete from blocks where id in (select id from b)"],
+    // Plan phase 6, T6 (spec M-11/AK1): the owner deletes a booking for good; the audit log stays insert-only.
+    ["delete a booking", "delete from bookings where id is null"],
   ])("may %s", async (_, statement) => {
     await expect(asRuntime(statement)).resolves.toBeDefined();
   });
@@ -54,7 +56,6 @@ describe("restricted application role massage_runtime", () => {
   test.each([
     ["change the schema", "create table intruder (id int)"],
     ["drop a table", "drop table bookings"],
-    ["delete a booking", "delete from bookings"],
     ["rewrite the audit log", "update audit_log set actor = 'owner'"],
     ["delete from the audit log", "delete from audit_log"],
     ["empty the audit log", "truncate audit_log"],

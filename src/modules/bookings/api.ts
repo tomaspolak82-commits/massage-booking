@@ -30,6 +30,11 @@ import {
   type BookingSummary,
   type CancelError,
   CancelledBy,
+  CancelRangeInput,
+  type CancelRangeError,
+  type CancelRangeOutcome,
+  type DeleteError,
+  type DeleteOutcome,
   ClientAddress,
   type ConfirmError,
   CreateBookingInput,
@@ -48,6 +53,7 @@ import {
   cancel,
   confirmPending,
   countFutureByPhone,
+  deleteRow,
   findByFormToken,
   findDetail,
   findOccupying,
@@ -191,7 +197,8 @@ export async function createBooking(
       actor: "client",
       entityId: saved.id,
       before: null,
-      after: { status: saved.status, serviceId, startsAt: startsAt.toISOString(), location, customerName: saved.customerName },
+      // No personal data of the client: the audit list takes the name from the booking (L-1, M-11/AK2).
+      after: { status: saved.status, serviceId, startsAt: startsAt.toISOString(), location },
     });
     return summary(saved);
   });
@@ -643,5 +650,83 @@ export async function cancelBooking(
       after: { status: "cancelled", cancelledBy },
     });
     return ok(null);
+  });
+}
+
+// Owner deletes a booking for good (spec M-11/AK1), in any state (question 77): a malicious, senseless or test one.
+// The first sending deletes nothing and asks (question 73); the second, with the fingerprint of this booking in this
+// version, deletes it and writes `booking.deleted` with the date and time only (M-11/AK2) in one transaction: when
+// the audit write fails, the booking stays. Its time is offered again. Under the availability lock with the version
+// (T1, M-3/AK7, M-3/AK8). A form of the deleted booking sent again is a new submission (M-11/AK3).
+export async function deleteBooking(
+  sessionToken: string | undefined,
+  input: { bookingId: string; version: unknown; confirm?: unknown },
+): Promise<Result<DeleteOutcome, DeleteError>> {
+  const owner = await requireOwner(sessionToken);
+  if (!owner.ok) return fail(owner.error);
+  if (!BookingId.safeParse(input.bookingId).success) return fail("BOOKING_NOT_FOUND");
+  const version = z.coerce.number().int().min(1).safeParse(input.version);
+  if (!version.success) return fail("STALE");
+  const bookingId = input.bookingId;
+
+  return withTransaction(async (tx): Promise<Result<DeleteOutcome, DeleteError>> => {
+    await lockBookingWrites(tx);
+    const state = await findState(tx, bookingId);
+    if (!state) return fail("BOOKING_NOT_FOUND");
+    if (state.version !== version.data) return fail("STALE");
+    const expected = fingerprint({ operation: "deleteBooking", bookingId, version: state.version });
+    if (input.confirm !== expected) return ok({ status: "needs_confirmation", fingerprint: expected });
+
+    const deleted = await deleteRow(tx, bookingId, state.version);
+    if (!deleted) throw new Error("booking changed despite the write lock");
+    await recordAudit(tx, {
+      action: "booking.deleted",
+      actor: "owner",
+      entityId: bookingId,
+      before: { status: deleted.status, startsAt: deleted.startsAt.toISOString(), location: deleted.location, serviceName: deleted.serviceName },
+      after: null,
+    });
+    return ok({ status: "deleted" });
+  });
+}
+
+// Owner cancels every pending and confirmed booking of one day or of several days, e.g. when she is ill (spec M-12).
+// The days are whole Prague days, midnight to midnight (R-16). The first sending cancels nothing and lists the
+// bookings with a fingerprint of the days and the bookings in their versions (T3); a changed list asks again
+// (M-12/AK2). After the confirmation all are cancelled by the owner, each with its own audit entry, in one
+// transaction: when one fails, none is cancelled (M-12/AK2). The cancelled ones come back for the owner's calls.
+export async function cancelRange(
+  sessionToken: string | undefined,
+  input: { confirm?: unknown; range: unknown },
+): Promise<Result<CancelRangeOutcome, CancelRangeError>> {
+  const owner = await requireOwner(sessionToken);
+  if (!owner.ok) return fail(owner.error);
+  const parsed = CancelRangeInput.safeParse(input.range);
+  if (!parsed.success) return fail("INVALID_INPUT");
+  const first = parsed.data.from;
+  const last = parsed.data.to ? parsed.data.to : first;
+  if (last < first) return fail("RANGE_ENDS_BEFORE_START");
+  const from = pragueToUtc(first, "00:00");
+  const to = pragueToUtc(addDays(last, 1), "00:00");
+
+  return withTransaction(async (tx): Promise<Result<CancelRangeOutcome, CancelRangeError>> => {
+    await lockBookingWrites(tx);
+    const covered = await listCovered(tx, from, to);
+    const affected = covered.map(({ id, startsAt, endsAt, customerName, customerPhone }) => ({ id, startsAt, endsAt, customerName, customerPhone }));
+    if (covered.length === 0) return ok({ status: "cancelled", cancelled: [] });
+    const expected = fingerprint({ operation: "cancelRange", first, last, bookings: covered.map(({ id, version }) => [id, version]) });
+    if (input.confirm !== expected) return ok({ status: "needs_confirmation", affected, fingerprint: expected });
+
+    for (const booking of covered) {
+      if (!(await cancel(tx, booking.id, booking.version, "owner"))) throw new Error("booking changed despite the write lock");
+      await recordAudit(tx, {
+        action: "booking.cancelled",
+        actor: "owner",
+        entityId: booking.id,
+        before: { status: booking.status },
+        after: { status: "cancelled", cancelledBy: "owner" },
+      });
+    }
+    return ok({ status: "cancelled", cancelled: affected });
   });
 }
