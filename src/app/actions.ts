@@ -101,7 +101,8 @@ export async function confirmAction(form: FormData): Promise<void> {
   try {
     // The login is checked inside confirmBooking (spec Z-2). A refused confirmation changes nothing and the
     // refreshed page shows the real state: the login form without a session, the unchanged row otherwise.
-    await confirmBooking((await cookies()).get(SESSION_COOKIE)?.value, String(form.get("bookingId") ?? ""));
+    // The chosen client of the card file goes along (M-6/AK1); an empty choice is refused by the module.
+    await confirmBooking((await cookies()).get(SESSION_COOKIE)?.value, String(form.get("bookingId") ?? ""), undefined, String(form.get("client") ?? ""));
   } catch (error) {
     logError("OPERATION_FAILED", "bookings.confirm", error);
   }

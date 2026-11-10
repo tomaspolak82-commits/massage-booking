@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import {
   type AffectedBooking,
   addBlock,
+  assignClient,
   cancelBooking,
   cancelRange,
   confirmBooking,
@@ -37,9 +38,18 @@ export type AdminFormState =
   | { status: "error"; code: AdminErrorCode; values: Record<string, string>; days?: DayErrors }
   // A change that breaks a rule the owner may break, or a block over bookings: nothing is saved yet, the form asks
   // (R-07/AK1, R-14/AK1, plan phase 6, T3).
-  | { status: "confirm"; violations: OwnerViolation[]; affected?: AffectedBooking[]; fingerprint: string; values: Record<string, string> };
+  // With `clients`, the owner's own booking found cards with the same phone or name: the form offers them and sends
+  // `clientChecked` back with the choice (spec M-6/AK6).
+  | {
+      status: "confirm";
+      violations: OwnerViolation[];
+      affected?: AffectedBooking[];
+      fingerprint: string;
+      values: Record<string, string>;
+      clients?: { suggested: string[]; checked: string };
+    };
 
-type Confirmation = { violations: OwnerViolation[]; affected?: AffectedBooking[]; fingerprint: string };
+type Confirmation = { violations: OwnerViolation[]; affected?: AffectedBooking[]; fingerprint: string; clients?: { suggested: string[]; checked: string } };
 type Outcome = { ok: true; confirm?: Confirmation; done?: AffectedBooking[] } | { ok: false; error: AdminErrorCode; days?: DayErrors };
 
 // Fields as sent; React's own hidden fields (names starting with "$") are left out.
@@ -142,7 +152,7 @@ const bookingPages = () => revalidatePath("/sprava", "layout");
 
 export async function confirmFromDetailAction(_previous: AdminFormState, form: FormData): Promise<AdminFormState> {
   return run("bookings.manage", "/sprava", form, async (token) => {
-    const result = await confirmBooking(token, text(form, "bookingId"), Number(text(form, "version")));
+    const result = await confirmBooking(token, text(form, "bookingId"), Number(text(form, "version")), text(form, "client"));
     bookingPages();
     return result;
   });
@@ -197,10 +207,17 @@ export async function createManualBookingAction(_previous: AdminFormState, form:
     const result = await createManualBooking(token, {
       confirm: form.get("confirm") ?? undefined,
       fields: { ...bookingFields(form), formToken: form.get("formToken") },
+      client: text(form, "client"),
+      clientChecked: form.get("clientChecked") ?? undefined,
     });
     if (!result.ok) return result;
     if (result.data.status === "needs_confirmation") {
       return { ok: true, confirm: { violations: result.data.violations, fingerprint: result.data.fingerprint } };
+    }
+    if (result.data.status === "needs_client") {
+      // The warnings already confirmed stay confirmed: their fingerprint goes back with the choice.
+      const clients = { suggested: result.data.suggested, checked: result.data.checked };
+      return { ok: true, confirm: { violations: [], fingerprint: text(form, "confirm"), clients } };
     }
     saved.bookingId = result.data.bookingId;
     bookingPages();
@@ -265,5 +282,14 @@ export async function cancelRangeAction(_previous: AdminFormState, form: FormDat
       return { ok: true, confirm: { violations: [], affected: result.data.affected, fingerprint: result.data.fingerprint } };
     }
     return { ok: true, done: result.data.cancelled };
+  });
+}
+
+// The client of a confirmed booking, from its detail (spec M-6/AK6). The version goes along (M-3/AK8).
+export async function assignClientAction(_previous: AdminFormState, form: FormData): Promise<AdminFormState> {
+  return run("bookings.manage", "/sprava", form, async (token) => {
+    const result = await assignClient(token, { bookingId: text(form, "bookingId"), version: text(form, "version"), client: text(form, "client") });
+    bookingPages();
+    return result;
   });
 }

@@ -99,6 +99,8 @@ type NewBooking = {
   note: string | null;
   location: string;
   formToken: string;
+  // The client of the card file, chosen by the owner (M-6/AK6); never set for a booking from the web.
+  clientId?: string;
 };
 
 // Returns undefined when the same form was saved meanwhile (unique form token).
@@ -155,12 +157,13 @@ export function listPending(tx: Tx) {
 const nextVersion = sql`${bookings.version} + 1`;
 
 // The condition on status makes a second, parallel confirmation change nothing (M-3/AK4). With a version (from the
-// detail page) a booking changed since the page was opened is not confirmed either.
-export async function confirmPending(tx: Tx, id: string, version?: number): Promise<boolean> {
+// detail page) a booking changed since the page was opened is not confirmed either. The chosen client of the card
+// file is set in the same change (M-6/AK1), so a confirmation raises the version once.
+export async function confirmPending(tx: Tx, id: string, version?: number, clientId?: string): Promise<boolean> {
   const sameVersion = version === undefined ? undefined : eq(bookings.version, version);
   const rows = await queries(tx)
     .update(bookings)
-    .set({ status: "confirmed", version: nextVersion })
+    .set({ status: "confirmed", version: nextVersion, ...(clientId === undefined ? {} : { clientId }) })
     .where(and(eq(bookings.id, id), eq(bookings.status, "pending"), sameVersion))
     .returning({ id: bookings.id });
   return rows.length === 1;
@@ -184,6 +187,7 @@ export async function findDetail(tx: Tx, id: string) {
       cancelledBy: bookings.cancelledBy,
       source: bookings.source,
       version: bookings.version,
+      clientId: bookings.clientId,
     })
     .from(bookings)
     .where(eq(bookings.id, id));
@@ -237,4 +241,15 @@ export async function updateDetails(tx: Tx, id: string, version: number, details
 // Names of the given bookings, for the owner's audit list (spec L-1, question 82): a deleted one is missing.
 export function findNames(tx: Tx, ids: string[]) {
   return queries(tx).select({ id: bookings.id, customerName: bookings.customerName }).from(bookings).where(inArray(bookings.id, ids));
+}
+
+// The owner moves a confirmed booking to another client of the card file (M-6/AK6). Only in the version the form
+// showed (M-3/AK8); returns whether it changed.
+export async function setClient(tx: Tx, id: string, version: number, clientId: string): Promise<boolean> {
+  const rows = await queries(tx)
+    .update(bookings)
+    .set({ clientId, version: nextVersion })
+    .where(and(eq(bookings.id, id), eq(bookings.status, "confirmed"), eq(bookings.version, version)))
+    .returning({ id: bookings.id });
+  return rows.length === 1;
 }

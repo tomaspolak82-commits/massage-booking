@@ -25,6 +25,8 @@ test.beforeAll(async () => {
   await pool.query("delete from login_attempts");
   // Bookings of earlier runs would occupy the times (R-01); only this file's clients ("E2E Klient …") are removed.
   await pool.query("delete from bookings where customer_name like 'E2E Klient %'");
+  // Cards of the card file made by confirmations of this file (spec M-6); the app itself never deletes them.
+  await pool.query("delete from clients where name like 'E2E Klient %' and id not in (select client_id from bookings where client_id is not null)");
   // The same code as `npm run owner:set-password`, run as an ES module in its own process
   // (Playwright's test loader cannot load that .mjs script).
   execFileSync(
@@ -170,6 +172,51 @@ test("M-1/AK1 M-2/AK2 M-2/AK3 the pending bar confirms a booking; the week and t
   expect(await bookingsNamed(name)).toEqual([{ status: "confirmed" }]);
 });
 
+test("M-6/AK1 confirming from the bar: with a card of the same phone the owner must choose; without one a new card is made in one click", async ({ page }) => {
+  const clientOf = async (bookingName: string) =>
+    (await pool.query("select c.id, c.name, c.phone from bookings b join clients c on c.id = b.client_id where b.customer_name = $1", [bookingName])).rows;
+
+  // A booking whose phone an existing card already has.
+  const known = uniqueName();
+  const chosen = await fillBooking(page, known);
+  await page.getByRole("button", { name: "Odeslat rezervaci" }).click();
+  await expect(page.getByTestId("confirmation")).toBeVisible();
+  const card = (await pool.query("insert into clients (name, phone) values ($1, $2) returning id", [`${uniqueName()} karta`, chosen.phone.stored])).rows[0].id;
+  // A booking nobody in the card file shares a phone or name with.
+  const fresh = uniqueName();
+  await fillBooking(page, fresh);
+  await page.getByRole("button", { name: "Odeslat rezervaci" }).click();
+  await expect(page.getByTestId("confirmation")).toBeVisible();
+
+  await page.goto("/sprava");
+  await page.getByLabel("Heslo").fill(PASSWORD);
+  await page.getByRole("button", { name: "Přihlásit" }).click();
+  const bar = page.getByRole("region", { name: "Čeká na potvrzení" });
+
+  // Nothing is chosen beforehand, so Potvrdit alone sends nothing: the browser asks for the field first.
+  const knownRow = bar.getByTestId("pending-row").filter({ hasText: known });
+  const choice = knownRow.getByRole("combobox", { name: `Klient: ${known}` });
+  await expect(choice).toHaveValue("");
+  await knownRow.getByRole("button", { name: `Potvrdit: ${known}` }).click();
+  expect(await choice.evaluate((element) => (element as HTMLSelectElement).validity.valueMissing)).toBe(true);
+  expect(await bookingsNamed(known)).toEqual([{ status: "pending" }]);
+  await choice.selectOption(card);
+  await knownRow.getByRole("button", { name: `Potvrdit: ${known}` }).click();
+  await expect(bar.getByTestId("pending-row").filter({ hasText: known })).toHaveCount(0);
+  expect(await bookingsNamed(known)).toEqual([{ status: "confirmed" }]);
+  expect((await clientOf(known)).map((row) => row.id)).toEqual([card]);
+
+  // Without a suggestion the new card is chosen already: one click, the card takes the booking's name and phone.
+  const freshRow = bar.getByTestId("pending-row").filter({ hasText: fresh });
+  await expect(freshRow.getByRole("combobox", { name: `Klient: ${fresh}` })).toHaveValue("new");
+  await freshRow.getByRole("button", { name: `Potvrdit: ${fresh}` }).click();
+  await expect(bar.getByTestId("pending-row").filter({ hasText: fresh })).toHaveCount(0);
+  const [created] = await clientOf(fresh);
+  expect(created).toMatchObject({ name: fresh });
+  await page.goto(`/sprava/rezervace/${(await pool.query("select id from bookings where customer_name = $1", [fresh])).rows[0].id}`);
+  await expect(page.getByTestId("booking-client")).toHaveText(`${fresh} · ${created.phone}`);
+});
+
 const cancelledByOf = async (name: string) =>
   (await pool.query("select status, cancelled_by from bookings where customer_name = $1", [name])).rows;
 
@@ -304,6 +351,47 @@ test("M-4/AK1 R-07/AK1 the owner writes a booking on a closed day: it asks first
   await expect(detail).toContainText("potvrzená");
   await expect(detail).toContainText("majitelkou");
   expect(await stored()).toEqual([{ status: "confirmed", source: "owner", customer_phone: phone.stored, note: "Domluveno po telefonu" }]);
+});
+
+test("M-6/AK6 the owner's own booking with a known phone offers the card first; the detail changes the client", async ({ page }) => {
+  const name = uniqueName();
+  const phone = randomPhone();
+  const cardName = `${uniqueName()} karta`;
+  const card = (await pool.query("insert into clients (name, phone) values ($1, $2) returning id", [cardName, phone.stored])).rows[0].id;
+  const stored = async () => (await pool.query("select b.id, c.name from bookings b left join clients c on c.id = b.client_id where b.customer_name = $1", [name])).rows;
+
+  await logIn(page);
+  await page.goto("/sprava/rezervace/nova");
+  const form = page.getByRole("form", { name: "Zapsat rezervaci" });
+  await form.getByLabel("u nás").check();
+  // A far Wednesday: open by the schedule, no other test books it.
+  await form.getByLabel("Den").fill("2031-03-19");
+  await form.getByLabel("Čas (po 5 minutách)").fill("10:00");
+  await form.getByLabel("Jméno").fill(name);
+  await form.getByLabel("Telefon").fill(phone.typed);
+  const choice = form.getByLabel("Klient", { exact: true });
+  await expect(choice).toHaveValue("new");
+  await form.getByRole("button", { name: "Zapsat rezervaci" }).click();
+  // Beyond the furthest day for clients: the owner confirms that rule first (R-07/AK1).
+  await form.getByRole("button", { name: "Přesto uložit" }).click();
+
+  // The card with the same phone is offered; nothing is saved and nothing is chosen.
+  await expect(form.getByRole("alert").filter({ hasText: "stejným telefonem nebo jménem" })).toBeVisible();
+  await expect(choice).toHaveValue("");
+  expect(await stored()).toEqual([]);
+  await choice.selectOption(card);
+  await form.getByRole("button", { name: "Zapsat rezervaci" }).click();
+  await expect(page).toHaveURL(/\/sprava\/rezervace\/[0-9a-f-]{36}$/);
+  await expect(page.getByTestId("booking-client")).toHaveText(`${cardName} · ${phone.stored}`);
+  expect((await stored()).map((row) => row.name)).toEqual([cardName]);
+
+  // The detail of the confirmed booking moves it to a new card made from its own contacts.
+  const assign = page.getByRole("form", { name: "Uložit klienta" });
+  await assign.getByRole("combobox", { name: `Klient: ${name}` }).selectOption("new");
+  await assign.getByRole("button", { name: "Uložit klienta" }).click();
+  await expect(page.getByTestId("booking-client")).toHaveText(`${name} · ${phone.stored}`);
+  expect((await stored()).map((row) => row.name)).toEqual([name]);
+  await pool.query("delete from bookings where customer_name = $1", [name]);
 });
 
 test("M-5/AK1 R-14/AK1 a block over a booking lists it, saves after Přesto zablokovat, keeps the booking and can be removed", async ({ page }) => {

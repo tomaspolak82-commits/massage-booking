@@ -135,6 +135,8 @@ export type OwnerSaveOutcome =
 // A saved owner's booking returns its ID, so the page can open its detail (M-4/AK1).
 export type ManualSaveOutcome =
   | { status: "saved"; bookingId: string }
+  // A new card while cards with the same phone or name exist: nothing saved, the form offers them (M-6/AK6).
+  | { status: "needs_client"; suggested: string[]; checked: string }
   | { status: "needs_confirmation"; violations: OwnerViolation[]; fingerprint: string };
 
 export type ManualBookingError =
@@ -146,7 +148,8 @@ export type ManualBookingError =
   | "SERVICE_NOT_FOUND"
   | "SLOT_TAKEN" // overlaps another booking or a block, never allowed (R-07/AK2)
   | "TIME_NOT_OFFERED" // does not exist once in Prague (R-07/AK4)
-  | "OUTSIDE_HOURS"; // not a time of the day at all
+  | "OUTSIDE_HOURS" // not a time of the day at all
+  | "CLIENT_NOT_FOUND"; // the chosen client of the card file does not exist (M-6/AK6)
 
 export type UpdateError =
   | "NOT_LOGGED_IN"
@@ -175,6 +178,8 @@ export type OwnerBookingDetail = OwnerBooking & {
   cancelledBy: "client" | "owner" | null;
   source: "web" | "owner";
   version: number;
+  // The client of the card file (M-6/AK1, AK6); null before the owner assigns one.
+  clientId: string | null;
 };
 
 // Deleting a booking for good (M-11/AK1) asks first: the first sending deletes nothing and returns the fingerprint
@@ -199,7 +204,8 @@ export type ConfirmError =
   | "NOT_LOGGED_IN"
   | "BOOKING_NOT_FOUND"
   | "NOT_PENDING"
-  | "STALE"; // the booking changed since the detail page was opened (M-3/AK8)
+  | "STALE" // the booking changed since the detail page was opened (M-3/AK8)
+  | "CLIENT_NOT_FOUND"; // the chosen client of the card file does not exist (M-6/AK1)
 
 export type CancelError =
   | "NOT_LOGGED_IN"
@@ -207,3 +213,10 @@ export type CancelError =
   | "CANCEL_REASON_MISSING" // neither "on the client's wish" nor "the owner herself" chosen (M-3/AK5)
   | "ALREADY_CANCELLED"
   | "STALE";
+
+export type AssignError =
+  | "NOT_LOGGED_IN"
+  | "BOOKING_NOT_FOUND"
+  | "NOT_CONFIRMED" // only a confirmed booking gets its client changed (M-6/AK6)
+  | "STALE" // the booking changed since the detail page was opened (M-3/AK8)
+  | "CLIENT_NOT_FOUND";

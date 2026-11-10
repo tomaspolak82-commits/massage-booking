@@ -1,21 +1,46 @@
 "use client";
 
 import { useActionState } from "react";
+import type { ClientSummary } from "@/modules/clients";
 import { texts } from "@/texts/cs";
-import { type AdminFormState, cancelBookingAction, confirmFromDetailAction, deleteBookingAction, updateBookingAction } from "../../admin-actions";
+import {
+  type AdminFormState,
+  assignClientAction,
+  cancelBookingAction,
+  confirmFromDetailAction,
+  deleteBookingAction,
+  updateBookingAction,
+} from "../../admin-actions";
+import { ClientSelect } from "../../client-select";
 import { FormMessage } from "../../form-message";
 import { type BookingFieldName, BookingFields, ViolationsWarning } from "../booking-fields";
 
 const initial: AdminFormState = { status: "idle" };
 
 // Both forms send the version of the shown booking; a booking changed meanwhile is refused (M-3/AK8).
-export function ConfirmFromDetail({ id, version, name }: { id: string; version: number; name: string }) {
+// The client of the card file is chosen with the confirmation (M-6/AK1); after a refusal the sent choice stays.
+export function ConfirmFromDetail({
+  id,
+  version,
+  name,
+  clients,
+  suggested,
+}: {
+  id: string;
+  version: number;
+  name: string;
+  clients: ClientSummary[];
+  suggested: string[];
+}) {
   const [state, action, pending] = useActionState(confirmFromDetailAction, initial);
   return (
     <form action={action}>
       {state.status === "error" && <FormMessage state={state} />}
       <input type="hidden" name="bookingId" value={id} />
       <input type="hidden" name="version" value={version} />
+      <ClientSelect
+        key={state.status === "error" ? `error-${state.values.client}` : "shown"}
+        id="client-detail" bookingName={name} clients={clients} suggested={suggested} value={state.status === "error" ? state.values.client : undefined} />{" "}
       <button type="submit" disabled={pending} aria-label={`${texts.admin.confirm}: ${name}`}>
         {texts.admin.confirm}
       </button>
@@ -114,6 +139,45 @@ export function DeleteForm({ id, version }: { id: string; version: number }) {
           {t.delete}
         </button>
       )}
+    </form>
+  );
+}
+
+// M-6/AK6: the client of a confirmed booking, assigned or changed; the current one is chosen beforehand. A booking
+// without a client and with cards of the same phone or name has nothing chosen, as at a confirmation (M-6/AK1).
+export function AssignClientForm({
+  id,
+  version,
+  name,
+  clientId,
+  clients,
+  suggested,
+}: {
+  id: string;
+  version: number;
+  name: string;
+  clientId: string | null;
+  clients: ClientSummary[];
+  suggested: string[];
+}) {
+  const [state, action, pending] = useActionState(assignClientAction, initial);
+  const t = texts.admin.client;
+  return (
+    <form action={action} aria-label={t.save}>
+      {(state.status === "error" || state.status === "saved") && <FormMessage state={state} />}
+      <input type="hidden" name="bookingId" value={id} />
+      <input type="hidden" name="version" value={version} />
+      <ClientSelect
+        key={state.status === "error" ? `error-${state.values.client}` : "shown"}
+        id="client-assign"
+        bookingName={name}
+        clients={clients}
+        suggested={suggested}
+        value={state.status === "error" ? state.values.client : (clientId ?? undefined)}
+      />{" "}
+      <button type="submit" disabled={pending}>
+        {t.save}
+      </button>
     </form>
   );
 }

@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Tx } from "@/db/transaction";
 import { recordAudit } from "@/modules/audit";
 import { requireOwner } from "@/modules/auth";
+import { ClientChoice, clientExists, createClient, matchingClients } from "@/modules/clients";
 import { admitSubmission, checkSolution, recordSubmission } from "@/modules/protection";
 import { getActiveService } from "@/modules/services";
 import {
@@ -19,6 +20,7 @@ import {
 import { fail, ok, type Result } from "@/shared/result";
 import {
   type AddBlockError,
+  type AssignError,
   BlockInput,
   type BlockOutcome,
   type BookingError,
@@ -66,6 +68,7 @@ import {
   listPending,
   listTouching,
   lockBookingWrites,
+  setClient,
   updateDetails,
   withTransaction,
 } from "./db/repository";
@@ -403,15 +406,20 @@ export async function updateBooking(
 // No ALTCHA, no limit per address (R-18) and no limit per phone (R-06/AK5). It is saved confirmed and marked as the
 // owner's (question 70); the audit names the owner and holds no personal data of the client (L-1, question 82).
 // The same form sent twice saves one booking (form token, as F-6/AK3). Runs under the availability lock (T1).
+// The form sends the client of the card file as the confirmation does (M-6/AK6, plan phase 7, T3). A new card while
+// cards with the same phone or name exist saves nothing at first: the form offers them, and only a "new card" sent
+// again for the same suggestions (`clientChecked`) makes it. Without a choice nothing is assigned, as before phase 7.
 export async function createManualBooking(
   sessionToken: string | undefined,
-  input: { confirm?: unknown; fields: unknown },
+  input: { confirm?: unknown; fields: unknown; client?: unknown; clientChecked?: unknown },
   clock: () => Date = () => new Date(),
 ): Promise<Result<ManualSaveOutcome, ManualBookingError>> {
   const owner = await requireOwner(sessionToken);
   if (!owner.ok) return fail(owner.error);
   const checked = checkFields(ManualBookingInput.safeParse(input.fields));
   if (!checked.ok) return checked;
+  const choice = input.client === undefined ? undefined : ClientChoice.safeParse(input.client);
+  if (choice && !choice.success) return fail("CLIENT_NOT_FOUND");
   const { serviceId, location, date, time, name, phone, address, note, formToken } = checked.data;
 
   return withTransaction(async (tx): Promise<Result<ManualSaveOutcome, ManualBookingError>> => {
@@ -445,18 +453,29 @@ export async function createManualBooking(
     if (start.data.status === "ask") return ok({ status: "needs_confirmation", violations: start.data.violations, fingerprint: start.data.fingerprint });
     const { startsAt, endsAt } = start.data;
 
+    // The client of the card file: checked before anything is written, because a refusal does not roll back.
+    let clientId: string | undefined;
+    if (choice?.data === "new") {
+      const matches = await matchingClients(tx, { name, phone });
+      if (!matches.ok) return matches;
+      const shown = matches.data.join(",");
+      if (matches.data.length > 0 && input.clientChecked !== shown) return ok({ status: "needs_client", suggested: matches.data, checked: shown });
+      const created = await createClient(tx, { name, phone, address });
+      if (!created.ok) return created;
+      clientId = created.data;
+    } else if (choice) {
+      const known = await clientExists(tx, choice.data);
+      if (!known.ok) return fail(known.error);
+      clientId = choice.data;
+    }
+
     const snapshot = { serviceName: service.data.name, serviceDurationMinutes: service.data.durationMinutes, servicePriceCzk: service.data.priceCzk };
     const client = { customerName: name, customerPhone: phone, customerAddress: address, note };
-    const saved = await insertByOwner(tx, { serviceId, ...snapshot, startsAt, endsAt, ...client, location, formToken });
+    const saved = await insertByOwner(tx, { serviceId, ...snapshot, startsAt, endsAt, ...client, location, formToken, clientId });
     if (!saved) throw new Error("booking with this form token appeared despite the write lock");
 
-    await recordAudit(tx, {
-      action: "booking.created",
-      actor: "owner",
-      entityId: saved.id,
-      before: null,
-      after: { status: "confirmed", source: "owner", serviceId, startsAt: startsAt.toISOString(), location },
-    });
+    const created = { status: "confirmed", source: "owner", serviceId, startsAt: startsAt.toISOString(), location };
+    await recordAudit(tx, { action: "booking.created", actor: "owner", entityId: saved.id, before: null, after: clientId ? { ...created, clientId } : created });
     return ok({ status: "saved", bookingId: saved.id });
   });
 }
@@ -594,27 +613,51 @@ const BookingId = z.uuid();
 // the availability lock (plan phase 6, T1), so confirming, cancelling and editing one booking run one after another
 // (M-3/AK7). Two confirmations at the same time: the second finds the booking no longer pending and writes nothing.
 // From the detail page the version goes along: a booking changed since the page was opened is refused (M-3/AK8).
-export async function confirmBooking(sessionToken: string | undefined, bookingId: string, version?: number): Promise<Result<null, ConfirmError>> {
+// The owner's forms always send the client of the card file (spec M-6/AK1, plan phase 7, T3): a new card from the
+// booking's contacts or an existing one, set together with the confirmation and named in its audit entry.
+// Without a choice the booking is confirmed without a client, as before phase 7; the detail can assign one (M-6/AK6).
+// A booking no longer pending is refused before anything is written, so a repeated or parallel confirmation never
+// makes a second card nor changes the client (M-6/AK1).
+export async function confirmBooking(
+  sessionToken: string | undefined,
+  bookingId: string,
+  version?: number,
+  client?: unknown,
+): Promise<Result<null, ConfirmError>> {
   const owner = await requireOwner(sessionToken);
   if (!owner.ok) return fail(owner.error);
   if (!BookingId.safeParse(bookingId).success) return fail("BOOKING_NOT_FOUND");
   // A version that is not a whole number from 1 up cannot be any booking's version.
   if (version !== undefined && !(Number.isInteger(version) && version >= 1)) return fail("STALE");
+  const choice = client === undefined ? undefined : ClientChoice.safeParse(client);
+  if (choice && !choice.success) return fail("CLIENT_NOT_FOUND");
 
   return withTransaction(async (tx): Promise<Result<null, ConfirmError>> => {
     await lockBookingWrites(tx);
-    const confirmed = await confirmPending(tx, bookingId, version);
-    if (!confirmed) {
-      const state = await findState(tx, bookingId);
-      if (!state) return fail("BOOKING_NOT_FOUND");
-      return fail(state.status !== "pending" ? "NOT_PENDING" : "STALE");
+    // Under the lock nothing changes the booking until the transaction ends, so the checks hold for the writes.
+    const booking = await findDetail(tx, bookingId);
+    if (!booking) return fail("BOOKING_NOT_FOUND");
+    if (booking.status !== "pending") return fail("NOT_PENDING");
+    if (version !== undefined && booking.version !== version) return fail("STALE");
+
+    let clientId: string | undefined;
+    if (choice?.data === "new") {
+      const created = await createClient(tx, { name: booking.customerName, phone: booking.customerPhone, address: booking.customerAddress });
+      if (!created.ok) return created;
+      clientId = created.data;
+    } else if (choice) {
+      const known = await clientExists(tx, choice.data);
+      if (!known.ok) return fail(known.error);
+      clientId = choice.data;
     }
+    if (!(await confirmPending(tx, bookingId, version, clientId))) throw new Error("pending booking changed despite the write lock");
+    // One entry for one change: the confirmation names the chosen client (an ID, no personal data, plan T5).
     await recordAudit(tx, {
       action: "booking.confirmed",
       actor: "owner",
       entityId: bookingId,
       before: { status: "pending" },
-      after: { status: "confirmed" },
+      after: clientId ? { status: "confirmed", clientId } : { status: "confirmed" },
     });
     return ok(null);
   });
@@ -768,4 +811,53 @@ export async function bookingNames(
   if (valid.length === 0) return ok({});
   const rows = await withTransaction((tx) => findNames(tx, valid));
   return ok(Object.fromEntries(rows.map((row) => [row.id, row.customerName])));
+}
+
+const AssignInput = z.object({ bookingId: z.string(), version: z.coerce.number().int().min(1) });
+
+// The owner assigns or changes the client of a confirmed booking from its detail (spec M-6/AK6): a booking confirmed
+// before phase 7 has none, and a wrong choice can be corrected. Pending bookings get their client when confirmed,
+// cancelled ones keep theirs. Only in the version the form showed (M-3/AK8); under the lock two changes run one after
+// the other and the second, sent with the old version, is refused. The same client again changes nothing.
+export async function assignClient(
+  sessionToken: string | undefined,
+  input: { bookingId: string; version: unknown; client: unknown },
+): Promise<Result<null, AssignError>> {
+  const owner = await requireOwner(sessionToken);
+  if (!owner.ok) return fail(owner.error);
+  if (!BookingId.safeParse(input.bookingId).success) return fail("BOOKING_NOT_FOUND");
+  const parsed = AssignInput.safeParse(input);
+  if (!parsed.success) return fail("STALE");
+  const choice = ClientChoice.safeParse(input.client);
+  if (!choice.success) return fail("CLIENT_NOT_FOUND");
+  const { bookingId, version } = parsed.data;
+
+  return withTransaction(async (tx): Promise<Result<null, AssignError>> => {
+    await lockBookingWrites(tx);
+    const booking = await findDetail(tx, bookingId);
+    if (!booking) return fail("BOOKING_NOT_FOUND");
+    if (booking.status !== "confirmed") return fail("NOT_CONFIRMED");
+    if (booking.version !== version) return fail("STALE");
+    if (choice.data === booking.clientId) return ok(null);
+
+    let clientId: string;
+    if (choice.data === "new") {
+      const created = await createClient(tx, { name: booking.customerName, phone: booking.customerPhone, address: booking.customerAddress });
+      if (!created.ok) return created;
+      clientId = created.data;
+    } else {
+      const known = await clientExists(tx, choice.data);
+      if (!known.ok) return fail(known.error);
+      clientId = choice.data;
+    }
+    if (!(await setClient(tx, bookingId, version, clientId))) throw new Error("confirmed booking changed despite the write lock");
+    await recordAudit(tx, {
+      action: "booking.client_assigned",
+      actor: "owner",
+      entityId: bookingId,
+      before: booking.clientId ? { clientId: booking.clientId } : null,
+      after: { clientId },
+    });
+    return ok(null);
+  });
 }

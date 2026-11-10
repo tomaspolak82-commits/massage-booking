@@ -71,6 +71,19 @@ export const texts = {
     blocked: "Blokováno",
     places: { studio: "u nás", client_home: "u klienta" },
     openDetail: "Detail",
+    // Choosing the client of the card file when confirming or writing a booking (spec M-6/AK1, AK6).
+    client: {
+      label: "Klient",
+      newClient: "Nový klient",
+      choose: "Vyberte klienta",
+      suggested: "Stejný telefon nebo jméno",
+      others: "Ostatní klienti",
+      none: "zatím nepřiřazen",
+      // Changing the client of a confirmed booking in its detail (M-6/AK6).
+      save: "Uložit klienta",
+      // The owner's own booking found cards with the same phone or name (M-6/AK6).
+      suggestedHeading: "V kartotéce je klient se stejným telefonem nebo jménem. Vyberte, ke komu rezervace patří.",
+    },
     // Detail of one booking (spec M-3).
     detail: {
       heading: "Rezervace",
@@ -295,8 +308,10 @@ export const texts = {
     // Bookings (spec M-3); codes of the bookings module.
     BOOKING_NOT_FOUND: "Rezervace už neexistuje.",
     NOT_PENDING: "Rezervace už nečeká na potvrzení. Níže je její aktuální stav.",
+    NOT_CONFIRMED: "Klienta jde změnit jen u potvrzené rezervace. Níže je její aktuální stav.",
     STALE: "Rezervace se mezitím změnila a nic jsem neuložil. Níže je její aktuální stav, zkontrolujte ho a zkuste to znovu.",
     CANCEL_REASON_MISSING: "Vyberte prosím, proč rezervaci rušíte.",
+    CLIENT_NOT_FOUND: "Vyberte prosím klienta z nabídky.",
     ALREADY_CANCELLED: "Rezervace už je zrušená a nejde upravit.",
     INVALID_LOCATION: "Vyberte prosím, kde masáž proběhne.",
     INVALID_PHONE: "Telefon napište jako 9 číslic, například 777 123 456, případně s +420 na začátku.",

@@ -1,19 +1,27 @@
 import Link from "next/link";
 import { type OwnerBooking, ownerOverview } from "@/modules/bookings";
+import { type ClientSummary, clientChoices } from "@/modules/clients";
 import { texts } from "@/texts/cs";
 import { confirmAction, logoutAction } from "../actions";
 import { formatDateTime, formatDay, formatTime, isWholeDay, pragueDayOf } from "../format";
 import { sessionToken } from "../session";
 import { AdminNav } from "./admin-nav";
 import { BookingStatus } from "./booking-status";
+import { ClientSelect } from "./client-select";
 import { LoginForm } from "./login-form";
 
 export type OverviewQuery = { pohled?: string; den?: string };
 
-function ConfirmButton({ booking }: { booking: OwnerBooking }) {
+// Clients to choose from and, per pending booking, the cards with the same phone or name (M-6/AK1).
+type Choices = { clients: ClientSummary[]; suggested: Map<string, string[]> };
+
+// Confirming chooses the client of the card file at once (spec M-6/AK1); the same booking may show in the bar and
+// in the day, so the field's ID carries where it is.
+function ConfirmButton({ booking, where, choices }: { booking: OwnerBooking; where: string; choices: Choices }) {
   return (
     <form action={confirmAction}>
       <input type="hidden" name="bookingId" value={booking.id} />
+      <ClientSelect id={`client-${where}-${booking.id}`} bookingName={booking.customerName} clients={choices.clients} suggested={choices.suggested.get(booking.id) ?? []} />{" "}
       <button type="submit" aria-label={`${texts.admin.confirm}: ${booking.customerName}`}>
         {texts.admin.confirm}
       </button>
@@ -34,10 +42,15 @@ function DetailLink({ booking }: { booking: OwnerBooking }) {
 // The view and day travel in the address (?pohled=den|tyden&den=YYYY-MM-DD), so it works without JavaScript.
 export async function AdminSection({ searchParams }: { searchParams: Promise<OverviewQuery> }) {
   const query = await searchParams;
-  const overview = await ownerOverview(await sessionToken(), { view: query.pohled === "den" ? "day" : "week", date: query.den });
+  const token = await sessionToken();
+  const overview = await ownerOverview(token, { view: query.pohled === "den" ? "day" : "week", date: query.den });
   if (!overview.ok) return <LoginForm />;
   const t = texts.admin;
   const { view, days, previous, next, pending, bookings, blocks } = overview.data;
+  // Every pending booking is in the bar; the shown days only repeat some of them.
+  const found = await clientChoices(token, pending.map((booking) => ({ name: booking.customerName, phone: booking.customerPhone })));
+  if (!found.ok) return <LoginForm />;
+  const choices: Choices = { clients: found.data.clients, suggested: new Map(pending.map((booking, index) => [booking.id, found.data.suggested[index]])) };
   const viewParam = view === "day" ? "den" : "tyden";
 
   return (
@@ -57,7 +70,7 @@ export async function AdminSection({ searchParams }: { searchParams: Promise<Ove
             {pending.map((booking) => (
               <li key={booking.id} data-testid="pending-row">
                 {formatDateTime(booking.startsAt)} · {booking.serviceName} · {booking.customerName} · {booking.customerPhone}{" "}
-                <ConfirmButton booking={booking} /> <DetailLink booking={booking} />
+                <ConfirmButton booking={booking} where="bar" choices={choices} /> <DetailLink booking={booking} />
               </li>
             ))}
           </ul>
@@ -104,7 +117,7 @@ export async function AdminSection({ searchParams }: { searchParams: Promise<Ove
                   <li key={booking.id} data-testid="booking-row">
                     {formatTime(booking.startsAt)}–{formatTime(booking.endsAt)} · {booking.serviceName} · {t.places[booking.location]} ·{" "}
                     {booking.customerName} · {booking.customerPhone} · <BookingStatus status={booking.status} />
-                    {booking.status === "pending" && <ConfirmButton booking={booking} />} <DetailLink booking={booking} />
+                    {booking.status === "pending" && <ConfirmButton booking={booking} where="day" choices={choices} />} <DetailLink booking={booking} />
                   </li>
                 ))}
               </ul>

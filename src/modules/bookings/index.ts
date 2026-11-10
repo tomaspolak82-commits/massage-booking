@@ -1,5 +1,6 @@
 export {
   addBlock,
+  assignClient,
   bookingDetail,
   bookingNames,
   bookingOptions,

@@ -7,6 +7,7 @@ import { login, logout, requireOwner } from "@/modules/auth";
 import * as bookingsModule from "@/modules/bookings";
 import {
   addBlock,
+  assignClient,
   bookingDetail,
   bookingOptions,
   cancelBooking,
@@ -20,6 +21,7 @@ import {
   removeBlock,
   updateBooking,
 } from "@/modules/bookings";
+import { clientChoices } from "@/modules/clients";
 import { hashPassword, passwordProblem, setOwnerPassword } from "../../scripts/owner-set-password.mjs";
 import { bookingGuard, randomPhone } from "./support";
 
@@ -224,6 +226,7 @@ describe("owner operations", () => {
     ownerBlocks: "owner reads (Z-2/AK1)",
     deleteBooking: "owner changes an existing booking",
     cancelRange: "owner changes an existing booking",
+    assignClient: "owner changes an existing booking",
   } as const;
   const CHANGES_EXISTING = {
     confirmBooking: (token: string | undefined, id: string) => bookingsModule.confirmBooking(token, id),
@@ -236,6 +239,7 @@ describe("owner operations", () => {
       }),
     deleteBooking: (token: string | undefined, id: string) => bookingsModule.deleteBooking(token, { bookingId: id, version: 1, confirm: "any" }),
     cancelRange: (token: string | undefined) => bookingsModule.cancelRange(token, { range: { from: "2026-11-12" }, confirm: "any" }),
+    assignClient: (token: string | undefined, id: string) => bookingsModule.assignClient(token, { bookingId: id, version: 1, client: "new" }),
   } satisfies Partial<Record<keyof typeof OPERATIONS, unknown>>;
 
   test("R-10/AK1 every operation that changes an existing booking needs the owner's login and changes nothing without it", async () => {
@@ -1274,5 +1278,255 @@ describe("cancelling days", () => {
     });
     expect(await states([first, second])).toMatchObject([{ status: "confirmed" }, { status: "pending" }]);
     expect(await rows(sql`select 1 from audit_log where entity_id in (${first}, ${second}) and action = 'booking.cancelled'`)).toEqual([]);
+  });
+});
+
+describe("card file: confirming with a client", () => {
+  // Cards made by these tests: the app never deletes clients (M-6/AK3), the test user does (test database, R-20).
+  const cleanCards = async () => {
+    await getDb().execute(sql`update bookings set client_id = null where client_id in (select id from clients where name like 'Test %')`);
+    await getDb().execute(sql`delete from clients where name like 'Test %'`);
+  };
+  beforeEach(cleanCards);
+  afterAll(cleanCards);
+
+  const card = async (name: string, phone: string) =>
+    String((await rows(sql`insert into clients (name, phone) values (${name}, ${phone}) returning id`))[0].id);
+  const bookingRow = async (id: string) => (await rows(sql`select status, client_id, version from bookings where id = ${id}`))[0];
+  const cardCount = async () => Number((await rows(sql`select count(*) as n from clients`))[0].n);
+  const stored = (phone: string) => `${phone.slice(0, 3)} ${phone.slice(3, 6)} ${phone.slice(6)}`;
+
+  test("M-6/AK1 confirming with a new client makes one card from the booking's contacts and links it, with its audit", async () => {
+    const id = await newBooking("11:00");
+    const token = await signIn();
+    expect(await confirmBooking(token, id, undefined, "new")).toEqual({ ok: true, data: null });
+
+    const booking = await bookingRow(id);
+    expect(booking).toMatchObject({ status: "confirmed", version: 2 });
+    const [created] = await rows(sql`select c.name, c.phone, c.address from clients c join bookings b on b.client_id = c.id where b.id = ${id}`);
+    const [contacts] = await rows(sql`select customer_name as name, customer_phone as phone, customer_address as address from bookings where id = ${id}`);
+    expect(created).toEqual(contacts);
+
+    const entries = await rows(sql`select action, before, after from audit_log where entity_id = ${id} order by id`);
+    expect(entries).toEqual([
+      { action: "booking.created", before: null, after: expect.anything() },
+      { action: "booking.confirmed", before: { status: "pending" }, after: { status: "confirmed", clientId: booking.client_id } },
+    ]);
+    const cardEntries = await rows(sql`select action, actor, before, after from audit_log where entity_id = ${String(booking.client_id)}`);
+    expect(cardEntries).toEqual([{ action: "client.created", actor: "owner", before: null, after: null }]);
+  });
+
+  test("M-6/AK1 confirming with an existing client links it; an unknown or malformed choice confirms nothing and makes no card", async () => {
+    const token = await signIn();
+    const existing = await card("Test Stálá Klientka", "777 100 200");
+    const id = await newBooking("11:00");
+    const before = await cardCount();
+    for (const choice of [randomUUID(), "not-a-uuid", "", "NEW"]) {
+      expect(await confirmBooking(token, id, undefined, choice), choice).toEqual({ ok: false, error: "CLIENT_NOT_FOUND" });
+    }
+    expect(await bookingRow(id)).toMatchObject({ status: "pending", client_id: null, version: 1 });
+    expect(await cardCount()).toBe(before);
+
+    expect(await confirmBooking(token, id, 1, existing)).toEqual({ ok: true, data: null });
+    expect(await bookingRow(id)).toMatchObject({ status: "confirmed", client_id: existing, version: 2 });
+    expect(await cardCount()).toBe(before);
+  });
+
+  test("M-6/AK1 a repeated or parallel confirmation, also with another choice, makes no second card and keeps the client", async () => {
+    const token = await signIn();
+    const existing = await card("Test Souběh", "777 100 300");
+    for (let round = 0; round < 3; round += 1) {
+      const id = await newBooking(`1${round + 1}:00`);
+      const before = await cardCount();
+      const results = await Promise.all([confirmBooking(token, id, undefined, "new"), confirmBooking(token, id, undefined, existing)]);
+      expect(results.filter((result) => result.ok)).toHaveLength(1);
+      expect(results.filter((result) => !result.ok)).toEqual([{ ok: false, error: "NOT_PENDING" }]);
+      const booking = await bookingRow(id);
+      expect(await cardCount()).toBe(results[0].ok ? before + 1 : before);
+      if (results[1].ok) expect(booking.client_id).toBe(existing);
+      expect(await rows(sql`select after from audit_log where entity_id = ${id} and action = 'booking.confirmed'`)).toEqual([{ after: { status: "confirmed", clientId: booking.client_id } }]);
+
+      expect(await confirmBooking(token, id, undefined, "new")).toEqual({ ok: false, error: "NOT_PENDING" });
+      expect((await bookingRow(id)).client_id).toBe(booking.client_id);
+      expect(await cardCount()).toBe(results[0].ok ? before + 1 : before);
+    }
+  });
+
+  test("M-6/AK1 M-6/AK2 the choice suggests cards with the same phone or name (case and accents aside), lists the others in Czech order, and assigns nothing", async () => {
+    const token = await signIn();
+    const phone = randomPhone();
+    const sameName = await card("Test Žofie Nováková", "777 100 400");
+    const samePhone = await card("Test Jiná Osoba", stored(phone));
+    // Czech order: Č after C, Ch after H.
+    const ordered = [await card("Test Čapek", "777 100 500"), await card("Test Horák", "777 100 700"), await card("Test Chalupa", "777 100 600")];
+
+    const found = await clientChoices(token, [
+      { name: "TEST ŽOFIE NOVAKOVA", phone: "777 999 999" },
+      { name: "Test Nikdo", phone: stored(phone) },
+      { name: "Test Nováková", phone: "777 999 998" },
+    ]);
+    if (!found.ok) throw new Error(found.error);
+    expect(found.data.suggested).toEqual([[sameName], [samePhone], []]);
+    const positions = ordered.map((id) => found.data.clients.findIndex((client) => client.id === id));
+    expect(positions.every((position) => position >= 0)).toBe(true);
+    expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+    expect(found.data.clients.find((client) => client.id === samePhone)).toEqual({ id: samePhone, name: "Test Jiná Osoba", phone: stored(phone) });
+
+    // The same phone assigns nothing by itself: confirmed without a choice, the booking has no client (M-6/AK2).
+    const result = await createBooking(
+      { serviceId: SERVICE_ID, location: "studio", date: "2026-11-12", time: "11:00", name: "Test Jiná Osoba", phone, formToken: randomUUID() },
+      () => NOW,
+      await bookingGuard(),
+    );
+    if (!result.ok) throw new Error(result.error);
+    expect((await bookingRow(result.data.id)).client_id).toBeNull();
+    expect(await confirmBooking(token, result.data.id)).toEqual({ ok: true, data: null });
+    expect((await bookingRow(result.data.id)).client_id).toBeNull();
+  });
+
+  test("M-6/AK1 when an audit write fails, neither the card nor the confirmation is saved", async () => {
+    const id = await newBooking("11:00");
+    const token = await signIn();
+    const before = await cardCount();
+    await withAuditOutage(id, async () => {
+      await expect(confirmBooking(token, id, undefined, "new")).rejects.toThrow();
+    });
+    expect(await bookingRow(id)).toMatchObject({ status: "pending", client_id: null, version: 1 });
+    expect(await cardCount()).toBe(before);
+  });
+
+  test("M-6/AK7 the choice of clients and confirming with a client need the owner's login", async () => {
+    const id = await newBooking("11:00");
+    const before = await cardCount();
+    expect(await clientChoices(undefined, [{ name: "Test Klient", phone: "777 123 456" }])).toEqual({ ok: false, error: "NOT_LOGGED_IN" });
+    expect(await clientChoices("forged", [])).toEqual({ ok: false, error: "NOT_LOGGED_IN" });
+    expect(await confirmBooking(undefined, id, undefined, "new")).toEqual({ ok: false, error: "NOT_LOGGED_IN" });
+    expect(await bookingRow(id)).toMatchObject({ status: "pending", client_id: null });
+    expect(await cardCount()).toBe(before);
+  });
+});
+
+describe("card file: the owner's own booking and changing the client", () => {
+  const cleanCards = async () => {
+    await getDb().execute(sql`update bookings set client_id = null where client_id in (select id from clients where name like 'Test %')`);
+    await getDb().execute(sql`delete from clients where name like 'Test %'`);
+  };
+  beforeEach(cleanCards);
+  afterAll(cleanCards);
+
+  const card = async (name: string, phone: string) =>
+    String((await rows(sql`insert into clients (name, phone) values (${name}, ${phone}) returning id`))[0].id);
+  const cardCount = async () => Number((await rows(sql`select count(*) as n from clients`))[0].n);
+  const bookingRow = async (id: string) => (await rows(sql`select status, client_id, version from bookings where id = ${id}`))[0];
+  const fields = (phone: string) => ({ serviceId: SERVICE_ID, location: "studio", date: "2026-11-12", time: "11:00", name: "Test Ruční Karta", phone, note: "", formToken: randomUUID() });
+  const write = (token: string, input: { fields: ReturnType<typeof fields>; client?: string; clientChecked?: string }) => createManualBooking(token, input, () => NOW);
+  const onTheDay = async () => Number((await rows(sql`select count(*) as n from bookings where starts_at >= '2026-11-12' and starts_at < '2026-11-13'`))[0].n);
+
+  test("M-6/AK6 the owner's own booking with a new client makes a card from its contacts, linked and named in the audit", async () => {
+    const token = await signIn();
+    const result = await write(token, { fields: fields(randomPhone()), client: "new" });
+    if (!result.ok || result.data.status !== "saved") throw new Error(JSON.stringify(result));
+    const id = result.data.bookingId;
+    const booking = await bookingRow(id);
+    expect(booking).toMatchObject({ status: "confirmed" });
+    const [linked] = await rows(sql`select c.name, c.phone from clients c join bookings b on b.client_id = c.id where b.id = ${id}`);
+    expect(linked).toEqual((await rows(sql`select customer_name as name, customer_phone as phone from bookings where id = ${id}`))[0]);
+    const [entry] = await rows(sql`select after from audit_log where entity_id = ${id} and action = 'booking.created'`);
+    expect(entry.after).toMatchObject({ status: "confirmed", source: "owner", clientId: booking.client_id });
+  });
+
+  test("M-6/AK6 with a card of the same phone a new client saves nothing until the owner has seen the suggestions", async () => {
+    const token = await signIn();
+    const phone = randomPhone();
+    const stored = `${phone.slice(0, 3)} ${phone.slice(3, 6)} ${phone.slice(6)}`;
+    const existing = await card("Test Někdo Jiný", stored);
+    const sent = fields(phone);
+    const before = await cardCount();
+
+    const asked = await write(token, { fields: sent, client: "new" });
+    expect(asked).toEqual({ ok: true, data: { status: "needs_client", suggested: [existing], checked: existing } });
+    expect(await onTheDay()).toBe(0);
+    expect(await write(token, { fields: sent, client: "new", clientChecked: "something else" })).toEqual(asked);
+    expect(await onTheDay()).toBe(0);
+    expect(await cardCount()).toBe(before);
+
+    // The owner chose the suggested card.
+    const chosen = await write(token, { fields: sent, client: existing });
+    if (!chosen.ok || chosen.data.status !== "saved") throw new Error(JSON.stringify(chosen));
+    expect((await bookingRow(chosen.data.bookingId)).client_id).toBe(existing);
+    expect(await cardCount()).toBe(before);
+
+    // Another booking of the same phone: after seeing the suggestion the owner still wants a new card.
+    const again = { ...fields(phone), time: "13:00" };
+    expect((await write(token, { fields: again, client: "new" })).ok).toBe(true);
+    const made = await write(token, { fields: again, client: "new", clientChecked: existing });
+    if (!made.ok || made.data.status !== "saved") throw new Error(JSON.stringify(made));
+    expect((await bookingRow(made.data.bookingId)).client_id).not.toBe(existing);
+    expect(await cardCount()).toBe(before + 1);
+  });
+
+  test("M-6/AK6 an unknown client saves no booking and no card; without a choice nothing is assigned", async () => {
+    const token = await signIn();
+    const before = await cardCount();
+    for (const client of [randomUUID(), "", "x"]) {
+      expect(await write(token, { fields: fields(randomPhone()), client }), client).toEqual({ ok: false, error: "CLIENT_NOT_FOUND" });
+    }
+    expect(await onTheDay()).toBe(0);
+    expect(await cardCount()).toBe(before);
+    const plain = await write(token, { fields: fields(randomPhone()) });
+    if (!plain.ok || plain.data.status !== "saved") throw new Error(JSON.stringify(plain));
+    expect((await bookingRow(plain.data.bookingId)).client_id).toBeNull();
+  });
+
+  test("M-6/AK6 the client of a confirmed booking is assigned and changed with its audit; the same client again changes nothing", async () => {
+    const token = await signIn();
+    const id = await newBooking("11:00");
+    expect(await confirmBooking(token, id)).toEqual({ ok: true, data: null });
+    const first = await card("Test První", "777 100 800");
+    const second = await card("Test Druhá", "777 100 900");
+
+    expect(await assignClient(token, { bookingId: id, version: 2, client: first })).toEqual({ ok: true, data: null });
+    expect(await bookingRow(id)).toMatchObject({ client_id: first, version: 3 });
+    expect(await assignClient(token, { bookingId: id, version: 3, client: first })).toEqual({ ok: true, data: null });
+    expect(await bookingRow(id)).toMatchObject({ client_id: first, version: 3 });
+    expect(await assignClient(token, { bookingId: id, version: "3", client: second })).toEqual({ ok: true, data: null });
+    expect(await bookingRow(id)).toMatchObject({ client_id: second, version: 4 });
+
+    const entries = await rows(sql`select actor, before, after from audit_log where entity_id = ${id} and action = 'booking.client_assigned' order by id`);
+    expect(entries).toEqual([
+      { actor: "owner", before: null, after: { clientId: first } },
+      { actor: "owner", before: { clientId: first }, after: { clientId: second } },
+    ]);
+
+    const before = await cardCount();
+    expect(await assignClient(token, { bookingId: id, version: 4, client: "new" })).toEqual({ ok: true, data: null });
+    expect(await cardCount()).toBe(before + 1);
+    expect((await bookingRow(id)).client_id).not.toBe(second);
+  });
+
+  test("M-6/AK6 changing the client is refused for a pending or cancelled booking, from an old form, for an unknown client, and twice at once only one wins", async () => {
+    const token = await signIn();
+    const existing = await card("Test Stálá", "777 101 000");
+    const pending = await newBooking("11:00");
+    expect(await assignClient(token, { bookingId: pending, version: 1, client: existing })).toEqual({ ok: false, error: "NOT_CONFIRMED" });
+    const cancelled = await newBooking("13:00");
+    await cancelBooking(token, { bookingId: cancelled, version: 1, cancelledBy: "owner" });
+    expect(await assignClient(token, { bookingId: cancelled, version: 2, client: existing })).toEqual({ ok: false, error: "NOT_CONFIRMED" });
+    expect(await assignClient(token, { bookingId: randomUUID(), version: 1, client: existing })).toEqual({ ok: false, error: "BOOKING_NOT_FOUND" });
+
+    await confirmBooking(token, pending);
+    expect(await assignClient(token, { bookingId: pending, version: 1, client: existing })).toEqual({ ok: false, error: "STALE" });
+    expect(await assignClient(token, { bookingId: pending, version: 2, client: randomUUID() })).toEqual({ ok: false, error: "CLIENT_NOT_FOUND" });
+    expect(await assignClient(token, { bookingId: pending, version: 2, client: "" })).toEqual({ ok: false, error: "CLIENT_NOT_FOUND" });
+    expect(await bookingRow(pending)).toMatchObject({ client_id: null, version: 2 });
+
+    const results = await Promise.all([
+      assignClient(token, { bookingId: pending, version: 2, client: existing }),
+      assignClient(token, { bookingId: pending, version: 2, client: "new" }),
+    ]);
+    expect(results.filter((result) => result.ok)).toHaveLength(1);
+    expect(results.filter((result) => !result.ok)).toEqual([{ ok: false, error: "STALE" }]);
+    expect(await rows(sql`select 1 from audit_log where entity_id = ${pending} and action = 'booking.client_assigned'`)).toHaveLength(1);
+    expect((await bookingRow(pending)).version).toBe(3);
   });
 });

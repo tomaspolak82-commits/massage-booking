@@ -49,7 +49,8 @@ export function changeLines(entry: Pick<StoredAuditEntry, "before" | "after">): 
   const after = entry.after ?? {};
   const lines: string[] = [];
   for (const key of [...new Set([...Object.keys(before), ...Object.keys(after)])]) {
-    if (key === "serviceId") continue;
+    // The client of the card file is named by ID; its name comes with the filter by client (plan phase 7, step 6).
+    if (key === "serviceId" || key === "clientId") continue;
     if (key === "changedPersonal") {
       const names = (after[key] ?? "").split(",").map((name) => (isPersonal(name) ? t.personal[name] : name));
       lines.push(`${t.personalChanged}${names.join(", ")}`);
