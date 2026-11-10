@@ -16,7 +16,7 @@ export async function lockBookingWrites(tx: Tx) {
 // Bookings that occupy time (pending and confirmed, R-01) and touch [from, to).
 export function findOccupying(tx: Tx, from: Date, to: Date) {
   return queries(tx)
-    .select({ startsAt: bookings.startsAt, endsAt: bookings.endsAt, location: bookings.location })
+    .select({ id: bookings.id, startsAt: bookings.startsAt, endsAt: bookings.endsAt, location: bookings.location })
     .from(bookings)
     .where(and(ne(bookings.status, "cancelled"), lt(bookings.startsAt, to), gt(bookings.endsAt, from)));
 }
@@ -127,6 +127,7 @@ export async function findDetail(tx: Tx, id: string) {
   const rows = await queries(tx)
     .select({
       ...overviewColumns,
+      serviceId: bookings.serviceId,
       serviceDurationMinutes: bookings.serviceDurationMinutes,
       servicePriceCzk: bookings.servicePriceCzk,
       customerAddress: bookings.customerAddress,
@@ -145,6 +146,30 @@ export async function cancel(tx: Tx, id: string, version: number, cancelledBy: "
   const rows = await queries(tx)
     .update(bookings)
     .set({ status: "cancelled", cancelledBy, version: nextVersion })
+    .where(and(eq(bookings.id, id), ne(bookings.status, "cancelled"), eq(bookings.version, version)))
+    .returning({ id: bookings.id });
+  return rows.length === 1;
+}
+
+type BookingDetails = {
+  serviceId: string;
+  serviceName: string;
+  serviceDurationMinutes: number;
+  servicePriceCzk: number;
+  startsAt: Date;
+  endsAt: Date;
+  location: string;
+  customerName: string;
+  customerPhone: string;
+  customerAddress: string | null;
+  note: string | null;
+};
+
+// Saves an edit of a booking that still has the given version and is not cancelled (M-3/AK3, M-3/AK8).
+export async function updateDetails(tx: Tx, id: string, version: number, details: BookingDetails): Promise<boolean> {
+  const rows = await queries(tx)
+    .update(bookings)
+    .set({ ...details, version: nextVersion })
     .where(and(eq(bookings.id, id), ne(bookings.status, "cancelled"), eq(bookings.version, version)))
     .returning({ id: bookings.id });
   return rows.length === 1;

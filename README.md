@@ -7,7 +7,8 @@ Data jsou jen vymyšlená.
 ## Navázat
 
 - Stav (2026-11-09): fáze 1–5 uzavřené; fáze 5 (formulář s místem, adresou a ALTCHA, limit na telefon, ochrana proti robotům, R-10 až R-12, vložené chyby 12/12, review Codexem; `--phase 5` zelené). Nasazeno: migrace 0010–0012 na Neonu, `0c18cf5` v produkci na https://massage-booking-psi.vercel.app (CI zelené, testy jen pro čtení 7/7). Push na `main` = produkční nasazení (decisions.md 2026-11-09).
-- Další krok: plán fáze 6 (přehled, potvrzování, ruční zápis, blokace; M-11 a M-12 z otázek 57–58). Otázky číslovat od 70. Poslední plán: `docs/plany/plan-phase-5.md`.
+- Fáze 6 rozpracovaná (2026-11-10): kroky 1–4b v commitech.
+- Další krok: krok 5 podle `docs/plany/plan-phase-6.md`, sekce „Kde navázat“. Otázky číslovat od 83.
 - Spustit z: `C:\git\massage-booking`
 
 ## Spuštění (Windows, PowerShell)

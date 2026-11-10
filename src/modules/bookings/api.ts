@@ -21,6 +21,9 @@ import {
   type ConfirmError,
   CreateBookingInput,
   type OwnerBookingDetail,
+  OwnerBookingInput,
+  type OwnerSaveOutcome,
+  type UpdateError,
 } from "./contracts";
 import {
   cancel,
@@ -34,9 +37,10 @@ import {
   listPending,
   listTouching,
   lockBookingWrites,
+  updateDetails,
   withTransaction,
 } from "./db/repository";
-import { bookableDays, checkStart, type DayInput, freeStarts, type Location } from "./domain/availability";
+import { bookableDays, checkOwnerStart, checkStart, type DayInput, freeStarts, type Location } from "./domain/availability";
 import { addDays, overviewDays } from "./domain/calendar";
 import { normalizePhone, phoneLimitReached } from "./domain/phone";
 import { pragueDate, pragueToUtc } from "./domain/prague-time";
@@ -45,10 +49,19 @@ const DAY_MS = 86_400_000;
 
 // Everything the rules need for one day. Bookings and blocks are read for the day before and after as well,
 // which covers any pause (at most 60 minutes, R-02) around the day's first and last massage.
-async function dayInput(tx: Tx, settings: AvailabilitySettings, date: string, durationMinutes: number, location: Location, now: Date): Promise<DayInput> {
+// An edited booking does not occupy its own time (M-3/AK9): `exceptId` leaves it out.
+async function dayInput(
+  tx: Tx,
+  settings: AvailabilitySettings,
+  date: string,
+  durationMinutes: number,
+  location: Location,
+  now: Date,
+  exceptId?: string,
+): Promise<DayInput> {
   const from = new Date(pragueToUtc(date, "00:00").getTime() - DAY_MS);
   const to = new Date(from.getTime() + 3 * DAY_MS);
-  const bookings = await findOccupying(tx, from, to);
+  const bookings = (await findOccupying(tx, from, to)).filter((booking) => booking.id !== exceptId);
   const blocks = await listBlocks(tx, from, to);
   return {
     date,
@@ -180,7 +193,16 @@ type CheckedInput = {
 // the address (R-09), other fields. The phone gets one spelling (R-06/AK2); the address only for the client's place,
 // for the studio it is dropped even when sent (F-4/AK1); an empty note is no note.
 function checkBookingInput(input: unknown): Result<CheckedInput, BookingError> {
-  const parsed = CreateBookingInput.safeParse(input);
+  return checkFields(CreateBookingInput.safeParse(input));
+}
+
+type FieldError = "INVALID_INPUT" | "INVALID_LOCATION" | "INVALID_PHONE" | "INVALID_ADDRESS";
+type SentFields = { location: Location; phone: string; address?: unknown; note?: string | null };
+
+// The same checks of the fields for the client and the owner (M-4/AK1: R-08, R-09).
+function checkFields<T extends SentFields>(
+  parsed: z.ZodSafeParseResult<T>,
+): Result<Omit<T, "address" | "note"> & { address: string | null; note: string | null }, FieldError> {
   if (!parsed.success) {
     const fields = new Set(parsed.error.issues.map((issue) => issue.path[0]));
     if (fields.has("location")) return fail("INVALID_LOCATION");
@@ -194,7 +216,127 @@ function checkBookingInput(input: unknown): Result<CheckedInput, BookingError> {
     if (!checked.success) return fail("INVALID_ADDRESS");
     customerAddress = checked.data;
   }
-  return ok({ ...rest, phone: normalizePhone(phone), address: customerAddress, note: note ? note : null });
+  return ok({ ...rest, phone: normalizePhone(phone), address: customerAddress, note: note ? note : null } as Omit<T, "address" | "note"> & {
+    address: string | null;
+    note: string | null;
+  });
+}
+
+// Fingerprint of a change that needs the owner's confirmation (plan phase 6, T3): the operation, the values the
+// rules depend on, the version and the warnings. Any difference between the two sendings means asking again.
+function fingerprint(parts: Record<string, unknown>): string {
+  return JSON.stringify(parts);
+}
+
+const sameTime = (a: Date, b: Date) => a.getTime() === b.getTime();
+
+// Owner edits a booking from its detail (spec M-3/AK3). Service, place, day, time and the client's fields can change.
+// A new time, service or place goes through the same rules as the owner's own booking (R-07): overlap and a time that
+// does not exist once are refused, other broken rules need a confirmation (T3). The booking itself does not count as
+// occupying (M-3/AK9). A new service saves a new snapshot, the same one keeps the saved one (R-13, M-3/AK6).
+// Saving nothing new writes nothing, not even the audit (M-3/AK6). Personal fields go to the audit by name only,
+// never with their values (M-11/AK2). Runs under the availability lock with the version (T1, T11, M-3/AK7, M-3/AK8).
+export async function updateBooking(
+  sessionToken: string | undefined,
+  input: { bookingId: string; version: unknown; confirm?: unknown; fields: unknown },
+  clock: () => Date = () => new Date(),
+): Promise<Result<OwnerSaveOutcome, UpdateError>> {
+  const owner = await requireOwner(sessionToken);
+  if (!owner.ok) return fail(owner.error);
+  if (!BookingId.safeParse(input.bookingId).success) return fail("BOOKING_NOT_FOUND");
+  const version = z.coerce.number().int().min(1).safeParse(input.version);
+  if (!version.success) return fail("STALE");
+  const checked = checkFields(OwnerBookingInput.safeParse(input.fields));
+  if (!checked.ok) return checked;
+  const sent = checked.data;
+  const bookingId = input.bookingId;
+
+  return withTransaction(async (tx): Promise<Result<OwnerSaveOutcome, UpdateError>> => {
+    await lockBookingWrites(tx);
+    const current = await findDetail(tx, bookingId);
+    if (!current) return fail("BOOKING_NOT_FOUND");
+    if (current.status === "cancelled") return fail("ALREADY_CANCELLED");
+    if (current.version !== version.data) return fail("STALE");
+
+    let snapshot = {
+      serviceId: current.serviceId,
+      serviceName: current.serviceName,
+      serviceDurationMinutes: current.serviceDurationMinutes,
+      servicePriceCzk: current.servicePriceCzk,
+    };
+    if (sent.serviceId !== current.serviceId) {
+      const service = await getActiveService(tx, sent.serviceId);
+      if (!service.ok) return fail(service.error);
+      snapshot = {
+        serviceId: service.data.id,
+        serviceName: service.data.name,
+        serviceDurationMinutes: service.data.durationMinutes,
+        servicePriceCzk: service.data.priceCzk,
+      };
+    }
+
+    const wantedStart = pragueToUtc(sent.date, sent.time);
+    const moved =
+      !sameTime(wantedStart, current.startsAt) || snapshot.serviceDurationMinutes !== current.serviceDurationMinutes || sent.location !== current.location;
+    let startsAt = current.startsAt;
+    let endsAt = current.endsAt;
+    if (moved) {
+      // Only a new time, length or place is checked: a change of the phone keeps a booking the rules no longer allow.
+      const settings = await getAvailabilitySettings(tx);
+      if (!settings.ok) return settings;
+      const day = await dayInput(tx, settings.data, sent.date, snapshot.serviceDurationMinutes, sent.location, clock(), bookingId);
+      const start = checkOwnerStart(day, sent.time);
+      if (!start.ok) return fail(start.error);
+      const { violations } = start.data;
+      if (violations.length > 0) {
+        const expected = fingerprint({
+          operation: "updateBooking",
+          bookingId,
+          version: current.version,
+          serviceId: snapshot.serviceId,
+          location: sent.location,
+          date: sent.date,
+          time: sent.time,
+          violations,
+        });
+        if (input.confirm !== expected) return ok({ status: "needs_confirmation", violations, fingerprint: expected });
+      }
+      startsAt = start.data.startsAt;
+      endsAt = start.data.endsAt;
+    }
+
+    const next = {
+      ...snapshot,
+      startsAt,
+      endsAt,
+      location: sent.location,
+      customerName: sent.name,
+      customerPhone: sent.phone,
+      customerAddress: sent.address,
+      note: sent.note,
+    };
+    const shown = {
+      serviceName: [current.serviceName, next.serviceName],
+      startsAt: [current.startsAt.toISOString(), next.startsAt.toISOString()],
+      location: [current.location, next.location],
+    } as const;
+    const before: Record<string, string> = {};
+    const after: Record<string, string> = {};
+    for (const [key, [was, now]] of Object.entries(shown)) {
+      if (was !== now) {
+        before[key] = was;
+        after[key] = now;
+      }
+    }
+    const personal = (["customerName", "customerPhone", "customerAddress", "note"] as const).filter((key) => current[key] !== next[key]);
+    if (personal.length > 0) after.changedPersonal = personal.join(",");
+    const serviceChanged = next.serviceId !== current.serviceId;
+    if (Object.keys(after).length === 0 && !serviceChanged) return ok({ status: "saved", changed: false });
+
+    if (!(await updateDetails(tx, bookingId, current.version, next))) return fail("STALE");
+    await recordAudit(tx, { action: "booking.updated", actor: "owner", entityId: bookingId, before, after });
+    return ok({ status: "saved", changed: true });
+  });
 }
 
 const OverviewQuery = z.object({ view: z.enum(["day", "week"]).catch("week"), date: z.iso.date().optional().catch(undefined) });

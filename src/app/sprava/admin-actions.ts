@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { cancelBooking, confirmBooking } from "@/modules/bookings";
+import { cancelBooking, confirmBooking, type OwnerViolation, updateBooking } from "@/modules/bookings";
 import { createService, deleteService, setServiceActive, updateService } from "@/modules/services";
 import { checkSchedule, type ScheduleDayError, saveContact, saveRules, saveSchedule } from "@/modules/settings";
 import { type LogOperation, logError } from "@/shared/log";
@@ -20,9 +20,12 @@ type DayErrors = Partial<Record<number, ScheduleDayError>>;
 export type AdminFormState =
   | { status: "idle" }
   | { status: "saved" }
-  | { status: "error"; code: AdminErrorCode; values: Record<string, string>; days?: DayErrors };
+  | { status: "error"; code: AdminErrorCode; values: Record<string, string>; days?: DayErrors }
+  // A change that breaks a rule the owner may break: nothing is saved yet, the form asks (R-07/AK1, plan phase 6, T3).
+  | { status: "confirm"; violations: OwnerViolation[]; fingerprint: string; values: Record<string, string> };
 
-type Outcome = { ok: true } | { ok: false; error: AdminErrorCode; days?: DayErrors };
+type Confirmation = { violations: OwnerViolation[]; fingerprint: string };
+type Outcome = { ok: true; confirm?: Confirmation } | { ok: false; error: AdminErrorCode; days?: DayErrors };
 
 // Fields as sent; React's own hidden fields (names starting with "$") are left out.
 function sentValues(form: FormData): Record<string, string> {
@@ -47,6 +50,7 @@ async function run(
     return { status: "error", code: "UNEXPECTED", values };
   }
   if (!result.ok) return { status: "error", code: result.error, values, days: result.days };
+  if (result.confirm) return { status: "confirm", ...result.confirm, values };
   // The client page reads services and settings at request time; the owner's page shows the saved state.
   revalidatePath(path);
   return { status: "saved" };
@@ -134,5 +138,31 @@ export async function cancelBookingAction(_previous: AdminFormState, form: FormD
     });
     bookingPages();
     return result;
+  });
+}
+
+export async function updateBookingAction(_previous: AdminFormState, form: FormData): Promise<AdminFormState> {
+  return run("bookings.manage", "/sprava", form, async (token): Promise<Outcome> => {
+    const result = await updateBooking(token, {
+      bookingId: text(form, "bookingId"),
+      version: text(form, "version"),
+      confirm: form.get("confirm") ?? undefined,
+      fields: {
+        serviceId: form.get("serviceId"),
+        location: form.get("location"),
+        date: form.get("date"),
+        time: form.get("time"),
+        name: form.get("name"),
+        phone: form.get("phone"),
+        address: form.get("address"),
+        note: form.get("note"),
+      },
+    });
+    bookingPages();
+    if (!result.ok) return result;
+    if (result.data.status === "needs_confirmation") {
+      return { ok: true, confirm: { violations: result.data.violations, fingerprint: result.data.fingerprint } };
+    }
+    return { ok: true };
   });
 }

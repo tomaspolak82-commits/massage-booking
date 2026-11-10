@@ -25,6 +25,12 @@ test.beforeAll(async () => {
   pool = new pg.Pool({ connectionString: databaseUrl, max: 1 });
   await cleanUp();
 });
+// Every web submission of the run comes from one address; after 10 in an hour the IP limit (R-18/AK3) would refuse
+// the next one. These tests are about other rules (R-18 has its own tests in shared-protection.test.ts), so each
+// starts with the limit empty. Only rows of real addresses: integration tests use keys starting with test-.
+test.beforeEach(async () => {
+  await pool.query("delete from booking_submissions where client_key not like 'test-%'");
+});
 test.afterAll(async () => {
   await cleanUp();
   await pool.end();

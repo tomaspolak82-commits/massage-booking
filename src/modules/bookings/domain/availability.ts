@@ -50,7 +50,7 @@ export function bookableDays(now: Date, maxDaysAhead: number): string[] {
 }
 
 // R-05: never today; tomorrow only before the cutoff hour (calendar day, R-05/AK7); at most maxDaysAhead days ahead.
-function dayError(date: string, rules: Rules, now: Date): StartError | undefined {
+function dayError(date: string, rules: Rules, now: Date): "BOOKING_CLOSED" | "TOO_FAR_AHEAD" | undefined {
   const daysAhead = dayNumber(date) - dayNumber(pragueDate(now));
   if (daysAhead <= 0) return "BOOKING_CLOSED";
   if (daysAhead === 1 && pragueTime(now) >= `${pad(rules.cutoffHour)}:00`) return "BOOKING_CLOSED";
@@ -69,41 +69,80 @@ function existsOnce(date: string, minutes: number, instant: Date): boolean {
 const overlaps = (a: TimeRange, b: TimeRange, gapMs: number) =>
   a.startsAt.getTime() < b.endsAt.getTime() + gapMs && b.startsAt.getTime() < a.endsAt.getTime() + gapMs;
 
-// Can a booking of this service start at `time` on input.date? Returns the instants to store.
-export function checkStart(input: DayInput, time: string): Result<TimeRange, StartError> {
+// The rules the owner may break after a warning (R-07, plan phase 6, T2): the same codes as the client's errors,
+// plus PAUSE, which the client sees as SLOT_TAKEN. Overlap (R-01) and a time that does not exist once (R-16) never.
+export type Violation = "BOOKING_CLOSED" | "TOO_FAR_AHEAD" | "DAY_CLOSED" | "OUTSIDE_HOURS" | "NOT_ON_GRID" | "PAUSE";
+export type HardStartError = "TIME_NOT_OFFERED" | "SLOT_TAKEN" | "OUTSIDE_HOURS";
+type Finding = { code: Violation; breakable: true } | { code: HardStartError; breakable: false };
+
+// Every rule a start at `time` on input.date breaks, in the order the client's form has always reported them
+// (plan phase 6, T2: one list of rules for the client and the owner). Checking stops only where nothing further can
+// be computed: a time outside the day or one that does not exist once in Prague.
+function assessStart(input: DayInput, time: string): { findings: Finding[]; range?: TimeRange } {
   const { date, rules, durationMinutes } = input;
+  const findings: Finding[] = [];
+  const breaks = (code: Violation) => findings.push({ code, breakable: true });
+
   const closedOrTooFar = dayError(date, rules, input.now);
-  if (closedOrTooFar) return fail(closedOrTooFar);
+  if (closedOrTooFar) breaks(closedOrTooFar);
 
   const hours = input.schedule[weekdayIndex(date)];
-  if (!hours) return fail("DAY_CLOSED");
+  if (!hours) breaks("DAY_CLOSED");
 
   const start = toMinutes(time);
-  const opens = toMinutes(hours.opensAt);
-  if (start < opens || start >= 24 * 60) return fail("OUTSIDE_HOURS");
-  if ((start - opens) % rules.slotIntervalMinutes !== 0) return fail("NOT_ON_GRID");
+  if (start >= 24 * 60) return { findings: [...findings, { code: "OUTSIDE_HOURS", breakable: false }] };
+  if (hours) {
+    const opens = toMinutes(hours.opensAt);
+    if (start < opens) breaks("OUTSIDE_HOURS");
+    else if ((start - opens) % rules.slotIntervalMinutes !== 0) breaks("NOT_ON_GRID");
+  }
 
   const startsAt = pragueToUtc(date, toTime(start));
-  if (!existsOnce(date, start, startsAt)) return fail("TIME_NOT_OFFERED");
+  if (!existsOnce(date, start, startsAt)) return { findings: [...findings, { code: "TIME_NOT_OFFERED", breakable: false }] };
   // The end is compared as an instant: real minutes count on the days the clock changes, and closing at 24:00
   // means midnight at the start of the next day (Codex review of phase 3).
   const endsAt = new Date(startsAt.getTime() + durationMinutes * MINUTE_MS);
-  const closesAt = hours.closesAt === "24:00" ? pragueToUtc(addDays(date, 1), "00:00") : pragueToUtc(date, hours.closesAt);
-  if (endsAt.getTime() > closesAt.getTime()) return fail("OUTSIDE_HOURS");
+  if (hours) {
+    const closesAt = hours.closesAt === "24:00" ? pragueToUtc(addDays(date, 1), "00:00") : pragueToUtc(date, hours.closesAt);
+    if (endsAt.getTime() > closesAt.getTime() && !findings.some((f) => f.code === "OUTSIDE_HOURS")) breaks("OUTSIDE_HOURS");
+  }
 
   const wanted = { startsAt, endsAt };
   // Blocks occupy time but need no pause around them (R-01/AK3, R-02/AK7).
-  if (input.blocks.some((block) => overlaps(wanted, block, 0))) return fail("SLOT_TAKEN");
+  if (input.blocks.some((block) => overlaps(wanted, block, 0))) findings.push({ code: "SLOT_TAKEN", breakable: false });
   // Pause between two massages of the same day: travel pause when either is at the client, else the pause at home.
   // Before the day's first and after its last massage no pause is needed, also towards another day (R-02, R-02/AK4).
-  const clash = input.bookings.some((booking) => {
+  // Overlapping time is never allowed (R-01); only a shorter pause can be (R-07/AK1).
+  if (input.bookings.some((booking) => overlaps(wanted, booking, 0))) findings.push({ code: "SLOT_TAKEN", breakable: false });
+  const tooClose = input.bookings.some((booking) => {
     const atClient = input.location === "client_home" || booking.location === "client_home";
     const sameDay = pragueDate(booking.startsAt) === date;
     const pause = !sameDay ? 0 : atClient ? rules.travelPauseMinutes : rules.homePauseMinutes;
     return overlaps(wanted, booking, pause * MINUTE_MS);
   });
-  if (clash) return fail("SLOT_TAKEN");
-  return ok(wanted);
+  if (tooClose && !findings.some((f) => f.code === "SLOT_TAKEN")) breaks("PAUSE");
+  return { findings, range: wanted };
+}
+
+// Can a client's booking of this service start at `time` on input.date? Any broken rule refuses it, with the code
+// of the first one. Returns the instants to store.
+export function checkStart(input: DayInput, time: string): Result<TimeRange, StartError> {
+  const { findings, range } = assessStart(input, time);
+  const first = findings[0];
+  if (first) return fail(first.code === "PAUSE" ? "SLOT_TAKEN" : first.code);
+  if (!range) throw new Error("a start without findings has its time range");
+  return ok(range);
+}
+
+// The owner's booking or edit (R-07): overlap and a time that does not exist once are refused; the other broken
+// rules come back as warnings, each once, for the owner to confirm (R-07/AK1, R-07/AK2, R-07/AK4).
+export function checkOwnerStart(input: DayInput, time: string): Result<TimeRange & { violations: Violation[] }, HardStartError> {
+  const { findings, range } = assessStart(input, time);
+  const hard = findings.find((finding) => !finding.breakable);
+  if (hard) return fail(hard.code as HardStartError);
+  if (!range) throw new Error("a start without a hard finding has its time range");
+  const violations = [...new Set(findings.map((finding) => finding.code as Violation))];
+  return ok({ ...range, violations });
 }
 
 // Free start times of the day, in Prague wall-clock time (F-3, R-01 to R-05).

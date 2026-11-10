@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { bookingDetail } from "@/modules/bookings";
+import { listAllServices } from "@/modules/services";
 import { texts } from "@/texts/cs";
-import { formatDateTime, formatTime } from "../../../format";
+import { formatDateTime, formatTime, pragueDayOf } from "../../../format";
 import { sessionToken } from "../../../session";
 import { AdminNav } from "../../admin-nav";
 import { BookingStatus } from "../../booking-status";
 import { LoginForm } from "../../login-form";
-import { CancelForm, ConfirmFromDetail } from "./detail-forms";
+import { CancelForm, ConfirmFromDetail, EditForm } from "./detail-forms";
 
 // The module checks the login on the server (Z-2); an unknown ID is a 404 page.
 export async function DetailSection({ params }: { params: Promise<{ id: string }> }) {
@@ -19,6 +20,11 @@ export async function DetailSection({ params }: { params: Promise<{ id: string }
   }
   const booking = result.data;
   const t = texts.admin.detail;
+  // Active services to choose from; the booked one stays among them under its saved name even when switched off
+  // or changed since (R-13): keeping it keeps the saved snapshot (M-3/AK6).
+  const services = await listAllServices(await sessionToken());
+  const active = services.ok ? services.data.filter((service) => service.active && service.id !== booking.serviceId) : [];
+  const choices = [{ id: booking.serviceId, name: booking.serviceName }, ...active.map(({ id, name }) => ({ id, name }))];
 
   return (
     <>
@@ -74,6 +80,21 @@ export async function DetailSection({ params }: { params: Promise<{ id: string }
       ) : (
         <>
           {booking.status === "pending" && <ConfirmFromDetail id={booking.id} version={booking.version} name={booking.customerName} />}
+          <EditForm
+            booking={{
+              id: booking.id,
+              version: booking.version,
+              serviceId: booking.serviceId,
+              location: booking.location,
+              date: pragueDayOf(booking.startsAt),
+              time: formatTime(booking.startsAt),
+              name: booking.customerName,
+              phone: booking.customerPhone,
+              address: booking.customerAddress ?? "",
+              note: booking.note ?? "",
+            }}
+            services={choices}
+          />
           <CancelForm id={booking.id} version={booking.version} />
         </>
       )}

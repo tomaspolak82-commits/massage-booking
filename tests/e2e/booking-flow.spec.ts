@@ -39,6 +39,12 @@ test.beforeAll(async () => {
     { env: { ...process.env, E2E_DATABASE_URL: databaseUrl, E2E_PASSWORD: PASSWORD } },
   );
 });
+// Every web submission of the run comes from one address; after 10 in an hour the IP limit (R-18/AK3) would refuse
+// the next one. These tests are about other rules (R-18 has its own tests in shared-protection.test.ts), so each
+// starts with the limit empty. Only rows of real addresses: integration tests use keys starting with test-.
+test.beforeEach(async () => {
+  await pool.query("delete from booking_submissions where client_key not like 'test-%'");
+});
 test.afterAll(() => pool.end());
 
 const bookingsNamed = async (name: string) => (await pool.query("select status from bookings where customer_name = $1", [name])).rows;
@@ -229,6 +235,39 @@ test("M-3/AK8 a detail opened before the booking was confirmed elsewhere does no
   await expect(page.getByRole("alert").filter({ hasText: "Rezervace se mezitím změnila" })).toBeVisible();
   await expect(status).toHaveText("potvrzená");
   expect(await cancelledByOf(name)).toEqual([{ status: "confirmed", cancelled_by: null }]);
+});
+
+test("M-3/AK3 R-07/AK1 an edit off the grid shows the broken rule, saves nothing, and saves after Přesto uložit", async ({ page }) => {
+  const name = uniqueName();
+  const chosen = await fillBooking(page, name);
+  await page.getByRole("button", { name: "Odeslat rezervaci" }).click();
+  await expect(page.getByTestId("confirmation")).toBeVisible();
+
+  await page.goto("/sprava");
+  await page.getByLabel("Heslo").fill(PASSWORD);
+  await page.getByRole("button", { name: "Přihlásit" }).click();
+  await page.getByTestId("pending-row").filter({ hasText: name }).getByRole("link", { name: `Detail: ${name}` }).click();
+
+  // 15 minutes later lies inside the booking's own time (M-3/AK9) but off the 30 minute grid.
+  const [hours, minutes] = chosen.time.split(":").map(Number);
+  const later = `${String(hours).padStart(2, "0")}:${String(minutes + 15).padStart(2, "0")}`;
+  const edit = page.getByRole("form", { name: "Upravit rezervaci" });
+  await expect(edit.getByLabel("Čas (po 5 minutách)")).toHaveValue(chosen.time);
+  await edit.getByLabel("Čas (po 5 minutách)").fill(later);
+  await edit.getByLabel("Poznámka", { exact: true }).fill("Přesunuto po telefonu");
+  await edit.getByRole("button", { name: "Uložit změny" }).click();
+
+  const warning = edit.getByRole("alert").filter({ hasText: "porušuje pravidla" });
+  await expect(warning).toContainText("Čas neleží na mřížce začátků");
+  // Nothing is saved yet and the form keeps what was sent.
+  await expect(edit.getByLabel("Čas (po 5 minutách)")).toHaveValue(later);
+  const stored = async () => (await pool.query("select to_char(starts_at at time zone 'Europe/Prague', 'HH24:MI') as time, note from bookings where customer_name = $1", [name])).rows;
+  expect(await stored()).toEqual([{ time: chosen.time, note: null }]);
+
+  await edit.getByRole("button", { name: "Přesto uložit" }).click();
+  await expect(edit.getByRole("status")).toContainText("Uloženo.");
+  await expect(page.getByTestId("booking-detail")).toContainText(later);
+  expect(await stored()).toEqual([{ time: later, note: "Přesunuto po telefonu" }]);
 });
 
 test("F-3/AK1 R-01/AK1 the client sees only free times of the chosen day; a booked time disappears", async ({ page }) => {

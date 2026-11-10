@@ -5,7 +5,7 @@ import { afterAll, beforeEach, describe, expect, test } from "vitest";
 import { getDb } from "@/db/client";
 import { login, logout, requireOwner } from "@/modules/auth";
 import * as bookingsModule from "@/modules/bookings";
-import { bookingDetail, bookingOptions, cancelBooking, confirmBooking, createBooking, ownerOverview } from "@/modules/bookings";
+import { bookingDetail, bookingOptions, cancelBooking, confirmBooking, createBooking, ownerOverview, updateBooking } from "@/modules/bookings";
 import { hashPassword, passwordProblem, setOwnerPassword } from "../../scripts/owner-set-password.mjs";
 import { bookingGuard, randomPhone } from "./support";
 
@@ -197,10 +197,17 @@ describe("owner operations", () => {
     bookingDetail: "owner reads (Z-2/AK1)",
     confirmBooking: "owner changes an existing booking",
     cancelBooking: "owner changes an existing booking",
+    updateBooking: "owner changes an existing booking",
   } as const;
   const CHANGES_EXISTING = {
     confirmBooking: (token: string | undefined, id: string) => bookingsModule.confirmBooking(token, id),
     cancelBooking: (token: string | undefined, id: string) => bookingsModule.cancelBooking(token, { bookingId: id, version: 1, cancelledBy: "owner" }),
+    updateBooking: (token: string | undefined, id: string) =>
+      bookingsModule.updateBooking(token, {
+        bookingId: id,
+        version: 1,
+        fields: { serviceId: SERVICE_ID, location: "studio", date: "2026-11-12", time: "11:30", name: "Jiné Jméno", phone: "777 000 003" },
+      }),
   } satisfies Partial<Record<keyof typeof OPERATIONS, unknown>>;
 
   test("R-10/AK1 every operation that changes an existing booking needs the owner's login and changes nothing without it", async () => {
@@ -452,5 +459,205 @@ describe("booking detail and cancelling", () => {
     expect(await bookingDetail(token, "not-a-uuid")).toEqual({ ok: false, error: "BOOKING_NOT_FOUND" });
     expect(await cancelBooking(token, { bookingId: randomUUID(), version: 1, cancelledBy: "owner" })).toEqual({ ok: false, error: "BOOKING_NOT_FOUND" });
     for (const missing of [undefined, "", "made-up-token"]) expect(await bookingDetail(missing, id)).toEqual({ ok: false, error: "NOT_LOGGED_IN" });
+  });
+});
+
+describe("editing a booking", () => {
+  const PERSONAL = ["customerName", "customerPhone", "customerAddress", "note"];
+  type Fields = { serviceId: string; location: string; date: string; time: string; name: string; phone: string; address?: string; note?: string };
+  const pragueLocal = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Prague",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+
+  // The booking's current fields as the detail form sends them, with overrides.
+  async function fieldsOf(token: string, id: string, overrides: Partial<Fields> = {}): Promise<Fields> {
+    const result = await bookingDetail(token, id);
+    if (!result.ok) throw new Error(result.error);
+    const b = result.data;
+    const local = pragueLocal.format(b.startsAt); // "2026-11-12, 11:00"
+    return {
+      serviceId: b.serviceId,
+      location: b.location,
+      date: local.slice(0, 10),
+      time: local.slice(12, 17),
+      name: b.customerName,
+      phone: b.customerPhone,
+      address: b.customerAddress ?? "",
+      note: b.note ?? "",
+      ...overrides,
+    };
+  }
+  const versionOf = async (id: string) => Number((await rows(sql`select version from bookings where id = ${id}`))[0].version);
+  const update = async (token: string, id: string, overrides: Partial<Fields>, confirm?: string) =>
+    updateBooking(token, { bookingId: id, version: await versionOf(id), confirm, fields: await fieldsOf(token, id, overrides) });
+  // A raw query returns times as text.
+  const instant = (value: unknown) => new Date(String(value));
+  const startOf = async (id: string) => instant((await rows(sql`select starts_at from bookings where id = ${id}`))[0].starts_at).toISOString();
+  const auditOf = (id: string) => rows(sql`select action, before, after from audit_log where entity_id = ${id} order by id`);
+  const saved = (changed: boolean) => ({ ok: true, data: { status: "saved", changed } });
+
+  test("M-3/AK3 M-3/AK9 moving a booking by 30 minutes inside its own time saves it; the audit names changed personal fields without values", async () => {
+    const id = await newBooking("11:00");
+    const token = await signIn();
+
+    expect(await update(token, id, { time: "11:30" })).toEqual(saved(true));
+    expect(await startOf(id)).toBe("2026-11-12T10:30:00.000Z");
+    expect(await versionOf(id)).toBe(2);
+
+    expect(await update(token, id, { phone: "777 000 444", note: "Dvě osoby" })).toEqual(saved(true));
+    const entries = await auditOf(id);
+    expect(entries.slice(1)).toEqual([
+      { action: "booking.updated", before: { startsAt: "2026-11-12T10:00:00.000Z" }, after: { startsAt: "2026-11-12T10:30:00.000Z" } },
+      { action: "booking.updated", before: {}, after: { changedPersonal: "customerPhone,note" } },
+    ]);
+    // Only the edits here: booking.created still carries the name until step 8 of plan phase 6 removes it (M-11/AK2).
+    const edits = entries.slice(1);
+    const stored = JSON.stringify(edits);
+    for (const value of ["777 000 444", "Dvě osoby", "Test Klient"]) expect(stored).not.toContain(value);
+    for (const entry of edits) {
+      for (const key of PERSONAL) expect(Object.keys({ ...(entry.before as object), ...(entry.after as object) }), String(entry.action)).not.toContain(key);
+    }
+    expect(await rows(sql`select customer_phone, note from bookings where id = ${id}`)).toEqual([{ customer_phone: "777 000 444", note: "Dvě osoby" }]);
+  });
+
+  test("M-3/AK6 the same service keeps the saved snapshot, a new one saves its own; saving without a change writes nothing", async () => {
+    const id = await newBooking("11:00");
+    const token = await signIn();
+    // The service was renamed after booking: the booking keeps the old name (R-13).
+    await getDb().execute(sql`update bookings set service_name = 'Původní název' where id = ${id}`);
+    const [other] = await rows(sql`insert into services (name, description, duration_minutes, price_czk)
+      values (${`Úprava ${randomUUID().slice(0, 8)}`}, 'Služba testu úprav.', 30, 450) returning id, name`);
+    try {
+      expect(await update(token, id, { time: "13:00" })).toEqual(saved(true));
+      expect(await rows(sql`select service_name, service_duration_minutes from bookings where id = ${id}`)).toEqual([
+        { service_name: "Původní název", service_duration_minutes: 60 },
+      ]);
+
+      const before = await auditOf(id);
+      expect(await update(token, id, {})).toEqual(saved(false));
+      expect(await versionOf(id)).toBe(2);
+      expect(await auditOf(id)).toEqual(before);
+
+      expect(await update(token, id, { serviceId: String(other.id) })).toEqual(saved(true));
+      const [row] = await rows(sql`select service_id, service_name, service_duration_minutes, service_price_czk, starts_at, ends_at from bookings where id = ${id}`);
+      expect(row).toMatchObject({ service_id: other.id, service_name: other.name, service_duration_minutes: 30, service_price_czk: 450 });
+      expect(instant(row.ends_at).getTime() - instant(row.starts_at).getTime()).toBe(30 * 60_000);
+      expect((await auditOf(id)).at(-1)).toEqual({ action: "booking.updated", before: { serviceName: "Původní název" }, after: { serviceName: other.name } });
+    } finally {
+      await getDb().execute(sql`delete from bookings where service_id = ${String(other.id)}`);
+      await getDb().execute(sql`delete from services where id = ${String(other.id)}`);
+    }
+  });
+
+  test("R-07/AK1 R-07/AK3 an edit breaking a rule saves nothing until sent again with the same fingerprint; another change asks again", async () => {
+    const id = await newBooking("13:00");
+    const token = await signIn();
+
+    const asked = await update(token, id, { time: "09:15" });
+    if (!asked.ok || asked.data.status !== "needs_confirmation") throw new Error(JSON.stringify(asked));
+    expect(asked.data.violations).toEqual(["NOT_ON_GRID"]);
+    expect(await startOf(id)).toBe("2026-11-12T12:00:00.000Z");
+
+    // Other values or a forged fingerprint: asked again, nothing saved.
+    const others: Partial<Fields>[] = [{ time: "09:45" }, { time: "16:30" }, { location: "client_home", address: "Dlouhá 1, Praha", time: "09:15" }];
+    for (const overrides of others) {
+      const again = await update(token, id, overrides, asked.data.fingerprint);
+      expect(again.ok && again.data.status, JSON.stringify(overrides)).toBe("needs_confirmation");
+    }
+    const forged = await update(token, id, { time: "09:15" }, "forged");
+    expect(forged.ok && forged.data.status).toBe("needs_confirmation");
+    expect(await startOf(id)).toBe("2026-11-12T12:00:00.000Z");
+
+    expect(await update(token, id, { time: "09:15" }, asked.data.fingerprint)).toEqual(saved(true));
+    expect(await startOf(id)).toBe("2026-11-12T08:15:00.000Z");
+
+    // Outside the hours and after the furthest day: both named.
+    const far = await update(token, id, { date: "2027-06-07", time: "18:00" });
+    expect(far.ok && far.data.status === "needs_confirmation" && far.data.violations).toEqual(["TOO_FAR_AHEAD", "OUTSIDE_HOURS"]);
+  });
+
+  test("R-07/AK3 a booking that appears between the warning and the confirmation and overlaps the time stops the edit", async () => {
+    const id = await newBooking("11:00");
+    const token = await signIn();
+    const asked = await update(token, id, { time: "15:15" });
+    if (!asked.ok || asked.data.status !== "needs_confirmation") throw new Error(JSON.stringify(asked));
+
+    await newBooking("15:00");
+    expect(await update(token, id, { time: "15:15" }, asked.data.fingerprint)).toEqual({ ok: false, error: "SLOT_TAKEN" });
+    expect(await startOf(id)).toBe("2026-11-12T10:00:00.000Z");
+  });
+
+  test("R-07/AK2 an edit overlapping another booking is refused, with or without a confirmation", async () => {
+    await newBooking("11:00");
+    const id = await newBooking("13:00");
+    const token = await signIn();
+    expect(await update(token, id, { time: "11:30" })).toEqual({ ok: false, error: "SLOT_TAKEN" });
+    expect(await update(token, id, { time: "10:30" }, "anything")).toEqual({ ok: false, error: "SLOT_TAKEN" });
+    expect(await startOf(id)).toBe("2026-11-12T12:00:00.000Z");
+    expect((await auditOf(id)).map((entry) => entry.action)).toEqual(["booking.created"]);
+  });
+
+  test("R-07/AK4 an edit to a time that does not exist once in Prague is refused, also with a confirmation", async () => {
+    const id = await newBooking("11:00");
+    const token = await signIn();
+    // 2027-03-28: 2:00–3:00 is skipped; 2026-10-25: 2:00–3:00 happens twice.
+    expect(await update(token, id, { date: "2027-03-28", time: "02:30" })).toEqual({ ok: false, error: "TIME_NOT_OFFERED" });
+    expect(await update(token, id, { date: "2026-10-25", time: "02:30" }, "anything")).toEqual({ ok: false, error: "TIME_NOT_OFFERED" });
+    expect(await startOf(id)).toBe("2026-11-12T10:00:00.000Z");
+  });
+
+  test("M-3/AK5 M-3/AK8 a cancelled booking cannot be edited and an edit from an older version changes nothing", async () => {
+    const cancelled = await newBooking("11:00");
+    const token = await signIn();
+    const fields = await fieldsOf(token, cancelled, { time: "11:30" });
+    await cancelBooking(token, { bookingId: cancelled, version: 1, cancelledBy: "owner" });
+    expect(await updateBooking(token, { bookingId: cancelled, version: 2, fields })).toEqual({ ok: false, error: "ALREADY_CANCELLED" });
+
+    const id = await newBooking("13:00");
+    const stale = await fieldsOf(token, id, { time: "13:30" });
+    await confirmBooking(token, id);
+    expect(await updateBooking(token, { bookingId: id, version: 1, fields: stale })).toEqual({ ok: false, error: "STALE" });
+    expect(await startOf(id)).toBe("2026-11-12T12:00:00.000Z");
+  });
+
+  test("the fields are checked as for the client: phone, address at the client, place, time on 5 minutes, an existing service", async () => {
+    const id = await newBooking("11:00");
+    const token = await signIn();
+    expect(await update(token, id, { phone: "12345" })).toEqual({ ok: false, error: "INVALID_PHONE" });
+    expect(await update(token, id, { location: "client_home", address: "" })).toEqual({ ok: false, error: "INVALID_ADDRESS" });
+    expect(await update(token, id, { location: "garden" })).toEqual({ ok: false, error: "INVALID_LOCATION" });
+    expect(await update(token, id, { time: "11:03" })).toEqual({ ok: false, error: "INVALID_INPUT" });
+    expect(await update(token, id, { name: "" })).toEqual({ ok: false, error: "INVALID_INPUT" });
+    expect(await update(token, id, { serviceId: randomUUID() })).toEqual({ ok: false, error: "SERVICE_NOT_FOUND" });
+    // An address sent for the studio is not stored (F-4/AK1).
+    expect(await update(token, id, { address: "Nikde 1, Praha" })).toEqual(saved(false));
+    expect(await rows(sql`select customer_address from bookings where id = ${id}`)).toEqual([{ customer_address: null }]);
+  });
+
+  test("confirming, cancelling and editing one booking at the same time: exactly one wins and the audit matches it", async () => {
+    for (let round = 0; round < 3; round += 1) {
+      const id = await newBooking(`1${round + 1}:00`);
+      const token = await signIn();
+      const fields = await fieldsOf(token, id, { time: `1${round + 1}:30` });
+      const [confirmed, cancelled, edited] = await Promise.all([
+        confirmBooking(token, id, 1),
+        cancelBooking(token, { bookingId: id, version: 1, cancelledBy: "owner" }),
+        updateBooking(token, { bookingId: id, version: 1, fields }),
+      ]);
+      expect([confirmed.ok, cancelled.ok, edited.ok].filter(Boolean)).toHaveLength(1);
+      const [state] = await rows(sql`select status, version from bookings where id = ${id}`);
+      const actions = (await auditOf(id)).map((entry) => entry.action);
+      expect(state.version).toBe(2);
+      expect(actions).toHaveLength(2);
+      if (confirmed.ok) expect([state.status, actions[1]]).toEqual(["confirmed", "booking.confirmed"]);
+      if (cancelled.ok) expect([state.status, actions[1]]).toEqual(["cancelled", "booking.cancelled"]);
+      if (edited.ok) expect([state.status, actions[1]]).toEqual(["pending", "booking.updated"]);
+    }
   });
 });

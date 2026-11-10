@@ -87,11 +87,41 @@ export type OwnerOverview = {
   blocks: { startsAt: Date; endsAt: Date }[];
 };
 
+// The owner's booking or edit (M-3/AK3, M-4/AK1): the client's fields without the form token, a time on 5 minutes.
+export const OwnerBookingInput = CreateBookingInput.omit({ formToken: true }).extend({
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5][05]$/),
+});
+
+// Rules the owner may break after a warning (R-07/AK1); the same list as domain/availability.ts (Violation).
+export type OwnerViolation = "BOOKING_CLOSED" | "TOO_FAR_AHEAD" | "DAY_CLOSED" | "OUTSIDE_HOURS" | "NOT_ON_GRID" | "PAUSE";
+
+// First sending of a change that breaks a rule saves nothing and returns the warnings with a fingerprint of the
+// operation, the sent values and the warnings; sending it again with the same fingerprint saves it (plan phase 6, T3).
+// The fingerprint is no secret: a forged one only makes the server ask again.
+export type OwnerSaveOutcome =
+  | { status: "saved"; changed: boolean }
+  | { status: "needs_confirmation"; violations: OwnerViolation[]; fingerprint: string };
+
+export type UpdateError =
+  | "NOT_LOGGED_IN"
+  | "BOOKING_NOT_FOUND"
+  | "INVALID_INPUT"
+  | "INVALID_LOCATION"
+  | "INVALID_PHONE"
+  | "INVALID_ADDRESS"
+  | "SERVICE_NOT_FOUND"
+  | "ALREADY_CANCELLED" // a cancelled booking cannot be edited (M-3/AK5)
+  | "STALE"
+  | "SLOT_TAKEN" // overlaps another booking or a block, never allowed (R-07/AK2)
+  | "TIME_NOT_OFFERED" // does not exist once in Prague (R-07/AK4)
+  | "OUTSIDE_HOURS"; // not a time of the day at all
+
 // Who cancelled (spec Pojmy, M-3/AK5): on the client's wish, or the owner herself.
 export const CancelledBy = z.enum(["client", "owner"]);
 
 // Everything the owner's detail page shows (M-3). `version` goes along with every form of the page (M-3/AK8).
 export type OwnerBookingDetail = OwnerBooking & {
+  serviceId: string;
   serviceDurationMinutes: number;
   servicePriceCzk: number;
   customerAddress: string | null;

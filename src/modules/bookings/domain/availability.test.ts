@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { bookableDays, checkStart, type DayInput, freeStarts, type Location } from "./availability";
+import { bookableDays, checkOwnerStart, checkStart, type DayInput, freeStarts, type Location } from "./availability";
 import { pragueDate, pragueTime } from "./prague-time";
 
 // Default demo settings (migration 0004): Mon–Fri 9:00–17:00, weekend closed.
@@ -249,5 +249,50 @@ describe("Prague time on the grid (R-16)", () => {
     expect(error({ ...march, ...short, schedule: night }, "02:30")).toBe("TIME_NOT_OFFERED");
     expect(freeStarts({ ...october, ...short, schedule: night })).toEqual(["01:00", "01:30", "03:00", "03:30", "04:00", "04:30"]);
     expect(error({ ...october, ...short, schedule: night }, "02:00")).toBe("TIME_NOT_OFFERED");
+  });
+});
+
+describe("the owner's booking or edit (R-07)", () => {
+  const owner = (input: DayInput, time: string) => {
+    const result = checkOwnerStart(input, time);
+    return result.ok ? result.data.violations : result.error;
+  };
+
+  test("R-07/AK1 each rule the client may not break comes back as a warning; a time breaking none has no warning", () => {
+    expect(owner(day(), "10:00")).toEqual([]);
+    expect(owner(day(), "09:15")).toEqual(["NOT_ON_GRID"]);
+    expect(owner(day(), "08:30")).toEqual(["OUTSIDE_HOURS"]);
+    expect(owner(day(), "16:30")).toEqual(["OUTSIDE_HOURS"]);
+    expect(owner(day({ date: "2026-12-12" }), "10:00")).toEqual(["DAY_CLOSED"]);
+    expect(owner(day({ date: "2026-12-01" }), "15:00")).toEqual(["BOOKING_CLOSED"]);
+    expect(owner(day({ date: "2026-12-02", now: new Date("2026-12-01T17:00:00Z") }), "10:00")).toEqual(["BOOKING_CLOSED"]);
+    expect(owner(day({ date: "2027-03-02" }), "10:00")).toEqual(["TOO_FAR_AHEAD"]);
+    // At the client right after a massage until 10:00 without the 30 minute travel pause.
+    expect(owner(day({ location: "client_home", bookings: [booking("09:00", "10:00")] }), "10:00")).toEqual(["PAUSE"]);
+    expect(owner(day({ location: "client_home", bookings: [booking("09:00", "10:00")] }), "10:30")).toEqual([]);
+  });
+
+  test("R-07/AK1 several broken rules are all named, each once", () => {
+    expect(owner(day({ date: "2026-12-01" }), "16:45")).toEqual(["BOOKING_CLOSED", "NOT_ON_GRID", "OUTSIDE_HOURS"]);
+    expect(owner(day({ date: "2026-12-12" }), "23:30")).toEqual(["DAY_CLOSED"]);
+    expect(owner(day(), "07:00")).toEqual(["OUTSIDE_HOURS"]);
+  });
+
+  test("R-07/AK2 overlap with a booking or a block is refused, never a warning; touching is not overlap", () => {
+    expect(owner(day({ bookings: [booking("10:00", "11:00")] }), "10:30")).toBe("SLOT_TAKEN");
+    expect(owner(day({ bookings: [booking("10:00", "11:00")] }), "09:30")).toBe("SLOT_TAKEN");
+    expect(owner(day({ blocks: [block("12:00", "13:00")] }), "11:30")).toBe("SLOT_TAKEN");
+    // Also outside the hours: overlap wins, the owner cannot confirm it away.
+    expect(owner(day({ date: "2026-12-12", bookings: [booking("10:00", "11:00", "studio", "2026-12-12")] }), "10:00")).toBe("SLOT_TAKEN");
+    expect(owner(day({ bookings: [booking("10:00", "11:00")] }), "11:00")).toEqual([]);
+  });
+
+  test("R-07/AK4 a time that does not exist or repeats in Prague is refused, never a warning", () => {
+    const night = Array(7).fill({ opensAt: "01:00", closesAt: "05:00" });
+    const short = { durationMinutes: 30, schedule: night };
+    expect(owner(day({ ...short, date: "2026-03-29", now: new Date("2026-03-20T10:00:00Z") }), "02:30")).toBe("TIME_NOT_OFFERED");
+    expect(owner(day({ ...short, date: "2026-10-25", now: new Date("2026-10-20T10:00:00Z") }), "02:00")).toBe("TIME_NOT_OFFERED");
+    // On a closed day too, where no grid applies.
+    expect(owner(day({ date: "2026-03-29", now: new Date("2026-03-20T10:00:00Z") }), "02:30")).toBe("TIME_NOT_OFFERED");
   });
 });
