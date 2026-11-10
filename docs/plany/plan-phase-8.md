@@ -1,12 +1,14 @@
 # Plán fáze 8: Vzhled a přístupnost
 
-Plán se teprve píše (krok 1 noční práce). Požadavky fáze 8 ve spec.md: N-1 (mobile-first, správa na počítači i mobilu), N-2 (WCAG 2.x AA), N-3 (vzhled bez typického AI stylu, výběr z inspirací). Technika: Tailwind CSS s vlastním tématem (spec.md kap. 12, package.json `tailwindcss` ^4).
+Diagram: [plan-phase-8.html](plan-phase-8.html)
 
-## Kde navázat (stav 2026-11-10, večer)
+## Kde navázat (stav 2026-11-10, noc)
 
-- Fáze 1–7 uzavřené a nasazené. Poslední push `123ba63` (uzavření fáze 7); CI v tu chvíli ještě běželo → ověřit jako první.
+- Fáze 1–7 uzavřené a nasazené. Poslední push `123ba63` (uzavření fáze 7).
 - Podklady pro vzhled: `docs/plany/plan-phase-7.md`, odrážka „Pro fázi 8“ (Tomášův nástřel `design.jpg` v kořeni repozitáře, ve skutečnosti AVIF; změřené barvy `#F3BE31`, `#EE9127`, `#EA2653`, `#D41874`; ověřené galerie). Tomáš: galerie chce projít spolu, výběr bez předem daného filtru („neber to, že je to jen pro seniory“).
-- Otázky číslovat od 93.
+- Otázky číslovat od 97 (93–96 jsou níže).
+- **Krok 1 (2026-11-10 21:43):** `/api/health` na veřejné adrese 200 `{"app":"ok","database":"ok"}`, fra1. CI běh 42897331668 pro `123ba63`: success (8 min 50 s). Neověřeno: že Vercel už servíruje `123ba63` (commit mění jen dokumenty, z odpovědi to poznat nejde).
+- **Krok 2 (2026-11-10):** plán napsán (výchozí stav, návrh kritérií, T1–T8, kroky, rizika, otázky 93–96), diagram `plan-phase-8.html`. `npm run check` zelený (606 testů). Další: krok 3 (dokumentace).
 
 ## Noční práce (Tomáš 2026-11-10: „přes noc maximum možného bez mého klikání“)
 
@@ -16,17 +18,107 @@ Tomáš spí a nic neschvaluje (CLAUDE.md projektu, „Práce bez schvalování�
 
 **Prostředí:** lokální PostgreSQL běží (služba `postgresql-x64-18`); když neběží, spustit ho jde jen jako správce → `BLOKOVÁNO` u kroků s databází, dělej ty bez ní (plán, téma, unit testy). Nepoužívat `node -e` ani node skripty ze scratchpadu (vyžadují potvrzení). Při knihovnách nejdřív Context7 a `npm view <balík> version`; nová knihovna nebo soubor = nejdřív zapsat do `docs/architecture.md`.
 
-Kroky (pořadí podle priority):
+Kroky noci (pořadí podle priority; podrobně v tabulce Kroky níže):
 
 1. **Kontrola nasazení `123ba63`:** `gh run list --branch main --limit 1`, `curl` na `/api/health`. Výsledek zapsat.
-2. **Plán fáze 8** (tento soubor): výchozí stav ověřený v kódu (jak dnes vypadají styly, `globals.css`, Tailwind v4 nastavení), návrh kritérií N-1/AK…, N-2/AK…, N-3/AK… (jen jako návrh v plánu, do spec.md až po Tomášově OK), technická rozhodnutí, kroky, rizika, otázky od 93. Diagram podle skillu `diagram-planu` (`plan-phase-8.html`).
-3. **Ověřit dokumentaci:** Tailwind v4 (téma přes `@theme`, Context7), Next.js 16 (`node_modules/next/dist/docs/`, styly), nástroj na automatickou kontrolu přístupnosti v Playwrightu (`@axe-core/playwright`: Context7, `npm view`, stabilní verze). Fakta do `docs/decisions.md`.
-4. **Měřené podklady:** kontrast barev z nástřelu proti bílé a tmavé (výpočet podle WCAG jako unit test, ne odhad), návrh dvojic text/pozadí, které projdou 4,5:1 (běžný text) a 3:1 (velký text, ovládací prvky). Snímky současných stránek (Playwright, lokálně) do scratchpadu jako „před“.
-5. **Test přístupnosti dnešního stavu:** axe na všech stránkách lokálně (klient i správa), seznam porušení. Neopravovat dřív, než je zapsaný.
-6. **Téma a vzhled podle nástřelu** (vratné, Tomáš ráno posoudí): barvy, písmo, mezery jako tokeny Tailwind, mobile-first, stránky klienta pak správa. Žádná změna textů mimo `src/texts/cs.ts`, žádná změna chování; všechny dosavadní testy musí projít beze změny očekávání.
-7. **Testy fáze 8:** axe bez porušení na všech stránkách, ovládání klávesnicí (rezervace celá z klávesnice), viditelný fokus, mobilní šířka 360 px bez vodorovného posuvníku, informace ne jen barvou.
-8. **Ráno pro Tomáše:** snímky „před“ a „po“ (mobil i počítač) jako jedna HTML stránka ve scratchpadu, shrnutí v „Kde navázat“, otázky od 93.
+2. **Plán fáze 8** (tento soubor) a diagram.
+3. **Ověřit dokumentaci:** Tailwind v4 (téma přes `@theme`, vypnutí výchozí palety), Next.js 16 (`node_modules/next/dist/docs/`, styly), `@axe-core/playwright`. Fakta do `docs/decisions.md`.
+4. **Měřené podklady:** kontrast barev z nástřelu výpočtem podle WCAG jako unit test; dvojice text/pozadí, které projdou. Snímky „před“ (Playwright, lokálně) do scratchpadu.
+5. **Test přístupnosti dnešního stavu:** axe na všech stránkách lokálně, seznam porušení. Neopravovat dřív, než je zapsaný.
+6. **Téma a vzhled podle nástřelu** (vratné, Tomáš ráno posoudí).
+7. **Testy fáze 8.**
+8. **Ráno pro Tomáše:** snímky „před“ a „po“ jako jedna HTML stránka ve scratchpadu, shrnutí, otázky.
+
+## Cíl
+
+Stránky klienta i správy mají vlastní vzhled podle Tomášova výběru, fungují na mobilu od 360 px a splňují WCAG 2.x AA. Chování aplikace se nemění.
+
+## Požadavky fáze 8 (sloupec Fáze ve spec.md)
+
+N-1 (mobile-first pro klienty, správa na počítači i mobilu), N-2 (WCAG 2.x AA: velké písmo, kontrast, klávesnice, popisky polí, srozumitelné chyby, nikdy jen barvou), N-3 (bez typického AI stylu, výběr z 5 inspirací). Technika: Tailwind CSS s vlastním tématem, žádný výchozí vzhled (spec.md kap. 12). Žádný z požadavků zatím nemá kritérium.
+
+## Výchozí stav (ověřeno v kódu 2026-11-10)
+
+- `src/app/globals.css` obsahuje jen `@import "tailwindcss";` (výchozí téma Tailwindu, žádné vlastní tokeny). Tailwind 4.3.4 přes `@tailwindcss/turbopack` (pravidlo v `next.config.ts`), žádný `postcss.config`, žádný `tailwind.config`.
+- V celém `src/` jsou třídy Tailwindu jen na dvou místech: rámeček lišty čekajících rezervací (`admin-section.tsx:64`, `border-2 border-amber-500 p-4`) a barvy stavů (`booking-status.tsx`, `amber`, `green`, `gray` z výchozí palety). Stav má vždy i text (M-2/AK3), tedy ne jen barvou.
+- Stránky jsou čisté HTML prvky (`main`, `section`, `form`, `fieldset`, `label`, `table` jen ve výpisu auditu). Prohlížeč je zobrazuje výchozím stylem: Tailwind preflight zruší okraje a velikosti nadpisů, takže dnešní stránky vypadají jako jeden proud stejného písma.
+- `layout.tsx`: `<html lang="cs">`, `<body>` s `{children}` a patičkou s upozorněním na ukázku. Žádné písmo se nenačítá.
+- Přístupnost v kódu už dnes: popisky polí přes `<label htmlFor>`, nápovědy přes `aria-describedby` (telefon, adresa, časy blokace, adresa karty), chyby `role="alert"`, výsledek rezervace `aria-live="polite"`, navigace správy `nav` s `aria-label`. Chybové pole nemá `aria-invalid` (ověřím axe v kroku 5, WCAG to nevyžaduje, pokud je chyba popsaná textem).
+- Testy hledají prvky podle role, popisku a `data-testid`, ne podle tříd (ověřím při kroku 6 během běhu Playwrightu).
+
+## Návrh kritérií (do spec.md až po Tomášově OK, otázka 94)
+
+| ID | Kritérium | Fáze |
+|---|---|---|
+| N-1/AK1 | Každá stránka klienta i správy na šířce 360 px nemá vodorovný posuvník stránky; široký obsah (výpis auditu) se posouvá jen uvnitř vlastního rámečku. Ovládací prvky mají cíl dotyku aspoň 24 × 24 px (WCAG 2.2, 2.5.8), tlačítka a volby klienta aspoň 44 px na výšku. | 8 |
+| N-1/AK2 | Rezervaci jde dokončit na šířce 360 px i 1280 px; správa (lišta, detail, ruční zápis, karta) je ovladatelná na obou šířkách. | 8 |
+| N-2/AK1 | Automatická kontrola axe-core (pravidla WCAG 2.0, 2.1 a 2.2, úroveň A a AA) nenajde porušení na žádné stránce klienta ani správy, ani ve stavu s chybovou hláškou. | 8 |
+| N-2/AK2 | Barvy tématu: běžný text proti svému pozadí aspoň 4,5 : 1, velký text, hranice polí a fokus aspoň 3 : 1; ověřeno výpočtem z hodnot tématu (unit test), ne odhadem. | 8 |
+| N-2/AK3 | Celá rezervace jde udělat jen klávesnicí; každý ovládací prvek má při fokusu viditelný obrys. | 8 |
+| N-2/AK4 | Základní písmo aspoň 18 px; při zvětšení textu na 200 % se nic neztratí ani nepřekryje. | 8 |
+| N-2/AK5 | Stav rezervace, chyba a vybraná volba se nikdy nepoznají jen barvou (vždy i text nebo tvar). | 8 |
+| N-3/AK1 | Vlastní téma: výchozí paleta Tailwindu je vypnutá, v kódu jsou jen barvy, písma a mezery z tématu; hlídá kontrola. | 8 |
+
+Výběr z 5 inspirací (N-3) je rozhodnutí Tomáše, ne automatické kritérium; zapíše se do decisions.md.
+
+## Technická rozhodnutí (Claude)
+
+- **T1 Téma:** tokeny v `globals.css` přes `@theme` (barvy, písmo, velikosti, mezery, zaoblení). Výchozí paletu Tailwindu vypnout (`--color-*: initial`), aby se nedala omylem použít (N-3/AK1). Přesnou syntaxi ověří krok 3.
+- **T2 Kde žijí styly:** základní vzhled prvků (písmo, nadpisy, pole, tlačítka, fokus, tabulka) v `@layer base` v `globals.css`, rozložení stránek třídami v komponentách. Důvod: formulářů je přes 20 a stejný vzhled pro všechny pole bez opakování tříd; značky a texty se nemění, takže testy podle role a popisku zůstávají platné.
+- **T3 Písmo:** systémové bezpatkové (`system-ui`, Segoe UI, Roboto, Arial), žádné stahování z internetu. Nástřel má tenké písmo; tenké řezy jsou na mobilu špatně čitelné, proto běžná a tučná váha (otázka 95).
+- **T4 Barvy z nástřelu:** teplá řada žlutá–oranžová–červená–purpurová jako akcenty (pruh, rámeček lišty, aktivní volba), text tmavý. Bílý text jen na barvách, kde výpočet v kroku 4 dá aspoň 4,5 : 1. Konkrétní dvojice až po výpočtu.
+- **T5 Kontrast jako test:** `tests/architecture/theme-contrast.test.ts` načte tokeny z `globals.css`, spočítá poměr podle WCAG 2.x (relativní jas, sRGB) a ověří zapsané dvojice. Umístění v `tests/architecture/` povoluje S-10 beze změny pravidel.
+- **T6 axe:** `@axe-core/playwright` (verze 4.14.0, vydaná 2026-10-15, ověřeno `npm view`) jako vývojová závislost; nový soubor `tests/e2e/accessibility.spec.ts`. Stránky správy po přihlášení stejně jako dnešní testy (lokální testovací databáze).
+- **T7 Žádná změna chování:** texty jen v `cs.ts`, značky formulářů beze změny, všechny dosavadní testy projdou beze změny očekávání (CLAUDE.md projektu).
+- **T8 Vratnost:** vzhled je jen v `globals.css` a třídách; když Tomáš z inspirací vybere jiný směr, mění se hlavně tokeny.
+
+## Hotovo, když (kontroluje skript, ne dojem)
+
+1. `npm run check` zelený lokálně i v CI, uzavřené fáze 1–7 dál procházejí beze změny očekávání.
+2. Playwright lokálně: axe bez porušení na všech stránkách, rezervace z klávesnice, 360 px bez vodorovného posuvníku.
+3. Unit test kontrastu tokenů tématu.
+4. `npm run check:requirements -- --phase 8` projde (po zápisu kritérií).
+5. Vložené chyby (krok 9): odebraný obrys fokusu, světlý text pod 4,5 : 1, pevná šířka 400 px, popisek pole odebraný, stav jen barvou. Nějaký test je chytí.
+6. Tomáš vybere vzhled a schválí ho na snímcích i na webu.
+
+## Kroky
+
+| # | Krok | Typ | Co se děje | Hotovo, když |
+|---|---|---|---|---|
+| 1 | Kontrola nasazení | ověřování | CI a `/api/health` u `123ba63`. | Výsledek zapsán |
+| 2 | Plán | práce | Tento soubor, diagram. | Commit |
+| 3 | Dokumentace | ověřování | Tailwind v4 `@theme`, Next.js 16 styly, `@axe-core/playwright`. | Fakta v decisions.md |
+| 4 | Měřené podklady | ověřování | Kontrast barev nástřelu (unit test), snímky „před“. | Test, snímky ve scratchpadu |
+| 5 | Přístupnost dnes | ověřování | axe na všech stránkách, seznam porušení. | Seznam v plánu, commit testu |
+| 6 | Téma a vzhled | práce | Tokeny, základní vzhled prvků, stránky klienta, pak správa. | Testy beze změny; commit |
+| 7 | Testy fáze 8 | práce | axe, klávesnice, fokus, 360 px, ne jen barvou. | Testy; commit |
+| 8 | Ráno pro Tomáše | práce | Stránka „před a po“, shrnutí, otázky. | Stránka ve scratchpadu |
+| 9 | Inspirace a výběr | čeká na Tomáše | Projít galerie spolu (N-3), odpovědi 93–96, kritéria do spec.md. | Výběr v decisions.md |
+| 10 | Úprava podle výběru | práce | Tokeny a detaily podle zvolené inspirace, vložené chyby. | Testy; commit |
+| 11 | Review Codexem | ověřování | Přístupnost, odchylky od spec. | Žádný otevřený nález vysoké závažnosti |
+| 12 | Push a nasazení | čeká na Tomáše | Push na „push“, CI, Vercel. | CI zelené, produkce na novém commitu |
+| 13 | Ověření a schválení | čeká na Tomáše | Testy jen pro čtení na veřejné adrese, Tomáš projde web na mobilu i počítači. | „Uzavřené fáze: 1–8.“ |
+
+## Commity
+
+Lokální commit po každém kroku 2–8 se zelenou kontrolou. Push až po kroku 11 na Tomášovo „push“.
+
+## Rizika
+
+- Vzhled podle nástřelu (krok 6) vzniká dřív než společný výběr inspirací (N-3). Když Tomáš vybere jiný směr, část práce se přepíše; tokeny (T8) to zmenšují.
+- Preflight a základní styly mění vzhled všech stránek najednou; test, který by závisel na rozložení (viditelnost, klikatelnost), může začít padat. Pak se opravuje vzhled, ne test.
+- axe nenajde všechno (asi třetinu až polovinu problémů WCAG podle dokumentace Deque, ověřím v kroku 3); klávesnice, fokus a zvětšení mají vlastní testy a ruční kontrolu.
+- Tabulka auditu je široká; na 360 px musí mít vlastní posuvník, jinak N-1/AK1 neprojde.
 
 ## Otázky pro Tomáše
 
-(zatím žádné)
+93. **Nástřel a inspirace (N-3).** Spec chce výběr z 5 inspirací, ty jsi chtěl galerie projít spolu. Přes noc dělám vzhled podle tvého nástřelu (`design.jpg`), všechno v tokenech, aby šel přebarvit. **Návrh:** ráno se podíváš na snímky „před a po“; pak spolu projdeme galerie (webdesign-inspiration.com, siteinspire.com, onepagelove.com, landingfolio.com) a vybereš 5 inspirací a z nich jednu. Když vyhraje nástřel, zůstane, jinak upravím tokeny a rozložení.
+94. **Kritéria N-1/AK1 až N-3/AK1** (tabulka výše). **Návrh:** zapsat do spec.md, jak jsou. Hranice 24 px je minimum WCAG 2.2 AA, 44 px pro tlačítka klienta je přísnější volba kvůli seniorům a telefonu.
+95. **Písmo.** Nástřel má tenké bezpatkové písmo. **Návrh:** systémové písmo zařízení v běžné a tučné váze (nic se nestahuje, čte se dobře). Alternativa: vlastní písmo přibalené k aplikaci (`next/font`, při sestavení se stáhne a pak servíruje z naší adresy); hezčí, ale +1 závislost na písmu a jeho licenci.
+96. **Nová vývojová závislost `@axe-core/playwright` 4.14.0.** Je v rozsahu spec (N-2, testy), proto ji přidávám bez čekání; píšu jen pro informaci. Jde do `devDependencies`, do nasazené aplikace se nedostane.
+
+## Čas (jen pro nás)
+
+| Krok | Začátek | Konec | Poznámka |
+|---|---|---|---|
+| 1–2 | 21:43 | | |
