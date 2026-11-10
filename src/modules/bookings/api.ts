@@ -5,9 +5,19 @@ import { recordAudit } from "@/modules/audit";
 import { requireOwner } from "@/modules/auth";
 import { admitSubmission, checkSolution, recordSubmission } from "@/modules/protection";
 import { getActiveService } from "@/modules/services";
-import { type AvailabilitySettings, getAvailabilitySettings, listBlocks } from "@/modules/settings";
+import {
+  type AvailabilitySettings,
+  removeBlock as deleteBlock,
+  getAvailabilitySettings,
+  listBlocks,
+  listStoredBlocks,
+  addBlock as saveBlock,
+} from "@/modules/settings";
 import { fail, ok, type Result } from "@/shared/result";
 import {
+  type AddBlockError,
+  BlockInput,
+  type BlockOutcome,
   type BookingError,
   type OwnerBooking,
   type OwnerOverview,
@@ -23,9 +33,11 @@ import {
   ManualBookingInput,
   type ManualBookingError,
   type ManualSaveOutcome,
+  type OwnerBlock,
   type OwnerBookingDetail,
   OwnerBookingInput,
   type OwnerSaveOutcome,
+  type RemoveBlockError,
   type UpdateError,
 } from "./contracts";
 import {
@@ -38,6 +50,7 @@ import {
   findState,
   insertByOwner,
   insertPending,
+  listCovered,
   listPending,
   listTouching,
   lockBookingWrites,
@@ -56,7 +69,7 @@ import {
 } from "./domain/availability";
 import { addDays, overviewDays } from "./domain/calendar";
 import { normalizePhone, phoneLimitReached } from "./domain/phone";
-import { pragueDate, pragueToUtc } from "./domain/prague-time";
+import { blockRange, pragueDate, pragueToUtc } from "./domain/prague-time";
 
 const DAY_MS = 86_400_000;
 
@@ -409,6 +422,62 @@ export async function createManualBooking(
     return ok({ status: "saved", bookingId: saved.id });
   });
 }
+
+// The owner blocks part of a day or a whole day (spec M-5/AK1, R-14/AK1). A block covering pending or confirmed
+// bookings saves nothing at first: the owner sees them (name, time, phone) and confirms with the fingerprint of this
+// block and these bookings in their versions (T3); any change between the two sendings asks again. The bookings
+// stay as they are. Runs under the availability lock (T1); settings writes the block and its audit (T5).
+export async function addBlock(
+  sessionToken: string | undefined,
+  input: { confirm?: unknown; block: unknown },
+): Promise<Result<BlockOutcome, AddBlockError>> {
+  const owner = await requireOwner(sessionToken);
+  if (!owner.ok) return fail(owner.error);
+  const parsed = BlockInput.safeParse(input.block);
+  if (!parsed.success) return fail("INVALID_INPUT");
+  const range = blockRange(parsed.data);
+  if (typeof range === "string") return fail(range);
+  const { startsAt, endsAt } = range;
+
+  return withTransaction(async (tx): Promise<Result<BlockOutcome, AddBlockError>> => {
+    await lockBookingWrites(tx);
+    const covered = await listCovered(tx, startsAt, endsAt);
+    if (covered.length > 0) {
+      const expected = fingerprint({
+        operation: "addBlock",
+        startsAt: startsAt.toISOString(),
+        endsAt: endsAt.toISOString(),
+        bookings: covered.map(({ id, version }) => [id, version]),
+      });
+      if (input.confirm !== expected) {
+        const affected = covered.map(({ id, startsAt, endsAt, customerName, customerPhone }) => ({ id, startsAt, endsAt, customerName, customerPhone }));
+        return ok({ status: "needs_confirmation", affected, fingerprint: expected });
+      }
+    }
+    const saved = await saveBlock(tx, { startsAt, endsAt });
+    if (!saved.ok) return fail(saved.error);
+    return ok({ status: "saved" });
+  });
+}
+
+// The owner removes a block; its time is offered again (M-5/AK1). Under the availability lock (T1).
+export async function removeBlock(sessionToken: string | undefined, blockId: string): Promise<Result<null, RemoveBlockError>> {
+  const owner = await requireOwner(sessionToken);
+  if (!owner.ok) return fail(owner.error);
+  if (!BookingId.safeParse(blockId).success) return fail("BLOCK_NOT_FOUND");
+  return withTransaction(async (tx) => {
+    await lockBookingWrites(tx);
+    return deleteBlock(tx, blockId);
+  });
+}
+
+// Blocks that have not ended yet, soonest first, for the owner's page of blocks (M-5/AK1).
+export async function ownerBlocks(sessionToken: string | undefined, clock: () => Date = () => new Date()): Promise<Result<OwnerBlock[], "NOT_LOGGED_IN">> {
+  const owner = await requireOwner(sessionToken);
+  if (!owner.ok) return fail(owner.error);
+  return withTransaction((tx) => listStoredBlocks(tx, clock(), NO_END));
+}
+const NO_END = new Date("9999-12-31T00:00:00Z");
 
 const OverviewQuery = z.object({ view: z.enum(["day", "week"]).catch("week"), date: z.iso.date().optional().catch(undefined) });
 

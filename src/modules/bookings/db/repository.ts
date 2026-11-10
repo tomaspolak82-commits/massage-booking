@@ -21,6 +21,23 @@ export function findOccupying(tx: Tx, from: Date, to: Date) {
     .where(and(ne(bookings.status, "cancelled"), lt(bookings.startsAt, to), gt(bookings.endsAt, from)));
 }
 
+// Pending and confirmed bookings a block over [from, to) would cover, soonest first (R-14/AK1): a cancelled one does
+// not count and one ending exactly when the block starts does not touch it. The version goes into the fingerprint.
+export function listCovered(tx: Tx, from: Date, to: Date) {
+  return queries(tx)
+    .select({
+      id: bookings.id,
+      version: bookings.version,
+      startsAt: bookings.startsAt,
+      endsAt: bookings.endsAt,
+      customerName: bookings.customerName,
+      customerPhone: bookings.customerPhone,
+    })
+    .from(bookings)
+    .where(and(ne(bookings.status, "cancelled"), lt(bookings.startsAt, to), gt(bookings.endsAt, from)))
+    .orderBy(asc(bookings.startsAt), asc(bookings.id));
+}
+
 // Future bookings of one phone that occupy time (R-06/AK1): pending or confirmed, starting after `now`, sent through
 // the web; bookings the owner wrote do not count, also after she edits them (R-06/AK5, `source` never changes).
 // Read under the availability lock, so two submissions for one phone cannot both see room for one more (R-06/AK3).

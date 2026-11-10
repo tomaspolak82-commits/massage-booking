@@ -37,6 +37,26 @@ export function findBlocks(tx: Tx, from: Date, to: Date) {
     .orderBy(asc(blocks.startsAt));
 }
 
+// The same with IDs, soonest first, for the owner's page of blocks.
+export function findBlocksWithIds(tx: Tx, from: Date, to: Date) {
+  return queries(tx)
+    .select({ id: blocks.id, startsAt: blocks.startsAt, endsAt: blocks.endsAt })
+    .from(blocks)
+    .where(and(lt(blocks.startsAt, to), gt(blocks.endsAt, from)))
+    .orderBy(asc(blocks.startsAt), asc(blocks.id));
+}
+
+export async function insertBlock(tx: Tx, range: { startsAt: Date; endsAt: Date }) {
+  const [row] = await queries(tx).insert(blocks).values(range).returning({ id: blocks.id });
+  return row;
+}
+
+// Returns the deleted block, or undefined when there was none with this ID.
+export async function deleteBlock(tx: Tx, id: string) {
+  const [row] = await queries(tx).delete(blocks).where(eq(blocks.id, id)).returning({ startsAt: blocks.startsAt, endsAt: blocks.endsAt });
+  return row;
+}
+
 export async function updateDay(tx: Tx, weekday: number, day: { closed: boolean; opensAt: string | null; closesAt: string | null }) {
   await queries(tx).update(weeklySchedule).set(day).where(eq(weeklySchedule.weekday, weekday));
 }

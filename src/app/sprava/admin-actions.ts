@@ -2,7 +2,16 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { cancelBooking, confirmBooking, createManualBooking, type OwnerViolation, updateBooking } from "@/modules/bookings";
+import {
+  type AffectedBooking,
+  addBlock,
+  cancelBooking,
+  confirmBooking,
+  createManualBooking,
+  type OwnerViolation,
+  removeBlock,
+  updateBooking,
+} from "@/modules/bookings";
 import { createService, deleteService, setServiceActive, updateService } from "@/modules/services";
 import { checkSchedule, type ScheduleDayError, saveContact, saveRules, saveSchedule } from "@/modules/settings";
 import { type LogOperation, logError } from "@/shared/log";
@@ -22,10 +31,11 @@ export type AdminFormState =
   | { status: "idle" }
   | { status: "saved" }
   | { status: "error"; code: AdminErrorCode; values: Record<string, string>; days?: DayErrors }
-  // A change that breaks a rule the owner may break: nothing is saved yet, the form asks (R-07/AK1, plan phase 6, T3).
-  | { status: "confirm"; violations: OwnerViolation[]; fingerprint: string; values: Record<string, string> };
+  // A change that breaks a rule the owner may break, or a block over bookings: nothing is saved yet, the form asks
+  // (R-07/AK1, R-14/AK1, plan phase 6, T3).
+  | { status: "confirm"; violations: OwnerViolation[]; affected?: AffectedBooking[]; fingerprint: string; values: Record<string, string> };
 
-type Confirmation = { violations: OwnerViolation[]; fingerprint: string };
+type Confirmation = { violations: OwnerViolation[]; affected?: AffectedBooking[]; fingerprint: string };
 type Outcome = { ok: true; confirm?: Confirmation } | { ok: false; error: AdminErrorCode; days?: DayErrors };
 
 // Fields as sent; React's own hidden fields (names starting with "$") are left out.
@@ -190,4 +200,29 @@ export async function createManualBookingAction(_previous: AdminFormState, form:
   });
   if (state.status === "saved" && saved.bookingId) redirect(`/sprava/rezervace/${saved.bookingId}`);
   return state;
+}
+
+// Blocks (spec M-5/AK1, R-14/AK1). "Celý den" is a checkbox: the times are sent only for part of a day.
+export async function addBlockAction(_previous: AdminFormState, form: FormData): Promise<AdminFormState> {
+  const wholeDay = form.get("wholeDay") === "on";
+  const block = wholeDay
+    ? { date: text(form, "date"), wholeDay }
+    : { date: text(form, "date"), wholeDay, from: text(form, "from"), to: text(form, "to") };
+  return run("bookings.manage", "/sprava", form, async (token): Promise<Outcome> => {
+    const result = await addBlock(token, { confirm: form.get("confirm") ?? undefined, block });
+    bookingPages();
+    if (!result.ok) return result;
+    if (result.data.status === "needs_confirmation") {
+      return { ok: true, confirm: { violations: [], affected: result.data.affected, fingerprint: result.data.fingerprint } };
+    }
+    return { ok: true };
+  });
+}
+
+export async function removeBlockAction(_previous: AdminFormState, form: FormData): Promise<AdminFormState> {
+  return run("bookings.manage", "/sprava", form, async (token) => {
+    const result = await removeBlock(token, text(form, "blockId"));
+    bookingPages();
+    return result;
+  });
 }

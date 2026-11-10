@@ -14,6 +14,9 @@ export function AdminNav() {
           <Link href="/sprava/rezervace/nova">{t.newBooking}</Link>
         </li>
         <li>
+          <Link href="/sprava/blokace">{t.blocks}</Link>
+        </li>
+        <li>
           <Link href="/sprava/sluzby">{t.services}</Link>
         </li>
         <li>

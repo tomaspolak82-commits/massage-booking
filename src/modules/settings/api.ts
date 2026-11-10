@@ -1,11 +1,12 @@
 import "server-only";
 import type { Tx } from "@/db/transaction";
-import { recordChange } from "@/modules/audit";
+import { recordAudit, recordChange } from "@/modules/audit";
 import { requireOwner } from "@/modules/auth";
 import { fail, ok, type Result } from "@/shared/result";
 import {
   type AvailabilitySettings,
   type Block,
+  type BlockError,
   ContactInput,
   type DayHours,
   type OwnerSettings,
@@ -13,12 +14,16 @@ import {
   ScheduleInput,
   type ScheduleProblem,
   type SettingsError,
+  type StoredBlock,
 } from "./contracts";
 import {
+  deleteBlock,
   findBlocks,
+  findBlocksWithIds,
   findContactPhone,
   findRules,
   findSchedule,
+  insertBlock,
   lockSettingsWrites,
   updateContactPhone,
   updateDay,
@@ -47,6 +52,41 @@ export async function getAvailabilitySettings(tx: Tx): Promise<Result<Availabili
 // Blocks overlapping [from, to), read inside the caller's transaction (spec R-01).
 export async function listBlocks(tx: Tx, from: Date, to: Date): Promise<Result<Block[], never>> {
   return ok(await findBlocks(tx, from, to));
+}
+
+// The same with IDs, for the owner's page of blocks (bookings.ownerBlocks, M-5/AK1).
+export async function listStoredBlocks(tx: Tx, from: Date, to: Date): Promise<Result<StoredBlock[], never>> {
+  return ok(await findBlocksWithIds(tx, from, to));
+}
+
+// A new block, written inside the caller's transaction (bookings.addBlock, plan phase 6, T5), which has taken the
+// availability lock and warned about the bookings it covers (R-14). The audit entry is written with it (M-5/AK1).
+export async function addBlock(tx: Tx, range: { startsAt: Date; endsAt: Date }): Promise<Result<{ id: string }, BlockError>> {
+  if (range.endsAt.getTime() <= range.startsAt.getTime()) return fail("BLOCK_ENDS_BEFORE_START");
+  const saved = await insertBlock(tx, range);
+  if (!saved) throw new Error("block was not inserted");
+  await recordAudit(tx, {
+    action: "block.created",
+    actor: "owner",
+    entityId: saved.id,
+    before: null,
+    after: { startsAt: range.startsAt.toISOString(), endsAt: range.endsAt.toISOString() },
+  });
+  return ok(saved);
+}
+
+// Removes a block inside the caller's transaction (bookings.removeBlock); its time is offered again (M-5/AK1).
+export async function removeBlock(tx: Tx, id: string): Promise<Result<null, "BLOCK_NOT_FOUND">> {
+  const removed = await deleteBlock(tx, id);
+  if (!removed) return fail("BLOCK_NOT_FOUND");
+  await recordAudit(tx, {
+    action: "block.removed",
+    actor: "owner",
+    entityId: id,
+    before: { startsAt: removed.startsAt.toISOString(), endsAt: removed.endsAt.toISOString() },
+    after: null,
+  });
+  return ok(null);
 }
 
 // Phone number for clients (spec F-6/AK2, M-8/AK4). The migration inserts the single row.

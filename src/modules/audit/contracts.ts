@@ -11,7 +11,9 @@ type AuditAction =
   | "service.deleted"
   | "schedule.updated"
   | "rules.updated"
-  | "contact.updated";
+  | "contact.updated"
+  | "block.created"
+  | "block.removed";
 type AuditActor = "client" | "owner";
 
 export type AuditEntry = {

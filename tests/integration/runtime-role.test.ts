@@ -45,6 +45,8 @@ describe("restricted application role massage_runtime", () => {
       values ('Role test', 'Role test.', 30, 100) returning id), u as (update services set price_czk = 200 where id in (select id from s) returning id)
       delete from services where id in (select id from u)`],
     ["delete old login attempts", "delete from login_attempts where attempted_at < now() - interval '1 year'"],
+    // Plan phase 6, T5 (spec M-5/AK1): the owner adds and removes blocks.
+    ["add and remove a block", "with b as (insert into blocks (starts_at, ends_at) values (now(), now() + interval '1 hour') returning id) delete from blocks where id in (select id from b)"],
   ])("may %s", async (_, statement) => {
     await expect(asRuntime(statement)).resolves.toBeDefined();
   });
@@ -59,7 +61,7 @@ describe("restricted application role massage_runtime", () => {
     ["add a schedule row", "insert into weekly_schedule (weekday) values (8)"],
     ["delete the booking rules", "delete from booking_rules"],
     ["delete the contact", "delete from contact"],
-    ["add a block", "insert into blocks (starts_at, ends_at) values (now(), now() + interval '1 hour')"],
+    ["change a block", "update blocks set ends_at = ends_at"],
     ["change the owner password", "update owner set password_hash = 'x'"],
     ["read the migration history", "select * from drizzle.__drizzle_migrations"],
   ])("may not %s", async (_, statement) => {

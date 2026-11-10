@@ -6,13 +6,16 @@ import { getDb } from "@/db/client";
 import { login, logout, requireOwner } from "@/modules/auth";
 import * as bookingsModule from "@/modules/bookings";
 import {
+  addBlock,
   bookingDetail,
   bookingOptions,
   cancelBooking,
   confirmBooking,
   createBooking,
   createManualBooking,
+  ownerBlocks,
   ownerOverview,
+  removeBlock,
   updateBooking,
 } from "@/modules/bookings";
 import { hashPassword, passwordProblem, setOwnerPassword } from "../../scripts/owner-set-password.mjs";
@@ -46,8 +49,10 @@ async function newBooking(time = "11:00"): Promise<string> {
 }
 
 beforeEach(async () => {
-  // This file books only on 2026-11-12 (one booking per test); other test files use other days.
+  // This file books only on 2026-11-12 (one booking per test); other test files use other days. Its blocks lie on
+  // that day too, or on the days of a clock change, which the block tests remove again at once.
   await getDb().execute(sql`delete from bookings where starts_at >= '2026-11-12' and starts_at < '2026-11-13'`);
+  await getDb().execute(sql`delete from blocks where starts_at < '2026-11-13' and ends_at > '2026-11-12'`);
   await getDb().execute(sql`delete from login_attempts`);
   await setOwnerPassword(pool, PASSWORD);
 });
@@ -208,6 +213,9 @@ describe("owner operations", () => {
     cancelBooking: "owner changes an existing booking",
     updateBooking: "owner changes an existing booking",
     createManualBooking: "owner creates a new booking (Z-2/AK1)",
+    addBlock: "owner adds a block (Z-2/AK1)",
+    removeBlock: "owner removes a block (Z-2/AK1)",
+    ownerBlocks: "owner reads (Z-2/AK1)",
   } as const;
   const CHANGES_EXISTING = {
     confirmBooking: (token: string | undefined, id: string) => bookingsModule.confirmBooking(token, id),
@@ -810,5 +818,135 @@ describe("the owner's own booking", () => {
     expect(await write(token, fieldsFor({ date: "2027-03-28", time: "02:30" }))).toEqual({ ok: false, error: "TIME_NOT_OFFERED" });
     expect(await write(token, fieldsFor({ date: "2026-10-25", time: "02:30" }), "anything")).toEqual({ ok: false, error: "TIME_NOT_OFFERED" });
     expect(await rows(sql`select 1 from bookings where customer_name = 'Ruční Klient'`)).toEqual([]);
+  });
+});
+
+describe("blocks", () => {
+  const part = (from: string, to: string, date = "2026-11-12") => ({ date, wholeDay: false, from, to });
+  const block = (token: string | undefined, input: unknown, confirm?: string) => addBlock(token, { confirm, block: input });
+  const blocksOnTheDay = () =>
+    rows(sql`select id, to_char(starts_at at time zone 'Europe/Prague', 'HH24:MI') as "from", to_char(ends_at at time zone 'Europe/Prague', 'HH24:MI') as "to"
+      from blocks where starts_at < '2026-11-13' and ends_at > '2026-11-12' order by starts_at, id`);
+  const offered = async () => {
+    const result = await bookingOptions(SERVICE_ID, "studio", "2026-11-12", NOW);
+    if (!result.ok) throw new Error(result.error);
+    return result.data.times;
+  };
+  const saved = { ok: true, data: { status: "saved" } };
+
+  test("M-5/AK1 a blocked part of a day is not offered and refuses a booking; removed, it is offered again; both write the audit", async () => {
+    const token = await signIn();
+    expect(await offered()).toContain("14:00");
+    expect(await block(token, part("14:00", "15:00"))).toEqual(saved);
+    const [stored] = await blocksOnTheDay();
+    expect(stored).toMatchObject({ from: "14:00", to: "15:00" });
+    const id = String(stored.id);
+
+    const times = await offered();
+    for (const time of ["13:30", "14:00", "14:30"]) expect(times).not.toContain(time);
+    expect(times).toContain("15:00");
+    const refused = await createBooking(
+      { serviceId: SERVICE_ID, location: "studio", date: "2026-11-12", time: "14:00", name: "Test Klient", phone: randomPhone(), formToken: randomUUID() },
+      () => NOW,
+      await bookingGuard(),
+    );
+    expect(refused).toEqual({ ok: false, error: "SLOT_TAKEN" });
+    const listed = await ownerBlocks(token, () => NOW);
+    expect(listed.ok && listed.data).toContainEqual({ id, startsAt: new Date("2026-11-12T13:00:00Z"), endsAt: new Date("2026-11-12T14:00:00Z") });
+
+    expect(await removeBlock(token, id)).toEqual({ ok: true, data: null });
+    expect(await blocksOnTheDay()).toEqual([]);
+    expect(await offered()).toContain("14:00");
+    expect(await rows(sql`select action, actor, before, after from audit_log where entity_id = ${id} order by id`)).toEqual([
+      { action: "block.created", actor: "owner", before: null, after: { startsAt: "2026-11-12T13:00:00.000Z", endsAt: "2026-11-12T14:00:00.000Z" } },
+      { action: "block.removed", actor: "owner", before: { startsAt: "2026-11-12T13:00:00.000Z", endsAt: "2026-11-12T14:00:00.000Z" }, after: null },
+    ]);
+    expect(await removeBlock(token, id)).toEqual({ ok: false, error: "BLOCK_NOT_FOUND" });
+  });
+
+  test("M-5/AK1 a whole day is blocked midnight to midnight in Prague, also on the days of a clock change (23 and 25 hours)", async () => {
+    const token = await signIn();
+    expect(await block(token, { date: "2026-11-12", wholeDay: true })).toEqual(saved);
+    expect(await blocksOnTheDay()).toMatchObject([{ from: "00:00", to: "00:00" }]);
+    expect(await offered()).toEqual([]);
+
+    for (const [date, hours] of [["2027-03-28", 23], ["2026-10-25", 25]] as const) {
+      expect(await block(token, { date, wholeDay: true })).toEqual(saved);
+      const [row] = await rows(sql`select id, (extract(epoch from ends_at - starts_at) / 3600)::int as hours,
+          to_char(starts_at at time zone 'Europe/Prague', 'YYYY-MM-DD HH24:MI') as "from", to_char(ends_at at time zone 'Europe/Prague', 'YYYY-MM-DD HH24:MI') as "to"
+        from blocks where starts_at = (${date}::date)::timestamp at time zone 'Europe/Prague'`);
+      expect(row, date).toMatchObject({ hours, from: `${date} 00:00` });
+      expect((await removeBlock(token, String(row.id))).ok, date).toBe(true);
+    }
+  });
+
+  test("M-5/AK2 a block ending before or when it starts is refused, also directly in the database; blocks may overlap each other", async () => {
+    const token = await signIn();
+    expect(await block(token, part("15:00", "14:00"))).toEqual({ ok: false, error: "BLOCK_ENDS_BEFORE_START" });
+    expect(await block(token, part("15:00", "15:00"))).toEqual({ ok: false, error: "BLOCK_ENDS_BEFORE_START" });
+    await expect(getDb().execute(sql`insert into blocks (starts_at, ends_at) values ('2026-11-12 15:00+01', '2026-11-12 15:00+01')`)).rejects.toMatchObject({
+      cause: { code: "23514" },
+    });
+    expect(await blocksOnTheDay()).toEqual([]);
+
+    expect(await block(token, part("14:00", "16:00"))).toEqual(saved);
+    expect(await block(token, part("15:00", "17:00"))).toEqual(saved);
+    expect(await blocksOnTheDay()).toMatchObject([{ from: "14:00", to: "16:00" }, { from: "15:00", to: "17:00" }]);
+  });
+
+  test("M-5/AK1 wrong input, a time that does not exist once and a missing login change nothing", async () => {
+    const token = await signIn();
+    for (const input of [{ date: "2026-11-12" }, part("14:03", "15:00"), part("14:00", ""), { date: "12.11.2026", wholeDay: true }, null]) {
+      expect(await block(token, input), JSON.stringify(input)).toEqual({ ok: false, error: "INVALID_INPUT" });
+    }
+    expect(await block(token, part("02:30", "04:00", "2027-03-28"))).toEqual({ ok: false, error: "TIME_NOT_OFFERED" });
+    expect(await block(token, part("01:00", "02:30", "2026-10-25"))).toEqual({ ok: false, error: "TIME_NOT_OFFERED" });
+    expect(await removeBlock(token, "not-an-id")).toEqual({ ok: false, error: "BLOCK_NOT_FOUND" });
+
+    const [stored] = await rows(sql`insert into blocks (starts_at, ends_at) values ('2026-11-12 14:00+01', '2026-11-12 15:00+01') returning id`);
+    for (const missing of [undefined, "", "made-up-token"]) {
+      expect(await block(missing, part("09:00", "10:00"))).toEqual({ ok: false, error: "NOT_LOGGED_IN" });
+      expect(await removeBlock(missing, String(stored.id))).toEqual({ ok: false, error: "NOT_LOGGED_IN" });
+      expect(await ownerBlocks(missing)).toEqual({ ok: false, error: "NOT_LOGGED_IN" });
+    }
+    expect(await blocksOnTheDay()).toEqual([{ id: stored.id, from: "14:00", to: "15:00" }]);
+  });
+
+  test("R-14/AK1 a block over pending and confirmed bookings lists them and saves only after the confirmation; the bookings stay", async () => {
+    const token = await signIn();
+    const touching = await newBooking("09:00"); // ends 10:00, exactly when the block starts: not covered
+    const pending = await newBooking("11:00");
+    const confirmed = await newBooking("13:00");
+    const cancelled = await newBooking("15:00");
+    await confirmBooking(token, confirmed);
+    await cancelBooking(token, { bookingId: cancelled, version: 1, cancelledBy: "client" });
+    const states = () => rows(sql`select id, status, version from bookings where id in (${touching}, ${pending}, ${confirmed}, ${cancelled}) order by starts_at`);
+    const before = await states();
+
+    const asked = await block(token, part("10:00", "16:30"));
+    if (!asked.ok || asked.data.status !== "needs_confirmation") throw new Error(JSON.stringify(asked));
+    const phones = await rows(sql`select id, customer_phone from bookings where id in (${pending}, ${confirmed}) order by starts_at`);
+    expect(asked.data.affected).toEqual([
+      { id: pending, startsAt: new Date("2026-11-12T10:00:00Z"), endsAt: new Date("2026-11-12T11:00:00Z"), customerName: "Test Klient", customerPhone: phones[0].customer_phone },
+      { id: confirmed, startsAt: new Date("2026-11-12T12:00:00Z"), endsAt: new Date("2026-11-12T13:00:00Z"), customerName: "Test Klient", customerPhone: phones[1].customer_phone },
+    ]);
+    expect(await blocksOnTheDay()).toEqual([]);
+
+    // Another block, a forged fingerprint, or a booking changed meanwhile: asked again, nothing saved.
+    for (const [input, confirm] of [[part("10:00", "16:00"), asked.data.fingerprint], [part("10:00", "16:30"), "forged"]] as const) {
+      const again = await block(token, input, confirm);
+      expect(again.ok && again.data.status, JSON.stringify(input)).toBe("needs_confirmation");
+    }
+    await confirmBooking(token, pending);
+    const changed = await block(token, part("10:00", "16:30"), asked.data.fingerprint);
+    if (!changed.ok || changed.data.status !== "needs_confirmation") throw new Error(JSON.stringify(changed));
+    expect(await blocksOnTheDay()).toEqual([]);
+
+    expect(await block(token, part("10:00", "16:30"), changed.data.fingerprint)).toEqual(saved);
+    expect(await blocksOnTheDay()).toMatchObject([{ from: "10:00", to: "16:30" }]);
+    expect(await states()).toEqual(before.map((row) => (row.id === pending ? { ...row, status: "confirmed", version: 2 } : row)));
+
+    // A block covering no booking (cancelled ones do not count) is saved without asking.
+    expect(await block(token, part("15:00", "16:00"))).toEqual(saved);
   });
 });

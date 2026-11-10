@@ -92,6 +92,29 @@ export const OwnerBookingInput = CreateBookingInput.omit({ formToken: true }).ex
   time: z.string().regex(/^([01]\d|2[0-3]):[0-5][05]$/),
 });
 
+// A block from the owner's page (spec M-5/AK1): a whole day, or from and to on one day, times on 5 minutes.
+const FiveMinutes = z.string().regex(/^([01]\d|2[0-3]):[0-5][05]$/);
+export const BlockInput = z.discriminatedUnion("wholeDay", [
+  z.object({ date: z.iso.date(), wholeDay: z.literal(true) }),
+  z.object({ date: z.iso.date(), wholeDay: z.literal(false), from: FiveMinutes, to: FiveMinutes }),
+]);
+
+// A pending or confirmed booking a new block covers (R-14/AK1): the owner sees name, time and phone.
+export type AffectedBooking = { id: string; startsAt: Date; endsAt: Date; customerName: string; customerPhone: string };
+
+export type BlockOutcome = { status: "saved" } | { status: "needs_confirmation"; affected: AffectedBooking[]; fingerprint: string };
+
+export type AddBlockError =
+  | "NOT_LOGGED_IN"
+  | "INVALID_INPUT"
+  | "TIME_NOT_OFFERED" // a time skipped or repeated on a day of a clock change (R-16/AK4)
+  | "BLOCK_ENDS_BEFORE_START"; // M-5/AK2
+
+export type RemoveBlockError = "NOT_LOGGED_IN" | "BLOCK_NOT_FOUND";
+
+// A block on the owner's page: what it covers, to show and to remove it (M-5/AK1).
+export type OwnerBlock = { id: string; startsAt: Date; endsAt: Date };
+
 // The owner's own booking (M-4/AK1): the edit's fields plus a form token, so sending the form twice saves one booking.
 export const ManualBookingInput = OwnerBookingInput.extend({ formToken: z.uuid() });
 

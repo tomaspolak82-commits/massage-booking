@@ -21,6 +21,12 @@ export type AvailabilitySettings = { schedule: WeeklySchedule; rules: BookingRul
 
 export type Block = { startsAt: Date; endsAt: Date };
 
+// A block with its ID, for the owner's page that removes it (M-5/AK1).
+export type StoredBlock = Block & { id: string };
+
+// A block must end after it starts (spec M-5/AK2); the database checks the same (blocks_ends_after_start).
+export type BlockError = "BLOCK_ENDS_BEFORE_START";
+
 // One day as the owner sees it: a closed day keeps its last times, if it had any (spec M-8/AK6).
 type OwnerDay = { closed: boolean; opensAt: string | null; closesAt: string | null };
 

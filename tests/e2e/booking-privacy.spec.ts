@@ -5,7 +5,7 @@ import pg from "pg";
 // R-12: the client's page (HTML with the data for the browser) and the answer to a sent form contain nothing
 // of somebody else's booking: no name, phone, address, note, service or booked time (plan phase 5, T9).
 // Writes data: runs only against the local app started by Playwright with the TEST database (spec R-20).
-// Blocked times do not exist yet (phase 6); they get their own case then.
+// Blocked times (phase 6) have their own case: the times they cover are not on the page, not even hidden.
 
 try {
   process.loadEnvFile(".env.local");
@@ -119,4 +119,25 @@ test("R-12/AK2 a fully booked day says only that there is no free time, without 
   await expect(times(page)).toHaveCount(0);
   const body = (await response?.text()) ?? "";
   for (const secret of [...secretsOf(morning), ...secretsOf(afternoon)]) expect(body, secret).not.toContain(secret);
+});
+
+test("R-12/AK1 the offer of a day with a block contains neither its times nor the times it covers, at both places", async ({ page }) => {
+  const [, , , day] = await lateWorkdays(page);
+  // 10:05 to 11:05 is off the 30-minute grid, so neither time can be an offered time of the day.
+  const { rows } = await pool.query(
+    `insert into blocks (starts_at, ends_at)
+     values (($1 || ' 10:05 Europe/Prague')::timestamptz, ($1 || ' 11:05 Europe/Prague')::timestamptz) returning id`,
+    [day],
+  );
+  try {
+    for (const place of ["studio", "client_home"]) {
+      const response = await page.goto(`/?misto=${place}&den=${day}`);
+      await expect(times(page).first(), place).toBeVisible();
+      for (const covered of ["10:00", "10:30", "11:00"]) await expect(page.getByRole("radio", { name: covered }), `${place}: ${covered}`).toHaveCount(0);
+      const body = (await response?.text()) ?? "";
+      for (const secret of ["10:05", "11:05"]) expect(body, `${place}: ${secret}`).not.toContain(secret);
+    }
+  } finally {
+    await pool.query("delete from blocks where id = $1", [rows[0].id]);
+  }
 });

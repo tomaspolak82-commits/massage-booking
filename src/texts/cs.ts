@@ -46,7 +46,7 @@ export const texts = {
     empty: "Zatím žádné rezervace.",
     columns: { when: "Termín", service: "Služba", name: "Jméno", phone: "Telefon", status: "Stav", action: "Akce" },
     confirm: "Potvrdit",
-    nav: { label: "Správa", bookings: "Rezervace", newBooking: "Zapsat rezervaci", services: "Služby", settings: "Nastavení" },
+    nav: { label: "Správa", bookings: "Rezervace", newBooking: "Zapsat rezervaci", blocks: "Blokace", services: "Služby", settings: "Nastavení" },
     // Owner's overview (spec M-1, M-2/AK3).
     pendingHeading: "Čeká na potvrzení",
     noPending: "Žádná rezervace nečeká na potvrzení.",
@@ -101,6 +101,24 @@ export const texts = {
       intro: "Rezervace, kterou jste s klientem domluvila, třeba po telefonu. Uloží se rovnou jako potvrzená.",
       save: "Zapsat rezervaci",
       warningHeading: "Rezervace porušuje pravidla, která klient přes web porušit nemůže:",
+    },
+    // Blocked times (spec M-5, R-14).
+    blocks: {
+      heading: "Blokace",
+      intro: "Čas, kdy nepracujete. Klientům se nenabídne.",
+      newHeading: "Zablokovat čas",
+      date: "Den",
+      wholeDay: "Celý den",
+      from: "Od (po 5 minutách)",
+      to: "Do (po 5 minutách)",
+      timesHint: "U celého dne čas nevyplňujte.",
+      save: "Zablokovat",
+      warningHeading: "Blokace zasahuje do těchto rezervací:",
+      warningHint: "Zablokovat můžete i tak. Rezervace zůstanou, jak jsou; klientům se ozvěte sama.",
+      saveAnyway: "Přesto zablokovat",
+      listHeading: "Naplánované blokace",
+      empty: "Žádné blokace.",
+      remove: "Odstranit",
     },
   },
   services: {
@@ -174,6 +192,9 @@ export const texts = {
     SLOT_TAKEN: "V tomto čase už je jiná rezervace nebo blokace. Překrývat se nesmí ani po potvrzení.",
     TIME_NOT_OFFERED: "Tento čas v den změny času v Praze neexistuje nebo nastane dvakrát. Vyberte prosím jiný.",
     OUTSIDE_HOURS: "Čas musí být během dne, od 00:00 do 23:55.",
+    // Blocks (spec M-5); codes of the bookings module.
+    BLOCK_ENDS_BEFORE_START: "Blokace musí končit později, než začíná.",
+    BLOCK_NOT_FOUND: "Blokace už neexistuje.",
   },
   // Rules the owner may break after a warning (spec R-07/AK1); codes of the bookings module (OwnerViolation).
   violations: {

@@ -306,6 +306,47 @@ test("M-4/AK1 R-07/AK1 the owner writes a booking on a closed day: it asks first
   expect(await stored()).toEqual([{ status: "confirmed", source: "owner", customer_phone: phone.stored, note: "Domluveno po telefonu" }]);
 });
 
+test("M-5/AK1 R-14/AK1 a block over a booking lists it, saves after Přesto zablokovat, keeps the booking and can be removed", async ({ page }) => {
+  const name = uniqueName();
+  const chosen = await fillBooking(page, name);
+  await page.getByRole("button", { name: "Odeslat rezervaci" }).click();
+  await expect(page.getByTestId("confirmation")).toBeVisible();
+  const [hours, minutes] = chosen.time.split(":").map(Number);
+  const end = `${String(hours + 1).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+  const blocksOfTheBooking = async () =>
+    (await pool.query("select id from blocks where starts_at = ($1 || ' ' || $2 || ' Europe/Prague')::timestamptz", [chosen.day, chosen.time])).rows;
+
+  try {
+    await logIn(page);
+    await page.getByRole("navigation", { name: "Správa" }).getByRole("link", { name: "Blokace" }).click();
+    const form = page.getByRole("form", { name: "Zablokovat čas" });
+    await form.getByLabel("Den", { exact: true }).fill(chosen.day);
+    await form.getByLabel("Od (po 5 minutách)").fill(chosen.time);
+    await form.getByLabel("Do (po 5 minutách)").fill(end);
+    await form.getByRole("button", { name: "Zablokovat", exact: true }).click();
+
+    const warning = form.getByRole("alert").filter({ hasText: "zasahuje do těchto rezervací" });
+    await expect(warning).toContainText(name);
+    await expect(warning).toContainText(chosen.phone.stored);
+    expect(await blocksOfTheBooking()).toEqual([]);
+
+    await form.getByRole("button", { name: "Přesto zablokovat" }).click();
+    await expect(form.getByRole("status")).toContainText("Uloženo.");
+    expect(await blocksOfTheBooking()).toHaveLength(1);
+    expect(await bookingsNamed(name)).toEqual([{ status: "pending" }]);
+
+    const row = page.getByTestId("block-row").filter({ hasText: `${chosen.time}–${end}` });
+    await expect(row).toHaveCount(1);
+    await row.getByRole("button", { name: /^Odstranit/ }).click();
+    await expect(row).toHaveCount(0);
+    expect(await blocksOfTheBooking()).toEqual([]);
+  } finally {
+    await pool.query("delete from blocks where starts_at = ($1 || ' ' || $2 || ' Europe/Prague')::timestamptz", [chosen.day, chosen.time]);
+    // Its booking would take a free time of the first open day, which the later tests of this file need.
+    await pool.query("delete from bookings where customer_name = $1", [name]);
+  }
+});
+
 test("F-3/AK1 R-01/AK1 the client sees only free times of the chosen day; a booked time disappears", async ({ page }) => {
   const chosen = await fillBooking(page, uniqueName());
   await expect(page.getByLabel("Den")).toHaveValue(chosen.day);
