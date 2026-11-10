@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fáze 7: Kartotéka</title>
+<style>
+  :root {
+    --bg: #ffffff; --ink: #1a1a1a; --muted: #595959; --line: #b0b0b0;
+    --work-bg: #ececec; --work-bd: #8a8a7e;
+    --check-bg: #d3f1ee; --check-bd: #259d92;
+    --wait-bg: #ffe1c4; --wait-bd: #cc7830;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 16px; background: var(--bg); color: var(--ink);
+         font: 18px/1.5 system-ui, "Segoe UI", Arial, sans-serif; }
+  main { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 28px; padding: 0; list-style: none; }
+  .legend li { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+  .sw { width: 22px; height: 22px; border-radius: 6px; border: 2px solid; }
+  .phase { display: grid; grid-template-columns: 260px 1fr; gap: 20px; align-items: start; }
+  .box { border: 2px solid; border-radius: 10px; padding: 12px 14px; font-weight: 700; }
+  .box small { display: block; font-weight: 700; margin-top: 4px; }
+  .work  { background: var(--work-bg);  border-color: var(--work-bd); }
+  .check { background: var(--check-bg); border-color: var(--check-bd); }
+  .wait  { background: var(--wait-bg);  border-color: var(--wait-bd); }
+  .desc { margin: 0; padding: 8px 0 0 18px; color: var(--muted); }
+  .arrow { width: 260px; text-align: center; color: var(--line); font-size: 26px; line-height: 1; padding: 6px 0; }
+  @media (max-width: 640px) {
+    .phase { grid-template-columns: 1fr; gap: 6px; }
+    .desc { padding-top: 0; }
+    .arrow { width: 100%; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">Název plánu</h1>
+  <p class="sub" id="subtitle">Krátký popis cíle plánu.</p>
+  <ul class="legend">
+    <li><span class="sw work" style="border-color:var(--work-bd)"></span>Moje práce (Claude)</li>
+    <li><span class="sw check" style="border-color:var(--check-bd)"></span>Ověřování (testy, build, zdroje)</li>
+    <li><span class="sw wait" style="border-color:var(--wait-bd)"></span>Čeká na tebe</li>
+  </ul>
+  <div id="phases"></div>
+</main>
+<script>
+  // Fill in only this list for each new plan. type: "work" | "check" | "wait"
+  const plan = {
+    title: "Fáze 7: Kartotéka a poznámky",
+    subtitle: "Majitelka má seznam klientů a kartu s kontakty, historií rezervací a soukromými poznámkami. Při potvrzení rezervaci přiřadí ke klientovi. Audit jde filtrovat podle klienta.",
+    phases: [
+      { name: "Rozhodnutí a kritéria", type: "wait", lines: [
+        "Otázky 84–89 (push, přiřazení při potvrzení, poznámky, rozsah).",
+        "Druhý názor Codexu, kritéria do spec.md."
+      ] },
+      { name: "Dokumentace", type: "check", lines: [
+        "PostgreSQL: hledání bez diakritiky.",
+        "Modul Klienti do pravidel architektury."
+      ] },
+      { name: "Modul a databáze", type: "work", lines: [
+        "Tabulky klientů a poznámek, vazba rezervace na klienta, práva."
+      ] },
+      { name: "Potvrzení s klientem", type: "work", lines: [
+        "Výběr klienta v liště, detailu a ručním zápisu.",
+        "Nikdy samo podle telefonu."
+      ] },
+      { name: "Seznam a karta", type: "work", lines: [
+        "Hledání, kontakty, historie rezervací, poznámky."
+      ] },
+      { name: "Filtr auditu", type: "work", lines: [
+        "Záznamy karty, poznámek a rezervací klienta."
+      ] },
+      { name: "Testy a kontrola", type: "check", lines: [
+        "Playwright, kontrola požadavků fáze 7, vložené chyby."
+      ] },
+      { name: "Review Codexem", type: "check", lines: [
+        "Hranice modulů, osobní údaje v auditu."
+      ] },
+      { name: "Databáze na internetu", type: "wait", lines: [
+        "Spustíš migraci databáze na Neonu."
+      ] },
+      { name: "Push a nasazení", type: "wait", lines: [
+        "Push na tvoje „push“, CI zelené, Vercel nasadí."
+      ] },
+      { name: "Ověření na internetu", type: "wait", lines: [
+        "Projdeš kartotéku na webu."
+      ] },
+      { name: "Schválení fáze", type: "wait", lines: [
+        "Tvoje OK → „Uzavřené fáze: 1–7.“"
+      ] }
+    ]
+  };
+
+  document.getElementById("title").textContent = plan.title;
+  document.getElementById("subtitle").textContent = plan.subtitle;
+  document.title = plan.title;
+  const root = document.getElementById("phases");
+  plan.phases.forEach((p, i) => {
+    if (i > 0) {
+      const a = document.createElement("div");
+      a.className = "arrow"; a.textContent = "↓"; a.setAttribute("aria-hidden", "true");
+      root.appendChild(a);
+    }
+    const row = document.createElement("section");
+    row.className = "phase";
+    const box = document.createElement("div");
+    box.className = "box " + p.type;
+    box.textContent = (i + 1) + ". " + p.name;
+    if (p.type === "wait") {
+      const s = document.createElement("small"); s.textContent = "Čeká na tebe"; box.appendChild(s);
+    }
+    const ul = document.createElement("ul");
+    ul.className = "desc";
+    p.lines.forEach(t => { const li = document.createElement("li"); li.textContent = t; ul.appendChild(li); });
+    row.append(box, ul);
+    root.appendChild(row);
+  });
+</script>
+</body>
+</html>
