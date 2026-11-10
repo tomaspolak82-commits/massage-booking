@@ -65,7 +65,9 @@ export function changeLines(entry: Pick<StoredAuditEntry, "before" | "after">, c
     const label = isField(key) ? t.fields[key] : key;
     const field = isField(key) ? key : null;
     const value = (values: Record<string, string>) => (field ? shown(field, values[key], clientNames) : (values[key] ?? t.blank));
-    if (entry.before && entry.after) lines.push(`${label}: ${value(before)} → ${value(after)}`);
+    // A value kept on both sides only names the thing (the date of an edited note): shown once, without an arrow.
+    if (entry.before && entry.after && before[key] === after[key]) lines.push(`${label}: ${value(after)}`);
+    else if (entry.before && entry.after) lines.push(`${label}: ${value(before)} → ${value(after)}`);
     else lines.push(`${label}: ${value(entry.after ? after : before)}`);
   }
   return lines;

@@ -746,6 +746,9 @@ test("M-6/AK3 M-6/AK4 M-6/AK5 L-3/AK2 from the list the owner opens a card, sees
     await expect(rows.nth(0)).toContainText("datum masáže: středa 26. 3. 2031");
     await expect(rows.nth(1)).toContainText(`Poznámka změněna (${name})`);
     await expect(rows.nth(1)).toContainText("Změněno (hodnoty se neukládají): text poznámky");
+    // The date did not change: shown once, without an arrow (manual check in production, phase 7).
+    await expect(rows.nth(1)).toContainText("datum masáže: středa 26. 3. 2031");
+    await expect(rows.nth(1)).not.toContainText("→");
     await expect(rows.nth(3)).toContainText(`Karta klienta upravena (${name})`);
     await expect(rows.nth(3)).toContainText("Změněno (hodnoty se neukládají): adresa");
     await expect(page.getByRole("table")).not.toContainText(/záda|Lidická|noteId/);
