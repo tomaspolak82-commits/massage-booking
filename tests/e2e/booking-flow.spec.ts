@@ -817,3 +817,21 @@ test("M-6/AK6 a client changed meanwhile: the old form of the detail assigns not
     await pool.query("delete from clients where id = any($1)", [[firstId, secondId]]);
   }
 });
+
+test("M-3/AK8 a booking changed meanwhile: the old edit form saves nothing and then shows the booking as it is now", async ({ page }) => {
+  const booking = await farBooking("16:00", "confirmed");
+  try {
+    await logIn(page);
+    await page.goto(`/sprava/rezervace/${booking.id}`);
+    // Meanwhile, elsewhere: the note of the booking changes (question 92, Codex review of phase 7).
+    await pool.query("update bookings set note = 'Poznámka odjinud.', version = version + 1 where id = $1", [booking.id]);
+    const edit = page.getByRole("form", { name: "Upravit rezervaci" });
+    await edit.getByLabel("Poznámka", { exact: true }).fill("Moje poznámka.");
+    await edit.getByRole("button", { name: "Uložit změny" }).click();
+    await expect(edit.getByRole("alert")).toContainText("Rezervace se mezitím změnila");
+    await expect(edit.getByLabel("Poznámka", { exact: true })).toHaveValue("Poznámka odjinud.");
+    expect((await pool.query("select note from bookings where id = $1", [booking.id])).rows).toEqual([{ note: "Poznámka odjinud." }]);
+  } finally {
+    await pool.query("delete from bookings where id = $1", [booking.id]);
+  }
+});

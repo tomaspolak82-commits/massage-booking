@@ -169,7 +169,7 @@ export const texts = {
     // The card file: list and card of a client (spec M-6/AK3 to AK5).
     clients: {
       heading: "Klienti",
-      intro: "Klient vznikne, když potvrdíte nebo zapíšete rezervaci. Smazat ho nejde.",
+      intro: "Klient vznikne, když potvrdíte nebo zapíšete rezervaci, nebo když v detailu potvrzené rezervace zvolíte nového klienta. Smazat ho nejde.",
       empty: "Zatím žádní klienti.",
       columns: { name: "Jméno", phone: "Telefon" },
       cardHeading: "Klient",

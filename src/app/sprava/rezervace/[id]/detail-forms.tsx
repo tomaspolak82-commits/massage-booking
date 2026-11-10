@@ -67,12 +67,14 @@ type ServiceChoice = { id: string; name: string };
 export function EditForm({ booking, services }: { booking: EditableBooking; services: ServiceChoice[] }) {
   const [state, action, pending] = useActionState(updateBookingAction, initial);
   const t = texts.admin.detail;
-  // After an error or a warning the fields show what was sent (React resets the form to its default values).
-  const sent = state.status === "error" || state.status === "confirm" ? state.values : null;
+  // After an error or a warning the fields show what was sent (React resets the form to its default values). After a
+  // refusal because the booking changed meanwhile they show it as it is now, with its new version: the old values with
+  // the new version would overwrite the other change unseen (question 92). The key renders the fields anew.
+  const sent = (state.status === "error" && state.code !== "STALE") || state.status === "confirm" ? state.values : null;
   const value = (name: BookingFieldName) => (sent ? (sent[name] ?? "") : String(booking[name]));
 
   return (
-    <form action={action} aria-labelledby="edit-heading">
+    <form key={booking.version} action={action} aria-labelledby="edit-heading">
       <h2 id="edit-heading">{t.editHeading}</h2>
       <FormMessage state={state} />
       {state.status === "confirm" && <ViolationsWarning heading={t.warningHeading} violations={state.violations} />}
