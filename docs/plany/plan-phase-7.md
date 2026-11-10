@@ -5,6 +5,11 @@ Diagram: [plan-phase-7.html](plan-phase-7.html)
 ## Kde navázat (stav 2026-11-10)
 
 - Plán napsán, čeká na odpovědi 84–89 (krok 1), pak kritéria do spec.md. Otázky číslovat od 90.
+- **Odpovědi (Tomáš 2026-11-10):** 84 push (`0bf9330`), 85, 86, 87 a 89 souhlas. **88:** hledání a stránkování ne (seznam celý, abecedně); samostatné založení ani smazání klienta ne (jako návrh). M-6/AK3 upraveno. Další: druhý názor Codexu, pak kritéria do spec.md.
+- **Druhý názor Codexu hotový (2026-11-10):** scratchpad `codex-2026-11-10-phase7-plan` (mimo repozitář). 8 nálezů, všech 8 ověřeno proti plánu a vloženým souborům jako mezery v návrhu. Promítnuto do T1, T3, T5, T6, nového T9, kritérií M-6/AK1, AK4, AK6, L-3/AK2 (značka „Codex 2026-11-10“). Nálezy 1 a 2 (vazba poznámky na rezervaci) mění odpověď 87 → otázka 90.
+- **90 (Tomáš 2026-11-10): datum místo vazby.** Poznámka má vlastní datum masáže, s rezervací propojená není. M-6/AK5 upraveno.
+- Push `0bf9330` (odpověď 84): CI zelené, Vercel „success“, `/api/health` 200.
+- **Krok 1 hotový (2026-11-10):** 8 kritérií ve spec.md (M-6/AK1–AK7, L-3/AK2 přepsané), kap. 15 bod 1 (smazání klienta), kap. 17 řádek 2026-11-10. Další: krok 2 (dokumentace). Otázky číslovat od 91.
 
 ## Cíl
 
@@ -30,37 +35,39 @@ M-6 kartotéka, L-3/AK2 filtr auditu podle klienta. Ani jeden zatím nemá krit�
 87. **Podoba soukromých poznámek.** **Návrh:** na kartě klienta seznam poznámek, každá s datem a textem (1–2 000 znaků), volitelně navázaná na jednu jeho rezervaci („masáž 12. 11.: záda, pozor na levé rameno“). Poznámku jde upravit a smazat. Audit zapíše jen „poznámka přidána / změněna / smazána“ bez obsahu (L-1). Alternativa: jedna poznámka u každé rezervace (nedá se zapsat nic obecného, např. alergie).
 88. **Rozsah nad rámec spec.** Spec nemluví o hledání, ručním založení ani smazání klienta. **Návrh:** (a) hledání v seznamu podle jména nebo telefonu a stránkování po 50 ano, bez toho je seznam po čase nepoužitelný; (b) založení klienta jen přes potvrzení a ruční zápis, ne samostatně; (c) smazání klienta ne, patří k uchování údajů (kap. 15 bod 1), doplním tam větu. Slučování zdvojených karet také ne.
 89. **Druhý názor Codexu** na T1–T8 a kritéria před zápisem do spec. **Návrh:** ano, jako ve fázi 6. Nejvíc mě zajímá hranice modulů (T1) a audit klientů (T5).
+90. **Poznámka a rezervace (Codex 2026-11-10, navazuje na 87).** Vazba poznámky na rezervaci má dva problémy. (1) Ověřit, že rezervace patří témuž klientovi, umí jen `bookings`; `clients` ho volat nesmí (kruh, A-6), takže by poznámky musel zapisovat modul rezervací. (2) Smazání rezervace (M-11) by muselo vazbu u poznámky odstranit, jinak smazání skončí chybou nebo poznámka zmizí s ní. K tomu přeřazení rezervace jinému klientovi (86 b) nechá poznámky u původního. **Návrh:** poznámka bez vazby na rezervaci, místo toho s vlastním „datem masáže“ (předvyplněné dnešní, jde změnit). Na kartě jsou poznámky i historie rezervací pod sebou seřazené podle data, takže „masáž 12. 11.: záda“ se dá spárovat okem. Alternativa: vazbu zachovat a zápis poznámek dát do `bookings` (víc kódu, poznámky klienta by vlastnily dva moduly).
 
 ### Kritéria k doplnění do spec.md (podle odpovědí; návrh)
 
 | ID | Kritérium | Fáze |
 |---|---|---|
-| M-6/AK1 | Potvrzení čekající rezervace v liště i v detailu nabídne „Nový klient“ a klienty se stejným telefonem nebo jménem; bez návrhu je nový klient předvybraný, s návrhem musí majitelka zvolit. Potvrzení, založení klienta, přiřazení a audit jsou v jedné transakci. | 7 |
+| M-6/AK1 | Potvrzení čekající rezervace v liště i v detailu nabídne „Nový klient“, nahoře klienty se stejným telefonem nebo jménem a pod nimi všechny ostatní klienty abecedně (Codex 2026-11-10: jinak by klienta s novým číslem a jinak napsaným jménem nešlo vybrat); bez návrhu je nový klient předvybraný, s návrhem musí majitelka zvolit. Potvrzení, založení klienta, přiřazení a audit jsou v jedné transakci. Opakované nebo souběžné potvrzení téže rezervace (i s jinou volbou) nezaloží druhého klienta a přiřazení nezmění. | 7 |
 | M-6/AK2 | Klient se nikdy nepřiřadí sám: ani shoda telefonu nepřiřadí rezervaci bez volby majitelky. | 7 |
-| M-6/AK3 | Seznam klientů abecedně, po 50, hledání podle části jména nebo telefonu (v jakémkoli zápisu čísla). | 7 |
-| M-6/AK4 | Karta klienta: kontakty (jméno, telefon, adresa) jde upravit se stejnými kontrolami jako v rezervaci (R-08, R-09); úprava rezervace nemění. Historie ukáže všechny jeho rezervace všech stavů, nejnovější první, s odkazem na detail. | 7 |
-| M-6/AK5 | Poznámka: přidat, upravit, smazat; 1–2 000 znaků, volitelně navázaná jen na rezervaci téhož klienta. Audit bez obsahu poznámky a bez kontaktů klienta (L-1). Ověřeno v databázi. | 7 |
-| M-6/AK6 | Ruční zápis přiřadí klienta stejně jako potvrzení; v detailu potvrzené rezervace jde klienta změnit, se zápisem do auditu. | 7 |
+| M-6/AK3 | Seznam všech klientů abecedně podle jména (s telefonem), každý s odkazem na kartu; bez hledání a stránkování (Tomáš 2026-11-10, otázka 88). | 7 |
+| M-6/AK4 | Karta klienta: kontakty (jméno, telefon, adresa) jde upravit; jméno a telefon se stejnými kontrolami jako v rezervaci (R-08, R-09), adresa nepovinná, když je vyplněná, pak 5–200 znaků bez mezer na okrajích, a jde ji vymazat (Codex 2026-11-10: karta nemá místo, podle kterého R-09 adresu vyžaduje). Úprava karty rezervace nemění; ze zastaralého formuláře neprojde. Historie ukáže všechny jeho rezervace všech stavů, nejnovější první, s odkazem na detail. | 7 |
+| M-6/AK5 | Poznámka: přidat, upravit, smazat; text 1–2 000 znaků a datum masáže (předvyplněné dnešní), bez vazby na rezervaci (Tomáš 2026-11-10, otázka 90). Na kartě nejnovější první. Audit bez obsahu poznámky a bez kontaktů klienta (L-1), ověřeno v databázi. | 7 |
+| M-6/AK6 | Ruční zápis přiřadí klienta stejně jako potvrzení; v detailu potvrzené rezervace jde klienta změnit, se zápisem do auditu. Změna ze zastaralého formuláře (verze rezervace, M-3/AK8) neprojde; ze dvou současných změn platí právě jedna (Codex 2026-11-10). | 7 |
 | M-6/AK7 | Kartotéka a všechny její operace jen pro přihlášenou majitelku (Z-2, Z-3); klient cizí kartu ani poznámku nikdy nedostane (R-12). | 7 |
-| L-3/AK2 | Filtr auditu podle klienta ukáže záznamy karty, poznámek a všech jeho rezervací, ve stejném pořadí a po 50 jako L-3/AK1. | 7 |
+| L-3/AK2 | Filtr auditu podle klienta ukáže záznamy karty, poznámek (i smazaných) a rezervací, které jsou ke klientovi přiřazené teď, ve stejném pořadí a po 50 jako L-3/AK1. Po přeřazení rezervace patří celá její historie novému klientovi; záznamy smazané rezervace filtr nenajde, protože vazbu smazání zrušilo (Codex 2026-11-10). | 7 |
 
 ## Technická rozhodnutí (Claude; druhý názor Codexu v kroku 1)
 
 - **T1 Hranice modulů:** nový modul `clients` (tabulky `clients`, `client_notes`). Rezervace dostane sloupec `client_id` (nepovinný, cizí klíč ve vlastní migraci, A-3). Potvrzení a ruční zápis jsou operace `bookings`, takže klienta zakládá `bookings` přes `clients.createClient(tx, …)` ve své transakci; směr závislosti `bookings → clients`. `clients` rezervace nikdy nečte (A-6). Historii rezervací na kartě skládá `app/` (`clients.clientCard` + `bookings.clientBookings`), stejně jako jména ve výpisu auditu (architecture.md, otázka 82).
 - **T2 Návrhy klientů:** `clients.suggestClients(token, [{phone, name}])` jedním dotazem pro celou lištu; shoda telefonu přesná (uložený tvar), shoda jména bez ohledu na velikost písmen a diakritiku jen tehdy, jestli to PostgreSQL 18 umí bez rozšíření (ověřím v kroku 2, jinak jen velikost písmen).
-- **T3 Potvrzení:** `confirmBooking` dostane volbu klienta (`new` / ID). Zvolený klient musí existovat (jinak `CLIENT_NOT_FOUND`); nový klient vznikne z údajů rezervace. Opakované potvrzení (M-3/AK4) klienta nezaloží podruhé.
+- **T3 Potvrzení:** `confirmBooking` dostane nepovinnou volbu klienta (`new` / ID); bez ní platí `new`, takže dnešní volání v testech fází 2 a 6 fungují beze změny (Codex 2026-11-10: náhodný telefon nestačí, návrh vzniká i podle jména). Povinnou volbu při návrhu vynucuje formulář (nic předvybrané), ne server; obejít ji může jen přihlášená majitelka sama sobě, stejně jako T3 fáze 6. Zvolený klient musí existovat (jinak `CLIENT_NOT_FOUND`). Pod zámkem dostupnosti se nejdřív načte stav: už potvrzená rezervace = nic se nezmění, žádný nový klient, žádný audit (M-3/AK4); teprve pak se zakládá klient. Přeřazení v detailu (`assignClient`) bere stejný zámek, kontroluje a zvyšuje `version` (T11 fáze 6).
 - **T4 Telefon a jméno klienta:** stejné kontroly jako rezervace (R-08, R-09, uložený tvar `777 123 456`), v Zod i v databázi. Telefon není unikátní (dva lidé se sdíleným číslem, kap. 4).
-- **T5 Audit klientů:** nové akce `client.created`, `client.updated`, `note.created`, `note.updated`, `note.deleted`, `booking.client_assigned`. Žádný záznam nenese jméno, telefon, adresu ani text poznámky, jen ID a názvy změněných polí (jako otázka 82); kontrola v databázi se rozšíří na `client.*` a `note.*`. Výpis doplní jméno z karty.
-- **T6 Filtr podle klienta:** `app/` získá ID rezervací klienta přes `bookings` a zavolá `audit.listAudit` s ID klienta a seznamem ID rezervací (`entity_id = any(…)`, index z migrace 0015). Rezervace smazané před filtrem už k klientovi vazbu nemají; jejich záznamy filtr nenajde (přijatelné, M-11 je smazala záměrně).
+- **T5 Audit klientů:** nové akce `client.created`, `client.updated`, `note.created`, `note.updated`, `note.deleted`, `booking.client_assigned`. Žádný záznam nenese jméno, telefon, adresu ani text poznámky, jen ID a názvy změněných polí (jako otázka 82); kontrola v databázi se rozšíří na `client.*` a `note.*`. Výpis doplní jméno z karty. `entity_id` záznamů `client.*` i `note.*` je ID klienta, ID poznámky jde do `after`/`before` jako `noteId`; filtr podle klienta pak najde i smazanou poznámku (Codex 2026-11-10). `booking.client_assigned` nese `clientId` před a po (ID, ne osobní údaj).
+- **T6 Filtr podle klienta:** `app/` získá ID rezervací klienta přes `bookings` a zavolá `audit.listAudit` s ID klienta a seznamem ID rezervací (`entity_id = any(…)`, index z migrace 0015). Platí současné přiřazení, ne přiřazení v okamžiku záznamu (L-3/AK2). Rezervace smazané před filtrem už k klientovi vazbu nemají; jejich záznamy filtr nenajde (přijatelné, M-11 je smazala záměrně).
+- **T9 Testy uzavřených fází (Codex 2026-11-10):** po kroku 4 projdou nezměněné testy fází 2 a 6 dvakrát za sebou (druhý běh má v databázi klienty z prvního), počty auditních záznamů v nich ověřím, ať nové akce `client.created` nezmění očekávání.
 - **T7 Práva:** role `massage_runtime` dostane `SELECT, INSERT, UPDATE` na `clients` a `SELECT, INSERT, UPDATE, DELETE` na `client_notes`; na `clients` bez `DELETE` (otázka 88 c).
-- **T8 Stránky:** `/sprava/klienti` (seznam, hledání v adrese `?q=`), `/sprava/klienti/[id]` (karta, kontakty, historie, poznámky), odkaz „Klienti“ v menu, výběr klienta v liště, detailu a ručním zápisu, filtr „Klient“ v auditu. Texty v `cs.ts`.
+- **T8 Stránky:** `/sprava/klienti` (seznam), `/sprava/klienti/[id]` (karta, kontakty, historie, poznámky), odkaz „Klienti“ v menu, výběr klienta v liště, detailu a ručním zápisu, filtr „Klient“ v auditu. Texty v `cs.ts`.
 
 ## Hotovo, když (kontroluje skript, ne dojem)
 
 1. `npm run check` zelený lokálně i v CI, uzavřené fáze 1–6 dál procházejí (test M-1/AK1 beze změny očekávání).
 2. `npm run check:requirements -- --phase 7` projde.
 3. Integrační testy pod rolí aplikace: potvrzení s novým i existujícím klientem v jedné transakci, souběh dvou potvrzení, audit bez osobních údajů a obsahu poznámek (ověřeno v databázi), filtr auditu podle klienta.
-4. Playwright lokálně: potvrzení s výběrem klienta, karta, úprava kontaktů, poznámky, hledání, filtr auditu.
+4. Playwright lokálně: potvrzení s výběrem klienta, karta, úprava kontaktů, poznámky, filtr auditu.
 5. Vložené chyby (doplním v kroku 7): automatické přiřazení podle telefonu, potvrzení bez založení klienta, text poznámky v auditu, karta bez přihlášení, filtr klienta bez jeho rezervací, poznámka navázaná na cizí rezervaci. Nějaký test je chytí.
 6. Na veřejné adrese projdou testy jen pro čtení a Tomáš ručně ověří kartotéku.
 
@@ -72,7 +79,7 @@ M-6 kartotéka, L-3/AK2 filtr auditu podle klienta. Ani jeden zatím nemá krit�
 | 2 | Dokumentace | ověřování | PostgreSQL 18: porovnání bez diakritiky, `any(array)`. Modul `clients` do architecture.md. | Fakta v decisions.md, pravidla v architecture.md |
 | 3 | Modul a migrace | práce | `clients`, `client_notes`, `bookings.client_id`, práva, akce auditu. | Testy; commit |
 | 4 | Potvrzení s klientem | práce | T2, T3, lišta, detail, ruční zápis, změna přiřazení. | Testy; commit |
-| 5 | Seznam a karta | práce | Hledání, kontakty, historie, poznámky. | Testy; commit |
+| 5 | Seznam a karta | práce | Seznam, kontakty, historie, poznámky. | Testy; commit |
 | 6 | Filtr auditu | práce | L-3/AK2, texty nových akcí. | Testy; commit |
 | 7 | Testy a kontrola | ověřování | Playwright, `--phase 7`, vložené chyby. | Vše zelené, chyby chycené |
 | 8 | Review Codexem | ověřování | Hranice modulů, osobní údaje v auditu, odchylky od spec. | Žádný otevřený nález vysoké závažnosti |

@@ -187,6 +187,13 @@ Každé pravidlo má číslo. Testy se na čísla odkazují.
 | M-5/AK1 | Majitelka zablokuje úsek dne (od–do po 5 minutách) nebo celý den; i v den přechodu času pokryje celý pražský den (23 a 25 hodin). Blokovaný čas se klientům nenabídne a odeslání na něj neprojde (R-01/AK3). Blokaci jde odstranit, čas se pak znovu nabízí. Vytvoření i odstranění zapíše audit. | 6 |
 | M-5/AK2 | Blokace s koncem před začátkem nebo stejným jako začátek neprojde, ani přímo v databázi. Blokace se smí překrývat navzájem. | 6 |
 | M-6 | Kartotéka: seznam klientů, karta s kontakty, historie rezervací, soukromé poznámky k masážím (co se masírovalo, na co si dát pozor). Při potvrzení přiřadí rezervaci k existujícímu klientovi, nebo založí nového. | 7 |
+| M-6/AK1 | Potvrzení čekající rezervace v liště i v detailu nabídne „Nový klient“, nahoře klienty se stejným telefonem nebo jménem a pod nimi všechny ostatní klienty abecedně; bez návrhu je nový klient předvybraný, s návrhem nic předvybrané není a majitelka musí zvolit (Tomáš 2026-11-10, otázka 85). Potvrzení, založení klienta, přiřazení a audit jsou v jedné transakci. Opakované nebo souběžné potvrzení téže rezervace (i s jinou volbou) nezaloží druhého klienta a přiřazení nezmění. | 7 |
+| M-6/AK2 | Klient se nikdy nepřiřadí sám: ani shoda telefonu nepřiřadí rezervaci bez volby majitelky. Rezervace si drží vlastní jméno, telefon a adresu; úprava karty klienta je nemění. | 7 |
+| M-6/AK3 | Seznam všech klientů abecedně podle jména (s telefonem), každý s odkazem na kartu; bez hledání a stránkování (Tomáš 2026-11-10, otázka 88). Klient vzniká jen potvrzením nebo ručním zápisem, smazat ho nejde (kap. 15, bod 1). | 7 |
+| M-6/AK4 | Karta klienta: jméno a telefon jdou upravit se stejnými kontrolami jako v rezervaci (R-08, R-09); adresa je nepovinná, vyplněná má 5–200 znaků bez mezer na okrajích a jde ji vymazat. Úprava ze zastaralého formuláře neprojde. Historie ukáže všechny rezervace klienta všech stavů, nejnovější první, s odkazem na detail. | 7 |
+| M-6/AK5 | Poznámka: přidat, upravit, smazat; text 1–2 000 znaků a datum masáže (předvyplněné dnešní), bez vazby na rezervaci (Tomáš 2026-11-10, otázka 90). Na kartě nejnovější první. Žádný auditní záznam klienta ani poznámky neobsahuje text poznámky ani kontakty klienta (L-1), ověřeno v databázi. | 7 |
+| M-6/AK6 | Ruční zápis přiřadí klienta stejně jako potvrzení. V detailu potvrzené rezervace jde klienta přiřadit nebo změnit, se zápisem do auditu; čekající ani zrušené rezervaci ne (Tomáš 2026-11-10, otázka 86). Změna ze zastaralého formuláře neprojde (M-3/AK8); ze dvou současných změn platí právě jedna. | 7 |
+| M-6/AK7 | Kartotéka a všechny její operace jen pro přihlášenou majitelku (Z-2, Z-3); bez přihlášení nebo s cizím Origin nic nevrátí a nic nezmění. Klient cizí kartu ani poznámku nikdy nedostane (R-12). | 7 |
 | M-7 | Číselník služeb: přidat, upravit, deaktivovat, znovu aktivovat, smazat službu bez rezervací (R-15). | 4 |
 | M-7/AK1 | Majitelka přidá službu (název, popis, délka, cena); nová služba se hned nabízí klientům. | 4 |
 | M-7/AK2 | Úprava služby se hned projeví v nabídce. Délka 15 a 240 min projde, 10, 245 a 17 min ne (krok 5 min); cena 0 a 20 000 Kč projde, −1 a 20 001 ne; název 1–80 a popis 1–500 znaků, prázdný nebo jen z mezer neprojde. | 4 |
@@ -241,7 +248,7 @@ Každá změna nastavení se zapíše do auditního logu.
 | L-2/AK1 | Do technického logu jdou jen povolená pole (kód události, operace, náhodné ID); jméno, telefon, heslo, token ani adresa databáze nastražené v chybě se v logu neobjeví. | 2 |
 | L-3 | **Uložení:** auditní log je tabulka v databázi s indexem podle data a typu záznamu, ne soubor. Prohlíží se po stránkách s filtrem (období, typ, rezervace, klient); nikdy se nenačítá celý. Stejně se v něm hledá i s AI: dotazem na období a typ. Technický log ukládá hosting s dobou uchování (např. 30 dní, ověří se u zvoleného hostingu). | 6 |
 | L-3/AK1 | Auditní log má index podle data a podle typu (ověřeno v katalogu databáze). Výpis jde po 50 záznamech na stránku s filtrem období, typu a rezervace, v pevném pořadí i u záznamů se stejným časem (hromadné zrušení); dotaz nikdy nenačte víc než 51 řádků (jeden navíc jen zjistí, že existuje další stránka). Hranice 50 a 51 záznamů má test. | 6 |
-| L-3/AK2 | Filtr auditu podle klienta (Tomáš 2026-11-09, otázka 79). | 7 |
+| L-3/AK2 | Filtr auditu podle klienta (Tomáš 2026-11-09, otázka 79) ukáže záznamy karty, poznámek (i smazaných) a rezervací, které jsou ke klientovi přiřazené teď, ve stejném pořadí a po 50 jako L-3/AK1. Po přeřazení rezervace patří celá její historie novému klientovi; záznamy smazané rezervace filtr nenajde, protože vazbu smazání zrušilo. | 7 |
 
 ## 10. Bezpečnost a ochrana dat
 
@@ -324,7 +331,7 @@ Potom: testovací strategie, testy a experiment s vloženými chybami (samostatn
 
 ## 15. Rozhodnout před ostrým provozem
 
-1. Doba uchování osobních údajů a mazání (GDPR).
+1. Doba uchování osobních údajů a mazání (GDPR). Klienta z kartotéky ukázka smazat neumí (Tomáš 2026-11-10, otázka 88); ostrý provoz musí vyřešit výmaz karty, poznámek a vazby rezervací.
 2. Zdravotní údaje v poznámkách (zvláštní kategorie podle GDPR): zabezpečení, přístup, právní základ.
 3. Zásady ochrany osobních údajů pro web.
 4. Zálohy databáze a jejich obnova (Neon Free drží historii jen 6 hodin; potřeba pravidelný automatický export).
@@ -361,3 +368,4 @@ Potom: testovací strategie, testy a experiment s vloženými chybami (samostatn
 | 2026-11-09 | Fáze 6: ruční zápis je hned potvrzený; majitelka smí po upozornění porušit i pauzu R-02; její rezervace se do limitu na telefon nepočítají; upozornění a otázky (R-07, R-14, M-10, M-11, M-12) jako krok před uložením se znovu kontrolou na serveru; zrušení s údajem, kdo zrušil; blokace a změnu rozvrhu nabízí modul Rezervace; úpravy chrání verze rezervace; M-10 jen na neskončené rezervace; opakované odeslání smazané rezervace je nové odeslání; auditní log rezervací bez osobních údajů; filtr auditu podle klienta ve fázi 7; jedno nasazení na konci. Otázky 70–82 v plan-phase-6.md, druhý názor Codexu ověřený. |
 | 2026-11-07 | Fáze 2: přihlášení vlastní v databázi (scrypt, session 12 h, limit pokusů na IP i na účet), povinná hlavička Origin, výběr času bez kontroly obsazenosti, jediná služba migrací. Shoda s Codexem ve dvou kolech; Tomáš rozhodnutí svěřil (plan-phase-2.md). |
 | 2026-11-10 | Fáze 6: audit úpravy rezervace zapíše při změně služby i délku a cenu (před → po), ne jen název; žádná úprava služby nevytvoří záznam bez hodnot. Otázka 83 v plan-phase-6.md (review Codexem). |
+| 2026-11-10 | Fáze 7: klienta přiřazuje majitelka při potvrzení a ručním zápisu (výběr z návrhů a všech klientů, bez návrhu předvybraný nový), v detailu potvrzené rezervace ho jde změnit; poznámky jako seznam na kartě s datem masáže, bez vazby na rezervaci; bez hledání, stránkování, samostatného založení a smazání klienta; filtr auditu podle současného přiřazení. Otázky 84–90 v plan-phase-7.md, druhý názor Codexu ověřený. |
