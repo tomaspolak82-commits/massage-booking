@@ -1,1 +1,24 @@
 @import "tailwindcss";
+
+/* Theme of phase 8 (plan phase 8, T1). Colours from the owner's draft design.jpg: sun, ember, rose and berry are
+   measured from it; the rest are chosen to pass WCAG AA against them (tests/architecture/theme-contrast.test.ts). */
+@theme {
+  --color-paper: #ffffff;
+  --color-panel: #f5f3f1;
+  --color-ink: #1f1a17;
+  --color-ink-muted: #5c544e;
+  --color-line: #857b74;
+  --color-focus: #1f1a17;
+
+  --color-sun: #f3be31;
+  --color-ember: #ee9127;
+  --color-rose: #ea2653;
+  --color-berry: #d41874;
+  --color-berry-dark: #a3105a;
+
+  --color-pending: #fcebbf;
+  --color-confirmed: #d5eedb;
+  --color-cancelled: #ebe8e5;
+  --color-error: #a3123a;
+  --color-error-bg: #fde9ee;
+}

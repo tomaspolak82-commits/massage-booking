@@ -1,0 +1,98 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, test } from "vitest";
+
+// Contrast of the theme colours computed by the WCAG 2.x formula (relative luminance of sRGB), not guessed
+// (plan phase 8, T5). Reads the colours from the @theme block of globals.css, so a changed colour is checked again.
+
+const css = readFileSync(new URL("../../src/app/globals.css", import.meta.url), "utf8");
+const theme = /@theme\s*\{([\s\S]*?)\}/.exec(css)?.[1] ?? "";
+const colours = new Map([...theme.matchAll(/--color-([a-z-]+):\s*(#[0-9a-f]{6});/gi)].map((m) => [m[1], m[2]]));
+
+function luminance(hex: string): number {
+  const channel = (offset: number) => {
+    const c = parseInt(hex.slice(offset, offset + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+}
+
+function contrast(a: string, b: string): number {
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+const colour = (name: string) => {
+  const value = colours.get(name);
+  if (!value) throw new Error(`--color-${name} is missing in the @theme block of globals.css`);
+  return value;
+};
+
+describe("the WCAG contrast formula", () => {
+  test("gives the known extremes: black on white 21:1, a colour on itself 1:1", () => {
+    expect(contrast("#000000", "#ffffff")).toBeCloseTo(21, 5);
+    expect(contrast("#d41874", "#d41874")).toBeCloseTo(1, 5);
+  });
+  test("gives the value of the WebAIM contrast checker for #767676 on white (4.54:1)", () => {
+    expect(contrast("#767676", "#ffffff")).toBeCloseTo(4.54, 2);
+  });
+});
+
+// The four colours measured from the owner's draft (plan phase 7, "Pro fázi 8"): white text passes only on berry,
+// dark text on all except rose. These are facts about the draft that decided where text may sit (T4).
+describe("colours of the owner's draft", () => {
+  test.each([
+    ["sun", false],
+    ["ember", false],
+    ["rose", false],
+    ["berry", true],
+  ])("white text on %s passes 4.5:1: %s", (name, passes) => {
+    expect(contrast("#ffffff", colour(name)) >= 4.5).toBe(passes);
+  });
+  test.each([
+    ["sun", true],
+    ["ember", true],
+    ["rose", false],
+    ["berry", false],
+  ])("ink text on %s passes 4.5:1: %s", (name, passes) => {
+    expect(contrast(colour("ink"), colour(name)) >= 4.5).toBe(passes);
+  });
+});
+
+// Every text and background pair the theme uses: normal text needs 4.5:1, field borders, focus outlines and other
+// parts of controls 3:1 (WCAG 2.x, 1.4.3 and 1.4.11).
+const TEXT_PAIRS: [string, string][] = [
+  ["ink", "paper"],
+  ["ink", "panel"],
+  ["ink-muted", "paper"],
+  ["ink-muted", "panel"],
+  ["paper", "berry"],
+  ["paper", "berry-dark"],
+  ["berry", "paper"],
+  ["berry-dark", "paper"],
+  ["berry-dark", "panel"],
+  ["ink", "sun"],
+  ["ink", "ember"],
+  ["ink", "pending"],
+  ["ink", "confirmed"],
+  ["ink", "cancelled"],
+  ["error", "paper"],
+  ["error", "error-bg"],
+  ["ink", "error-bg"],
+];
+const CONTROL_PAIRS: [string, string][] = [
+  ["line", "paper"],
+  ["line", "panel"],
+  ["focus", "paper"],
+  ["focus", "panel"],
+  ["berry", "paper"],
+  ["berry", "panel"],
+];
+
+describe("N-2 theme colours pass WCAG AA", () => {
+  test.each(TEXT_PAIRS)("N-2 text %s on %s has at least 4.5:1", (text, background) => {
+    expect(contrast(colour(text), colour(background))).toBeGreaterThanOrEqual(4.5);
+  });
+  test.each(CONTROL_PAIRS)("N-2 control part %s next to %s has at least 3:1", (part, background) => {
+    expect(contrast(colour(part), colour(background))).toBeGreaterThanOrEqual(3);
+  });
+});
