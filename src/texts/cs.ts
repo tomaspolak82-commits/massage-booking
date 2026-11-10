@@ -257,8 +257,10 @@ export const texts = {
     action: "Typ záznamu",
     anyAction: "Všechny typy",
     booking: "ID rezervace",
+    client: "Klient",
+    anyClient: "Všichni klienti",
     show: "Zobrazit",
-    invalidFilter: "Filtr obsahuje chybný údaj. Zkontrolujte prosím data a ID rezervace.",
+    invalidFilter: "Filtr obsahuje chybný údaj. Zkontrolujte prosím data, ID rezervace a klienta.",
     empty: "Žádné záznamy.",
     columns: { when: "Kdy", who: "Kdo", what: "Co", change: "Změna" },
     actors: { client: "klient", owner: "majitelka" },
@@ -311,10 +313,15 @@ export const texts = {
       maxDaysAhead: "nejdál dopředu (dní)",
       maxBookingsPerPhone: "rezervací na telefon",
       phone: "telefon",
+      // The card file (plan phase 7, T5): the client by its card's name, the note by its date of the massage.
+      clientId: "klient",
+      noteDate: "datum masáže",
     },
     // A changed personal field is written without its value (question 82).
     personalChanged: "Změněno (hodnoty se neukládají): ",
     personal: { customerName: "jméno", customerPhone: "telefon", customerAddress: "adresa", note: "poznámka" },
+    // Changed fields of a card or a note (M-6/AK5, L-1): names only, never the values.
+    cardFields: { name: "jméno", phone: "telefon", address: "adresa", text: "text poznámky" },
     yes: "ano",
     no: "ne",
     blank: "—",
@@ -322,6 +329,7 @@ export const texts = {
     older: "Starší záznamy",
     page: (page: number) => `Strana ${page}`,
     historyLink: "Historie rezervace v auditu",
+    clientHistoryLink: "Historie klienta v auditu",
   },
   // Errors of the owner's forms; codes from the services and settings modules (contracts.ts).
   adminErrors: {

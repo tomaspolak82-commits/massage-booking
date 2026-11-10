@@ -8,8 +8,8 @@ Data jsou jen vymyšlená.
 
 - Stav (2026-11-10): fáze 1–6 uzavřené; fáze 6 (správa majitelky: přehled, detail, úprava, ruční zápis, blokace, rozvrh, smazání, zrušení dnů, auditní log; vložené chyby 15/15, review Codexem, ruční kontrola v produkci). Nasazeno: migrace 0013–0016 na Neonu, `f4a8dd5` v produkci na https://massage-booking-psi.vercel.app (CI zelené, testy jen pro čtení 7/7). Push na `main` = produkční nasazení (decisions.md 2026-11-09).
 - Fáze 7: plán a kritéria hotové (otázky 84–90, druhý názor Codexu). Push `0bf9330` (oprava „celý den“) nasazený, CI zelené.
-- Fáze 7 kroky 1–5 hotové (lokální commity, nepushnuto).
-- Další krok: fáze 7 krok 6 (filtr auditu podle klienta, L-3/AK2) podle `docs/plany/plan-phase-7.md`. Otázky číslovat od 91. Lokální PostgreSQL se spouští ručně jako správce.
+- Fáze 7 kroky 1–6 hotové (lokální commity, nepushnuto); databáze na Neonu už má migraci 0017 (krok 9 předem).
+- Další krok: fáze 7 krok 7 (Playwright, `--phase 7`, vložené chyby) podle `docs/plany/plan-phase-7.md`. Otázky číslovat od 91. Lokální PostgreSQL se spouští ručně jako správce.
 - Spustit z: `C:\git\massage-booking`
 
 ## Spuštění (Windows, PowerShell)

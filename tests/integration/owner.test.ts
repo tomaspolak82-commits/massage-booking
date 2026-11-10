@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeEach, describe, expect, test } from "vitest";
 import { getDb } from "@/db/client";
+import { listAudit } from "@/modules/audit";
 import { login, logout, requireOwner } from "@/modules/auth";
 import * as bookingsModule from "@/modules/bookings";
 import {
@@ -1743,5 +1744,100 @@ describe("card file: list, card and notes", () => {
     expect(await cardRow(clientId)).toEqual({ name: "Test Cizí", phone: "777 200 900", address: null, version: 1 });
     expect(await notesOf(clientId)).toEqual([{ id: note.id, date: "2026-11-10", text: "Záda.", version: 1 }]);
     expect(await cardAudit(clientId)).toHaveLength(1);
+  });
+});
+
+describe("card file: the audit by client", () => {
+  const cleanCards = async () => {
+    await getDb().execute(sql`update bookings set client_id = null where client_id in (select id from clients where name like 'Test %')`);
+    await getDb().execute(sql`delete from client_notes where client_id in (select id from clients where name like 'Test %')`);
+    await getDb().execute(sql`delete from clients where name like 'Test %'`);
+  };
+  beforeEach(cleanCards);
+  afterAll(cleanCards);
+
+  const card = async (name: string, phone: string) =>
+    String((await rows(sql`insert into clients (name, phone) values (${name}, ${phone}) returning id`))[0].id);
+  // What the audit page sends for a client (src/app/sprava/audit, plan phase 7, T6): the card and its bookings now.
+  const byClient = async (token: string, clientId: string, page = 1) => {
+    const history = await clientBookings(token, clientId);
+    if (!history.ok) throw new Error(history.error);
+    const result = await listAudit(token, { entityIds: [clientId, ...history.data.map((booking) => booking.id)], page });
+    if (!result.ok) throw new Error(result.error);
+    return result.data;
+  };
+  const listed = (page: { entries: { action: string; entityId: string }[] }) => page.entries.map((entry) => [entry.action, entry.entityId]);
+
+  test("L-3/AK2 by client the audit shows its card, its notes also deleted and the bookings assigned to it now, newest first", async () => {
+    const token = await signIn();
+    const mine = await card("Test Filtr Moje", "777 300 100");
+    const other = await card("Test Filtr Cizí", "777 300 200");
+    expect(await updateClient(token, { clientId: mine, version: 1, name: "Test Filtr Moje", phone: "777 300 101", address: "" })).toEqual({ ok: true, data: null });
+    expect(await addNote(token, { clientId: mine, noteDate: "2026-11-10", text: "Záda." })).toEqual({ ok: true, data: null });
+    const noteId = String((await rows(sql`select id from client_notes where client_id = ${mine}`))[0].id);
+    expect(await deleteNote(token, { noteId, version: 1 })).toEqual({ ok: true, data: null });
+    expect(await addNote(token, { clientId: other, noteDate: "2026-11-10", text: "Cizí." })).toEqual({ ok: true, data: null });
+    const booked = await newBooking("11:00");
+    expect(await confirmBooking(token, booked, undefined, mine)).toEqual({ ok: true, data: null });
+    const foreign = await newBooking("13:00");
+    expect(await confirmBooking(token, foreign, undefined, other)).toEqual({ ok: true, data: null });
+
+    expect(listed(await byClient(token, mine))).toEqual([
+      ["booking.confirmed", booked],
+      ["booking.created", booked],
+      ["note.deleted", mine],
+      ["note.created", mine],
+      ["client.updated", mine],
+    ]);
+
+    // Reassigned: the whole history of the booking goes to the new client.
+    expect(await assignClient(token, { bookingId: booked, version: 2, client: other })).toEqual({ ok: true, data: null });
+    expect(listed(await byClient(token, mine))).toEqual([
+      ["note.deleted", mine],
+      ["note.created", mine],
+      ["client.updated", mine],
+    ]);
+    const others = listed(await byClient(token, other));
+    expect(others.filter(([, id]) => id === booked)).toEqual([
+      ["booking.client_assigned", booked],
+      ["booking.confirmed", booked],
+      ["booking.created", booked],
+    ]);
+    expect(others.filter(([, id]) => id === foreign).map(([action]) => action)).toEqual(["booking.confirmed", "booking.created"]);
+    expect(others.filter(([, id]) => id === other)).toEqual([["note.created", other]]);
+    expect(others).toHaveLength(6);
+
+    // Deleted: the link is gone, so are its entries from the client's list (they stay in the audit).
+    const asked = await deleteBooking(token, { bookingId: booked, version: 3 });
+    if (!asked.ok || asked.data.status !== "needs_confirmation") throw new Error(JSON.stringify(asked));
+    expect(await deleteBooking(token, { bookingId: booked, version: 3, confirm: asked.data.fingerprint })).toMatchObject({ ok: true });
+    expect(listed(await byClient(token, other)).filter(([, id]) => id === booked)).toEqual([]);
+    expect(await rows(sql`select action from audit_log where entity_id = ${booked} and action = 'booking.deleted'`)).toHaveLength(1);
+  });
+
+  test("L-3/AK2 by client the list has pages of 50 like the whole audit", async () => {
+    const token = await signIn();
+    const clientId = await card("Test Filtr Stránky", "777 300 300");
+    for (let n = 0; n < 51; n += 1) {
+      expect(await addNote(token, { clientId, noteDate: "2026-11-10", text: `Poznámka ${n}.` })).toEqual({ ok: true, data: null });
+    }
+    const first = await byClient(token, clientId);
+    expect(first.entries).toHaveLength(50);
+    expect(first.hasNext).toBe(true);
+    const ids = first.entries.map((entry) => entry.id);
+    expect([...ids].sort((a, b) => b - a)).toEqual(ids);
+    const second = await byClient(token, clientId, 2);
+    expect(second).toMatchObject({ page: 2, hasNext: false });
+    expect(second.entries).toHaveLength(1);
+    expect(second.entries[0].id).toBeLessThan(ids[49]);
+  });
+
+  test("L-3/AK2 an empty list of IDs finds nothing; a wrong ID is a wrong filter; without login nothing is read", async () => {
+    const token = await signIn();
+    expect(await listAudit(token, { entityIds: [] })).toEqual({ ok: true, data: { entries: [], page: 1, hasNext: false } });
+    for (const entityIds of [["x"], [""], "not-a-list"]) {
+      expect(await listAudit(token, { entityIds }), JSON.stringify(entityIds)).toEqual({ ok: false, error: "INVALID_INPUT" });
+    }
+    expect(await listAudit(undefined, { entityIds: [randomUUID()] })).toEqual({ ok: false, error: "NOT_LOGGED_IN" });
   });
 });

@@ -671,7 +671,7 @@ test("M-5/AK1 a whole-day block reads as celý den in the list of blocks and in 
   }
 });
 
-test("M-6/AK3 M-6/AK4 M-6/AK5 from the list the owner opens a card, sees its history, edits the contacts and adds, edits and deletes a note", async ({ page }) => {
+test("M-6/AK3 M-6/AK4 M-6/AK5 L-3/AK2 from the list the owner opens a card, sees its history, edits the contacts, adds, edits and deletes a note and reads its audit", async ({ page }) => {
   const name = uniqueName();
   const phone = String(randomInt(700_000_000, 800_000_000)).replace(/(\d{3})(\d{3})(\d{3})/, "$1 $2 $3");
   const clientId = (await pool.query("insert into clients (name, phone) values ($1, $2) returning id", [name, phone])).rows[0].id;
@@ -724,6 +724,21 @@ test("M-6/AK3 M-6/AK4 M-6/AK5 from the list the owner opens a card, sees its his
     const entries = (await pool.query("select coalesce(before::text, '') || coalesce(after::text, '') as entry from audit_log where entity_id = $1", [clientId])).rows;
     expect(entries).toHaveLength(4);
     expect(entries.filter((row) => /záda|Lidická|Brno/.test(row.entry))).toEqual([]);
+
+    // From the card to its audit (L-3/AK2): the filter names the client, the entries read in Czech with its name.
+    await page.goto(`/sprava/klienti/${clientId}`);
+    await page.getByRole("link", { name: "Historie klienta v auditu" }).click();
+    await expect(page).toHaveURL(`/sprava/audit?klient=${clientId}`);
+    await expect(page.getByTestId("audit-client")).toHaveText(`Klient: ${name} Všichni klienti`);
+    const rows = page.getByTestId("audit-row");
+    await expect(rows).toHaveCount(4);
+    await expect(rows.nth(0)).toContainText(`Poznámka smazána (${name})`);
+    await expect(rows.nth(0)).toContainText("datum masáže: středa 26. 3. 2031");
+    await expect(rows.nth(1)).toContainText(`Poznámka změněna (${name})`);
+    await expect(rows.nth(1)).toContainText("Změněno (hodnoty se neukládají): text poznámky");
+    await expect(rows.nth(3)).toContainText(`Karta klienta upravena (${name})`);
+    await expect(rows.nth(3)).toContainText("Změněno (hodnoty se neukládají): adresa");
+    await expect(page.getByRole("table")).not.toContainText(/záda|Lidická|noteId/);
   } finally {
     await pool.query("delete from bookings where client_id = $1", [clientId]);
     await pool.query("delete from client_notes where client_id = $1", [clientId]);

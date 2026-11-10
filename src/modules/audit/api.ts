@@ -32,12 +32,13 @@ export async function listAudit(sessionToken: string | undefined, filter: unknow
   if (!owner.ok) return fail(owner.error);
   const parsed = AuditFilter.safeParse(filter);
   if (!parsed.success) return fail("INVALID_INPUT");
-  const { from, to, action, entityId, page } = parsed.data;
+  const { from, to, action, entityId, entityIds, page } = parsed.data;
   const rows = await listEntries({
     from: from || undefined,
     to: to || undefined,
     action: action || undefined,
     entityId: entityId || undefined,
+    entityIds,
     offset: (page - 1) * AUDIT_PAGE_SIZE,
     limit: AUDIT_PAGE_SIZE + 1,
   });

@@ -45,6 +45,9 @@ export const AuditFilter = z.object({
   to: z.union([z.iso.date(), z.literal("")]).optional(),
   action: z.union([z.enum(AUDIT_ACTIONS), z.literal("")]).optional(),
   entityId: z.string().trim().max(100).optional(),
+  // Entries of any of these things (L-3/AK2): src/app sends a client and the bookings assigned to it now; the audit
+  // knows nothing of clients. Missing = any; an empty list finds nothing.
+  entityIds: z.array(z.uuid()).max(10_000).optional(),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
 });
 

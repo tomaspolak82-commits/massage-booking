@@ -35,6 +35,9 @@ export async function CardSection({ params }: { params: Promise<{ id: string }> 
       <p data-testid="client-heading">
         {client.name} · {client.phone}
       </p>
+      <p>
+        <Link href={`/sprava/audit?klient=${client.id}`}>{texts.audit.clientHistoryLink}</Link>
+      </p>
 
       <section aria-labelledby="contacts-heading">
         <h2 id="contacts-heading">{t.contactsHeading}</h2>
