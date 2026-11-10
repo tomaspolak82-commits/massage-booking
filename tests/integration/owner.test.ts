@@ -55,6 +55,8 @@ beforeEach(async () => {
   // that day too, or on the days of a clock change, which the block tests remove again at once.
   await getDb().execute(sql`delete from bookings where starts_at >= '2026-11-12' and starts_at < '2026-11-13'`);
   await getDb().execute(sql`delete from blocks where starts_at < '2026-11-13' and ends_at > '2026-11-12'`);
+  // A run stopped between adding and removing them (e.g. a planted bug) would leave them for the next run.
+  await getDb().execute(sql`delete from blocks where (starts_at < '2027-03-29' and ends_at > '2027-03-27') or (starts_at < '2026-10-26' and ends_at > '2026-10-24')`);
   await getDb().execute(sql`delete from login_attempts`);
   await setOwnerPassword(pool, PASSWORD);
 });

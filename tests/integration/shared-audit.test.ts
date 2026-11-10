@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import pg from "pg";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { getDb } from "@/db/client";
 import { AUDIT_ACTIONS, AUDIT_PAGE_SIZE, listAudit } from "@/modules/audit";
 import { login } from "@/modules/auth";
@@ -83,6 +83,30 @@ describe("audit log", () => {
     await writeEntries(mixed, 1, "2001-03-01T10:00:00Z");
     await writeEntries(mixed, 1, "2001-03-02T10:00:00Z");
     expect((await page({ entityId: mixed })).entries.map((entry) => entry.occurredAt)).toEqual([new Date("2001-03-02T10:00:00Z"), new Date("2001-03-01T10:00:00Z")]);
+  });
+
+  test("L-3/AK1 the list never reads more than 51 rows: its query has the limit, also without any filter", async () => {
+    // The result alone cannot show it (the page is cut to 50 anyway), so the test reads the SQL sent to the database.
+    const spy = vi.spyOn(pg.Client.prototype, "query");
+    try {
+      for (const filter of [{}, { page: 3 }]) {
+        spy.mockClear();
+        await page(filter);
+        // Drizzle sends { text } and the values as the second argument.
+        const sent = spy.mock.calls
+          .map((call): { text: string; values?: unknown[] } => {
+            const [config, values] = call as unknown as [string | { text: string; values?: unknown[] }, unknown[] | undefined];
+            return typeof config === "string" ? { text: config, values } : { text: config.text, values: config.values ?? values };
+          })
+          .filter((query) => /from "audit_log"/.test(query.text));
+        expect(sent, JSON.stringify(filter)).toHaveLength(1);
+        const limit = /limit \$(\d+)/.exec(sent[0].text);
+        expect(limit, sent[0].text).not.toBeNull();
+        expect(sent[0].values?.[Number(limit?.[1]) - 1]).toBe(AUDIT_PAGE_SIZE + 1);
+      }
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   test("L-3/AK1 the period is whole Prague days, both included; the action filters too", async () => {
