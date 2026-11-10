@@ -31,6 +31,12 @@ const onlyKnown = (column: unknown, keys: string[]) =>
 const CLIENT_KEYS = ["noteId", "noteDate", "changed"];
 const clientFieldNames = "(name|phone|address|text)";
 
+// An ID is a lowercase UUID as PostgreSQL writes it, a date of the massage is YYYY-MM-DD: a text key alone would let
+// a note's text or a name in under an allowed key (Codex review of phase 7).
+const UUID = "'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'";
+const DATE = "'^[0-9]{4}-[0-9]{2}-[0-9]{2}$'";
+const shaped = (column: unknown, key: string, pattern: string) => sql`coalesce(${column} ->> ${sql.raw(`'${key}'`)} ~ ${sql.raw(pattern)}, true)`;
+
 // Owned by the audit module. The application role may only insert and read (spec L-1, Z-*; grants in scripts/db).
 export const auditLog = pgTable(
   "audit_log",
@@ -60,6 +66,10 @@ export const auditLog = pgTable(
     check(
       "audit_log_client_values_known",
       sql`not (${table.action} like 'client.%' or ${table.action} like 'note.%') or (${onlyKnown(table.before, CLIENT_KEYS)} and ${onlyKnown(table.after, CLIENT_KEYS)} and ${table.before} -> 'changed' is null and coalesce(${table.after} ->> 'changed' ~ ${sql.raw(`'^${clientFieldNames}(,${clientFieldNames})*$'`)}, true))`,
+    ),
+    check(
+      "audit_log_card_values_shaped",
+      sql`${shaped(table.before, "clientId", UUID)} and ${shaped(table.after, "clientId", UUID)} and ${shaped(table.before, "noteId", UUID)} and ${shaped(table.after, "noteId", UUID)} and ${shaped(table.before, "noteDate", DATE)} and ${shaped(table.after, "noteDate", DATE)}`,
     ),
     // The list goes by date, by action and date, and by booking (spec L-3/AK1, plan phase 6, T8).
     index("audit_log_occurred_at_idx").on(table.occurredAt),

@@ -755,3 +755,65 @@ test("M-6/AK3 M-6/AK4 M-6/AK5 L-3/AK2 from the list the owner opens a card, sees
     await pool.query("delete from clients where id = $1", [clientId]);
   }
 });
+
+test("M-6/AK4 M-6/AK5 a card or note changed meanwhile: the old form saves nothing and then shows the current values", async ({ page }) => {
+  const name = uniqueName();
+  const clientId = (await pool.query("insert into clients (name, phone, address) values ($1, '777 400 100', 'Brno, Stará 1') returning id", [name])).rows[0].id;
+  await pool.query("insert into client_notes (client_id, note_date, text) values ($1, '2031-03-26', 'Původní text.')", [clientId]);
+  const stored = async () =>
+    (await pool.query("select c.address, n.text from clients c join client_notes n on n.client_id = c.id where c.id = $1", [clientId])).rows[0];
+  try {
+    await logIn(page);
+    await page.goto(`/sprava/klienti/${clientId}`);
+    // Meanwhile, elsewhere: the card changes (Codex review of phase 7).
+    await pool.query("update clients set address = 'Brno, Jiná 2', version = version + 1 where id = $1", [clientId]);
+
+    const contacts = page.getByRole("form", { name: "Kontakty" });
+    await contacts.getByLabel("Adresa").fill("Brno, Moje 3");
+    await contacts.getByRole("button", { name: "Uložit kontakty" }).click();
+    await expect(contacts.getByRole("alert")).toContainText("Karta klienta se mezitím změnila");
+    await expect(contacts.getByLabel("Adresa")).toHaveValue("Brno, Jiná 2");
+    // Sent again as shown, it overwrites nothing of the other change.
+    await contacts.getByRole("button", { name: "Uložit kontakty" }).click();
+    await expect(contacts.getByRole("status")).toHaveText("Uloženo.");
+
+    const note = page.getByRole("region", { name: "Poznámka: středa 26. 3. 2031" });
+    // Saving the contacts showed the page anew; now the note changes elsewhere.
+    await pool.query("update client_notes set text = 'Text odjinud.', version = version + 1 where client_id = $1", [clientId]);
+    await note.getByLabel("Poznámka (nejvýš 2 000 znaků)").fill("Můj text.");
+    await note.getByRole("button", { name: "Uložit poznámku" }).click();
+    await expect(note.getByRole("alert")).toContainText("Poznámka se mezitím změnila");
+    await expect(note.getByLabel("Poznámka (nejvýš 2 000 znaků)")).toHaveValue("Text odjinud.");
+    await note.getByRole("button", { name: "Uložit poznámku" }).click();
+    await expect(note.getByRole("status")).toHaveText("Uloženo.");
+    expect(await stored()).toEqual({ address: "Brno, Jiná 2", text: "Text odjinud." });
+  } finally {
+    await pool.query("delete from client_notes where client_id = $1", [clientId]);
+    await pool.query("delete from clients where id = $1", [clientId]);
+  }
+});
+
+test("M-6/AK6 a client changed meanwhile: the old form of the detail assigns nothing and then shows the client now", async ({ page }) => {
+  const first = uniqueName();
+  const second = uniqueName();
+  const cardOf = async (name: string) => (await pool.query("insert into clients (name, phone) values ($1, '777 400 200') returning id", [name])).rows[0].id;
+  const [firstId, secondId] = [await cardOf(first), await cardOf(second)];
+  const booking = await farBooking("15:00", "confirmed");
+  await pool.query("update bookings set client_id = $1 where id = $2", [firstId, booking.id]);
+  try {
+    await logIn(page);
+    await page.goto(`/sprava/rezervace/${booking.id}`);
+    // Meanwhile, elsewhere: the booking goes to the second card (Codex review of phase 7).
+    await pool.query("update bookings set client_id = $1, version = version + 1 where id = $2", [secondId, booking.id]);
+    const assign = page.getByRole("form", { name: "Uložit klienta" });
+    const choice = assign.getByRole("combobox", { name: `Klient: ${booking.name}` });
+    await choice.selectOption("new");
+    await assign.getByRole("button", { name: "Uložit klienta" }).click();
+    await expect(assign.getByRole("alert")).toContainText("Rezervace se mezitím změnila");
+    await expect(choice).toHaveValue(secondId);
+    expect((await pool.query("select client_id from bookings where id = $1", [booking.id])).rows).toEqual([{ client_id: secondId }]);
+  } finally {
+    await pool.query("delete from bookings where id = $1", [booking.id]);
+    await pool.query("delete from clients where id = any($1)", [[firstId, secondId]]);
+  }
+});

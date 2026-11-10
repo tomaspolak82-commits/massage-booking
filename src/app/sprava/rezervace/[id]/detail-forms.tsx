@@ -167,13 +167,15 @@ export function AssignClientForm({
       {(state.status === "error" || state.status === "saved") && <FormMessage state={state} />}
       <input type="hidden" name="bookingId" value={id} />
       <input type="hidden" name="version" value={version} />
+      {/* After a refusal because the booking changed meanwhile the choice shows its client now, not the one sent:
+          sent again with the new version it would overwrite the other change unseen (Codex review of phase 7). */}
       <ClientSelect
-        key={state.status === "error" ? `error-${state.values.client}` : "shown"}
+        key={state.status === "error" && state.code !== "STALE" ? `error-${state.values.client}` : `shown-${version}`}
         id="client-assign"
         bookingName={name}
         clients={clients}
         suggested={suggested}
-        value={state.status === "error" ? state.values.client : (clientId ?? undefined)}
+        value={state.status === "error" && state.code !== "STALE" ? state.values.client : (clientId ?? undefined)}
       />{" "}
       <button type="submit" disabled={pending}>
         {t.save}

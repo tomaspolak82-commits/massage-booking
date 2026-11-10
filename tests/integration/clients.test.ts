@@ -85,4 +85,27 @@ describe("card file in the database", () => {
       await pool.query("delete from audit_log where entity_id = $1", [id]);
     }
   });
+
+  test("M-6/AK5 L-1 an ID or a date of the card file holds only an ID or a date, never text (Codex review of phase 7)", async () => {
+    const id = randomUUID();
+    const refused = [
+      ["note.created", "after", { noteId: "Bolí ji záda.", noteDate: "2035-01-08" }],
+      ["note.created", "after", { noteId: randomUUID(), noteDate: "Bolí ji záda." }],
+      ["note.deleted", "before", { noteId: randomUUID(), noteDate: "2035-01-08 záda" }],
+      ["note.updated", "before", { noteId: `${randomUUID()} záda`, noteDate: "2035-01-08" }],
+      ["booking.client_assigned", "after", { clientId: "Jana Nováková" }],
+      ["booking.confirmed", "after", { status: "confirmed", clientId: "777 123 456" }],
+      ["booking.client_assigned", "before", { clientId: randomUUID().toUpperCase() }],
+    ] as const;
+    try {
+      for (const [action, column, value] of refused) {
+        await expect(
+          pool.query(`insert into audit_log (action, actor, entity_id, ${column}) values ($1, 'owner', $2, $3)`, [action, id, JSON.stringify(value)]),
+          JSON.stringify(value),
+        ).rejects.toMatchObject(refusedByCheck);
+      }
+    } finally {
+      await pool.query("delete from audit_log where entity_id = $1", [id]);
+    }
+  });
 });
