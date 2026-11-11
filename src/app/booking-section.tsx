@@ -79,7 +79,7 @@ export async function BookingSection({ searchParams }: { searchParams: Promise<B
               ))}
             </select>
           </p>
-          <button type="submit">{t.showTimes}</button>
+          <button type="submit" className="border-berry bg-berry text-paper hover:border-berry-dark hover:bg-berry-dark disabled:border-line disabled:bg-cancelled disabled:text-ink">{t.showTimes}</button>
         </form>
         {/* key: a new place, day or service starts a fresh form (no stale error or chosen time). */}
         {place ? (

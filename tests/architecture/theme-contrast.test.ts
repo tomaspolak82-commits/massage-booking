@@ -78,6 +78,9 @@ const TEXT_PAIRS: [string, string][] = [
   ["error", "paper"],
   ["error", "error-bg"],
   ["ink", "error-bg"],
+  // The pending bar is tinted with the pending colour: its links and muted text sit on it.
+  ["berry-dark", "pending"],
+  ["ink-muted", "pending"],
 ];
 const CONTROL_PAIRS: [string, string][] = [
   ["line", "paper"],
@@ -86,6 +89,8 @@ const CONTROL_PAIRS: [string, string][] = [
   ["focus", "panel"],
   ["berry", "paper"],
   ["berry", "panel"],
+  ["line", "pending"],
+  ["focus", "pending"],
 ];
 
 describe("N-2 theme colours pass WCAG AA", () => {

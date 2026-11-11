@@ -19,7 +19,7 @@ export function LoginForm() {
         <label htmlFor="password">{t.password}</label>
         <input id="password" name="password" type="password" autoComplete="current-password" required maxLength={512} />
       </p>
-      <button type="submit" disabled={pending}>
+      <button type="submit" className="border-berry bg-berry text-paper hover:border-berry-dark hover:bg-berry-dark disabled:border-line disabled:bg-cancelled disabled:text-ink" disabled={pending}>
         {t.login}
       </button>
     </form>

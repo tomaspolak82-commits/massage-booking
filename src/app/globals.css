@@ -26,10 +26,8 @@
 
   /* The device's own sans-serif font, nothing downloaded (question 95). */
   --font-sans: system-ui, "Segoe UI", Roboto, Arial, sans-serif;
-  --radius-panel: 1rem;
-  --radius-control: 0.625rem;
-  --shadow-panel: 0 1px 2px rgb(31 26 23 / 0.08), 0 4px 16px rgb(31 26 23 / 0.06);
-  --gradient-draft: linear-gradient(90deg, var(--color-sun), var(--color-ember), var(--color-rose), var(--color-berry));
+  --radius-panel: 0.75rem;
+  --radius-control: 0.5rem;
 }
 
 /* The look of plain elements (plan phase 8, T2): the pages keep their HTML, so the tests that find elements by role
@@ -51,9 +49,6 @@
     line-height: 1.55;
     /* A long word (an address, a name) wraps instead of pushing the page sideways at large text. */
     overflow-wrap: break-word;
-    /* The colour band of the draft: decoration only, it carries no information. */
-    border-top: 0.5rem solid transparent;
-    border-image: var(--gradient-draft) 1;
   }
 
   main {
@@ -67,19 +62,19 @@
   h1 {
     font-size: 1.75rem;
     line-height: 1.2;
-    font-weight: 800;
-    letter-spacing: -0.01em;
+    font-weight: 700;
     margin-bottom: 1.25rem;
   }
+  /* Hierarchy by size; only three weights in the whole app (400, 600, 700). */
   h2 {
     font-size: 1.375rem;
     line-height: 1.25;
-    font-weight: 750;
+    font-weight: 600;
     margin-bottom: 0.75rem;
   }
   h3 {
     font-size: 1.125rem;
-    font-weight: 700;
+    font-weight: 600;
     margin-bottom: 0.25rem;
   }
 
@@ -100,11 +95,10 @@
     margin-top: 0.25rem;
   }
 
-  /* Every section is a light panel with a soft shadow, as in the draft. */
+  /* Every section is a flat light panel: the step in the surface sets it apart, no shadow and no coloured edge. */
   main section {
     background: var(--color-panel);
     border-radius: var(--radius-panel);
-    box-shadow: var(--shadow-panel);
     padding: 1.25rem 1rem;
     margin-bottom: 1.5rem;
   }
@@ -113,7 +107,6 @@
   }
   main section section {
     background: var(--color-paper);
-    box-shadow: none;
     border: 1px solid var(--color-cancelled);
   }
 
@@ -128,7 +121,7 @@
   }
 
   dt {
-    font-weight: 700;
+    font-weight: 600;
   }
   dd {
     margin-bottom: 0.5rem;
@@ -205,7 +198,7 @@
     background: var(--color-paper);
   }
   legend {
-    font-weight: 700;
+    font-weight: 600;
     padding-inline: 0.25rem;
   }
   /* Choices as large rows that are easy to hit with a finger (N-1/AK1). */
@@ -213,11 +206,11 @@
     display: flex;
     align-items: center;
     min-height: 2.75rem;
-    font-weight: 500;
+    font-weight: 400;
     cursor: pointer;
   }
   fieldset > label:has(input:checked) {
-    font-weight: 700;
+    font-weight: 600;
   }
 
   button {
@@ -226,16 +219,16 @@
     justify-content: center;
     min-height: 2.75rem;
     padding: 0.5rem 1.25rem;
-    border: 2px solid var(--color-berry);
+    border: 2px solid var(--color-line);
     border-radius: var(--radius-control);
-    background: var(--color-berry);
-    color: var(--color-paper);
-    font-weight: 700;
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-weight: 600;
     cursor: pointer;
   }
+  /* Every button is quiet; only the one main action of a page is filled with the accent (class in the component). */
   button:hover {
-    background: var(--color-berry-dark);
-    border-color: var(--color-berry-dark);
+    border-color: var(--color-ink);
   }
   button:disabled {
     background: var(--color-cancelled);
@@ -251,12 +244,12 @@
     border-radius: 0.25rem;
   }
 
-  /* Messages: text first, colour and the bar on the left only add to it (never colour alone, N-2/AK5). */
+  /* Messages: text first, the tinted box with a thin even border only adds to it (never colour alone, N-2/AK5). */
   [role="alert"] {
     background: var(--color-error-bg);
     color: var(--color-ink);
-    border-left: 0.375rem solid var(--color-error);
-    border-radius: 0.375rem;
+    border: 1px solid var(--color-error);
+    border-radius: var(--radius-control);
     padding: 0.75rem 1rem;
     font-weight: 600;
   }
@@ -274,7 +267,7 @@
     border-bottom: 1px solid var(--color-cancelled);
   }
   th {
-    font-weight: 700;
+    font-weight: 600;
     border-bottom: 2px solid var(--color-line);
   }
 

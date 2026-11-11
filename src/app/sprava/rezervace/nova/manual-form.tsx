@@ -42,7 +42,7 @@ export function ManualForm({ services, formToken, clients }: { services: Service
         suggested={found?.suggested ?? []}
         value={found ? (sent?.client === "new" ? "" : sent?.client) : (sent?.client ?? "new")}
       />
-      <button type="submit" disabled={pending}>
+      <button type="submit" className="border-berry bg-berry text-paper hover:border-berry-dark hover:bg-berry-dark disabled:border-line disabled:bg-cancelled disabled:text-ink" disabled={pending}>
         {t.save}
       </button>
       {state.status === "confirm" && state.violations.length > 0 && (
