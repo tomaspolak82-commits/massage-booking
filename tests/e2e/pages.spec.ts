@@ -5,7 +5,9 @@ const PAGES = ["/", "/sprava", "/stranka-ktera-neexistuje"];
 
 test("F-1/AK1 home page shows the active service: name, description, duration and price", async ({ page }) => {
   await page.goto("/");
-  const service = page.getByTestId("service");
+  // The owner may add other services (M-7, also on the deployed demo, Tomáš 2026-11-11): the first service of the
+  // demo is looked up by its name, and it is there exactly once.
+  const service = page.getByTestId("service").filter({ has: page.getByRole("heading", { name: "Klasická masáž zad" }) });
   await expect(service).toHaveCount(1);
   await expect(service.getByRole("heading", { name: "Klasická masáž zad" })).toBeVisible();
   await expect(service).toContainText("Uvolňující masáž zad a šíje.");
