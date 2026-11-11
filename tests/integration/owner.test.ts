@@ -1335,7 +1335,7 @@ describe("deleting days", () => {
     expect(await exist([pending, confirmed])).toEqual([pending, confirmed]);
   });
 
-  test("M-12/AK3 a day is midnight to midnight in Prague, also on the day the clock changes; a booking starting at the next midnight stays", async () => {
+  test("M-12/AK3 a day is midnight to midnight in Prague, also on the day the clock changes; a booking starting the day before or at the next midnight stays", async () => {
     const token = await signIn();
     // 2030-03-31 is the day the clock moves forward (23 hours); no other test books in 2030.
     await getDb().execute(sql`delete from bookings where starts_at >= '2030-03-29' and starts_at < '2030-04-03'`);
@@ -1350,6 +1350,8 @@ describe("deleting days", () => {
       );
     try {
       const before = await insert("2030-03-30 23:00");
+      // Starts the day before and runs past midnight: it belongs to the day it starts on, so it stays.
+      const across = await insert("2030-03-30 23:30");
       const first = await insert("2030-03-31 00:00");
       const last = await insert("2030-03-31 23:00");
       const after = await insert("2030-04-01 00:00");
@@ -1357,7 +1359,7 @@ describe("deleting days", () => {
       const asked = await show(token, { from: "2030-03-31" });
       expect(asked.affected.map((booking) => booking.id)).toEqual([first, last]);
       expect((await deleteRange(token, { range: { from: "2030-03-31" }, confirm: asked.fingerprint })).ok).toBe(true);
-      expect(await exist([before, first, last, after])).toEqual([before, after]);
+      expect(await exist([before, across, first, last, after])).toEqual([before, across, after]);
     } finally {
       await getDb().execute(sql`delete from bookings where starts_at >= '2030-03-29' and starts_at < '2030-04-03'`);
     }
