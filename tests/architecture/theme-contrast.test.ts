@@ -83,6 +83,7 @@ const TEXT_PAIRS: [string, string][] = [
   ["ink-muted", "pending"],
   // The client's page (N-5): white on the dark blue button, the pink tint of the price and the chosen time, grey ground.
   ["paper", "night"],
+  ["paper", "ink"],
   ["berry-dark", "blush"],
   ["ink", "blush"],
   ["ink", "mist"],

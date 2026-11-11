@@ -152,7 +152,25 @@
   nav ul {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.25rem 1.25rem;
+    gap: 0.5rem;
+  }
+  /* Navigation of the owner's pages and of the overview as dark buttons, like "Zobrazit volné časy" (Tomáš
+     2026-11-11). Still links: the role and the address stay, only the look changes. */
+  nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    padding: 0.5rem 1rem;
+    border: 2px solid var(--color-night);
+    border-radius: var(--radius-control);
+    background: var(--color-night);
+    color: var(--color-paper);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  nav a:hover {
+    border-color: var(--color-ink);
+    background: var(--color-ink);
   }
 
   label {
