@@ -117,7 +117,20 @@ describe("N-2 theme colours pass WCAG AA", () => {
 const DEFAULT_COLOURS = "slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|white|black";
 const COLOUR_CLASS = new RegExp(String.raw`\b(?:bg|text|border(?:-[trblxy])?|outline|ring|accent|decoration|fill|stroke|from|via|to|divide|caret)-(${DEFAULT_COLOURS})(-\d{2,3})?\b`, "g");
 
+// An arbitrary value (bg-[#123456], min-w-[44rem], p-[13px]) bypasses the theme for colours, sizes and spaces alike
+// (N-3/AK1, found by the Codex review 2026-11-11). Within a class string: a letter or digit, a dash and "[".
+const ARBITRARY_CLASS = /className=[^>]*?\b[a-z0-9:-]+-\[[^\]]+\]/g;
+
 describe("N-3 own theme only", () => {
+  test("N-3/AK1 no file in src uses an arbitrary value outside the theme in a class", () => {
+    const files = readdirSync(new URL("../../src", import.meta.url), { recursive: true, encoding: "utf8" }).filter((file) => /\.tsx$/.test(file));
+    const found = files.flatMap((file) => {
+      const text = readFileSync(new URL(`../../src/${file.replaceAll("\\", "/")}`, import.meta.url), "utf8");
+      return [...text.matchAll(ARBITRARY_CLASS)].map((m) => `${file}: ${m[0]}`);
+    });
+    expect(files.length).toBeGreaterThan(20);
+    expect(found).toEqual([]);
+  });
   test("N-3/AK1 the default colour palette of Tailwind is switched off in the theme", () => {
     expect(theme).toMatch(/--color-\*:\s*initial;/);
   });

@@ -59,7 +59,8 @@
     width: 100%;
     max-width: 60rem;
     margin-inline: auto;
-    padding: 1.5rem 1rem 3rem;
+    /* Side gaps capped by the screen width, so enlarged text keeps room for the content (N-2/AK4). */
+    padding: 1.5rem min(1rem, 5vw) 3rem;
     flex: 1;
   }
 
@@ -103,7 +104,7 @@
   main section {
     background: var(--color-panel);
     border-radius: var(--radius-panel);
-    padding: 1.25rem 1rem;
+    padding: 1.25rem min(1rem, 5vw);
     margin-bottom: 1.5rem;
   }
   main section > :last-child {
@@ -212,6 +213,8 @@
     width: 1.375rem;
     height: 1.375rem;
     accent-color: var(--color-berry);
+    /* In a narrow flex row the box must not shrink under 24 px (N-1/AK1). */
+    flex-shrink: 0;
     vertical-align: -0.25rem;
     margin-right: 0.375rem;
   }
@@ -221,7 +224,7 @@
     min-width: 0;
     border: 2px solid var(--color-line);
     border-radius: var(--radius-control);
-    padding: 0.5rem 1rem 0.75rem;
+    padding: 0.5rem min(1rem, 4vw) 0.75rem;
     background: var(--color-paper);
   }
   legend {
@@ -234,6 +237,8 @@
     align-items: center;
     min-height: 2.75rem;
     font-weight: 400;
+    /* A long word (e.g. "(přijedeme") may break when the text is enlarged, instead of running out of the box. */
+    overflow-wrap: anywhere;
     cursor: pointer;
   }
   fieldset > label:has(input:checked) {
@@ -405,15 +410,16 @@
   main[data-look="client"] section {
     background: var(--color-paper);
     border: 1px solid var(--color-cancelled);
-    padding: 1.5rem 1.25rem;
+    --card-gap: min(1.25rem, 6vw);
+    padding: 1.5rem var(--card-gap);
   }
   /* The photo of the service fills the top of its card, edge to edge. */
   main[data-look="client"] section > img {
     display: block;
-    width: calc(100% + 2.5rem);
+    width: calc(100% + 2 * var(--card-gap));
     max-width: none;
     height: auto;
-    margin: -1.5rem -1.25rem 1.25rem;
+    margin: -1.5rem calc(-1 * var(--card-gap)) 1.25rem;
     border-radius: var(--radius-panel) var(--radius-panel) 0 0;
   }
   /* Fields as wide as their card, as in the draft. */
@@ -427,12 +433,13 @@
   /* Free times as a grid of tiles; the chosen one has a thicker berry edge, a tint and bold text (never colour alone). */
   main[data-look="client"] fieldset:has(> label > input[name="time"]) {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    /* As many tiles in a row as fit: two on a phone, one when the text is enlarged, more on a wide screen (N-2/AK4). */
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 6.5rem), 1fr));
     gap: 0.5rem;
-    padding: 0.5rem 0.75rem 0.75rem;
+    padding: 0.5rem min(0.75rem, 3vw) 0.75rem;
   }
   main[data-look="client"] fieldset > label:has(> input[name="time"]) {
-    padding-inline: 0.75rem;
+    padding-inline: min(0.75rem, 3vw);
     border: 1px solid var(--color-line);
     border-radius: var(--radius-control);
   }
@@ -447,9 +454,6 @@
     }
     header[data-look="hero"] h1 {
       font-size: 3rem;
-    }
-    main[data-look="client"] fieldset:has(> label > input[name="time"]) {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
     }
   }
   /* Wider screens: the service on the left, the booking form on the right. */

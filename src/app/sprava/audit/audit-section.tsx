@@ -151,7 +151,7 @@ export async function AuditSection({ searchParams }: { searchParams: Promise<Aud
       ) : (
         // On a phone every entry is a card with the column names as labels; from 40rem a table that scrolls inside its own box if needed (N-1/AK1).
         <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={t.heading}>
-        <table className="sm:min-w-[44rem]">
+        <table className="sm:min-w-176">
           <thead>
             <tr>
               <th scope="col">{t.columns.when}</th>

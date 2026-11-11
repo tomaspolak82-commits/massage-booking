@@ -209,23 +209,68 @@ async function withoutVisibleFocus(page: Page): Promise<string[]> {
       const style = getComputedStyle(element);
       const text = (element.getAttribute("aria-label") ?? element.textContent ?? element.getAttribute("name") ?? "").trim().slice(0, 40);
       const label = `${element.tagName.toLowerCase()} "${text}"`;
-      return { label, key: `${label}#${[...document.querySelectorAll("*")].indexOf(element)}`, style: style.outlineStyle, width: parseFloat(style.outlineWidth) };
+      return { label, key: `${label}#${[...document.querySelectorAll("*")].indexOf(element)}`, style: style.outlineStyle, width: parseFloat(style.outlineWidth), colour: style.outlineColor };
     });
     if (!focused) continue;
     if (seen.has(focused.key)) break; // back at the start: every element had its turn
     seen.add(focused.key);
-    if (focused.style === "none" || focused.width < 2) missing.push(`${focused.label}: outline ${focused.style} ${focused.width}px`);
+    // A transparent outline is as good as none (rgba with alpha 0 or the keyword).
+    const invisible = focused.colour === "transparent" || /rgba\(.*,\s*0\)$/.test(focused.colour);
+    if (focused.style === "none" || focused.width < 2 || invisible) missing.push(`${focused.label}: outline ${focused.style} ${focused.width}px ${focused.colour}`);
   }
   expect(seen.size).toBeGreaterThan(3);
   return missing;
 }
 
-test("N-2/AK3 every control of the booking form and the owner's overview shows a visible focus outline", async ({ page }) => {
+test("N-2/AK3 every control of the booking form and of every owner's page shows a visible focus outline", async ({ page }) => {
+  test.setTimeout(180_000);
   await openDayWithFreeTime(page);
   const found = await withoutVisibleFocus(page);
   await logIn(page);
-  found.push(...(await withoutVisibleFocus(page)));
+  for (const path of OWNER_PAGES()) {
+    await open(page, path);
+    found.push(...(await withoutVisibleFocus(page)).map((line) => `${path} ${line}`));
+  }
   expect(found).toEqual([]);
+});
+
+// N-1/AK1: every control on every page is a touch target of at least 24 × 24 px (WCAG 2.2, 2.5.8), on a phone.
+// Links inside running text are exempt in WCAG and are not counted (found by the Codex review 2026-11-11).
+test("N-1/AK1 on a phone width every control of the client's and the owner's pages is at least 24 × 24 px", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 360, height: 800 });
+  const day = await openDayWithFreeTime(page);
+  const small: string[] = [];
+  const measure = async (path: string) => {
+    await open(page, path);
+    const sizes = await page
+      .locator("button, select, textarea, input:not([type=hidden]), nav a, li > a, td > a")
+      .evaluateAll((elements) =>
+        elements
+          .filter((element) => (element as HTMLElement).offsetParent !== null)
+          .map((element) => {
+            const box = element.getBoundingClientRect();
+            return { what: `${element.tagName.toLowerCase()} "${(element.textContent || element.getAttribute("name") || "").trim().slice(0, 30)}"`, width: box.width, height: box.height };
+          }),
+      );
+    small.push(...sizes.filter((size) => size.width < 24 || size.height < 24).map((size) => `${path} ${size.what}: ${size.width} × ${size.height} px`));
+  };
+  for (const path of [`/?misto=studio&den=${day}`, `/?misto=client_home&den=${day}`, "/sprava", "/stranka-ktera-neexistuje"]) await measure(path);
+  await logIn(page);
+  for (const path of OWNER_PAGES()) await measure(path);
+  expect(small).toEqual([]);
+});
+
+// N-2/AK1 in the state with an error message of the booking form: a phone the server refuses.
+test("N-2/AK1 the booking form with its error message has no axe violation", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await openDayWithFreeTime(page);
+  await page.getByRole("group", { name: "Čas" }).getByRole("radio").first().check();
+  await page.getByLabel("Jméno a příjmení").fill("E2E Přístupnost Chyba");
+  await page.getByLabel("Telefon").fill("12 345");
+  await page.getByRole("button", { name: "Odeslat rezervaci" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Telefon napište jako 9 číslic" })).toBeVisible();
+  expect(await problems(page, "booking form with an error")).toEqual([]);
 });
 
 test("N-2/AK5 M-2/AK3 the states of a booking differ in text, colour and border, never in colour alone", async ({ page }) => {
@@ -301,7 +346,18 @@ test("N-1/AK2 on a phone width the owner opens a pending booking from the bar an
   expect(await scrollsSideways(page)).toBe(false);
 });
 
-test("N-2/AK4 the base text is at least 18 px and text enlarged to 200 % never makes the page scroll sideways", async ({ page }) => {
+// Labels, buttons and links whose content is wider than their own box: the text runs out of it and over its
+// neighbour, which a check of the page width alone does not see (N-2/AK4, found by the Codex review 2026-11-11).
+const overflowing = (page: Page) =>
+  page
+    .locator("main label, main button, main a")
+    .evaluateAll((elements) =>
+      elements
+        .filter((element) => (element as HTMLElement).offsetParent !== null && element.scrollWidth > element.clientWidth + 1)
+        .map((element) => `${element.tagName.toLowerCase()} "${(element.textContent ?? "").trim().slice(0, 30)}": ${element.scrollWidth} > ${element.clientWidth} px`),
+    );
+
+test("N-2/AK4 the base text is at least 18 px and text enlarged to 200 % never makes the page scroll sideways nor runs out of a control", async ({ page }) => {
   await openDayWithFreeTime(page);
   const size = await page.evaluate(() => parseFloat(getComputedStyle(document.body).fontSize));
   expect(size).toBeGreaterThanOrEqual(18);
@@ -309,8 +365,13 @@ test("N-2/AK4 the base text is at least 18 px and text enlarged to 200 % never m
   await page.setViewportSize({ width: 360, height: 800 });
   await page.evaluate(() => (document.documentElement.style.fontSize = "225%"));
   expect(await scrollsSideways(page)).toBe(false);
+  const found = (await overflowing(page)).map((line) => `booking form ${line}`);
   await logIn(page);
-  await open(page, "/sprava");
-  await page.evaluate(() => (document.documentElement.style.fontSize = "225%"));
-  expect(await scrollsSideways(page)).toBe(false);
+  for (const path of OWNER_PAGES()) {
+    await open(page, path);
+    await page.evaluate(() => (document.documentElement.style.fontSize = "225%"));
+    if (await scrollsSideways(page)) found.push(`${path} scrolls sideways`);
+    found.push(...(await overflowing(page)).map((line) => `${path} ${line}`));
+  }
+  expect(found).toEqual([]);
 });

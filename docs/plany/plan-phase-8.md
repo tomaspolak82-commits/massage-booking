@@ -31,6 +31,7 @@ Diagram: [plan-phase-8.html](plan-phase-8.html)
 - **Audit na mobilu a najetí myší (2026-11-11):** auditní log pod 40rem jako karty (`data-label`), tmavá tlačítka se po najetí myší obrátí do bílé (decisions.md).
 - **Česká stránka 404 (2026-11-11):** `not-found.tsx`, texty `notFound` v `cs.ts`, test N-4 v `pages.spec.ts` (nejdřív červený, pak zelený). Nález z kroku 7 uzavřen.
 - **Krok 10, zbytek vložených chyb (2026-11-11):** každá jedna změna, test, vrácení (`git diff` prázdný). (A) `:focus-visible` bez obrysu → N-2/AK3 spadl (24 prvků „outline none“). (B) `body` `min-width: 400px` → N-1/AK1 na 360 px spadl („scrolls sideways“ na všech stránkách). (C) smazaný popisek pole Jméno → axe `label (critical)` na obou formulářích. (D) stavy rezervace se stejným okrajem → N-2/AK5 spadl (3 různé okraje čekány, 1 nalezen). Všechny 4 chyceny. Další: krok 11 (Codex), krok 12 (push) jako otázky.
+- **Krok 11, kontrola Codexem (2026-11-11):** výsledky a opravy v decisions.md. Nález (vysoká): přetékání časových dlaždic při textu 200 %, opraveno. Další: krok 12 (push) jako otázka.
 ## Noční práce (Tomáš 2026-11-10: „přes noc maximum možného bez mého klikání“)
 
 Tomáš spí a nic neschvaluje (CLAUDE.md projektu, „Práce bez schvalování“). Pracuj samostatně po krocích, po každém kroku zelený `npm run check` a lokální commit. Stav po každém kroku zapiš sem do „Kde navázat“, ať jde navázat i po přerušení.
