@@ -60,12 +60,14 @@ export async function AdminSection({ searchParams }: { searchParams: Promise<Ove
         <button type="submit">{t.logout}</button>
       </form>
 
-      {/* M-1/AK1: every pending booking, whatever days are shown below. */}
-      <section aria-labelledby="pending-heading" className="bg-pending">
-        <h2 id="pending-heading">{t.pendingHeading}</h2>
+      {/* M-1/AK1: every pending booking, whatever days are shown below. With none, only the sentence that says so,
+          without the heading above it (Tomáš 2026-11-11). */}
+      <section aria-label={t.pendingHeading} className="bg-pending">
         {pending.length === 0 ? (
           <p>{t.noPending}</p>
         ) : (
+          <>
+          <h2>{t.pendingHeading}</h2>
           <ul>
             {pending.map((booking) => (
               <li key={booking.id} data-testid="pending-row">
@@ -74,6 +76,7 @@ export async function AdminSection({ searchParams }: { searchParams: Promise<Ove
               </li>
             ))}
           </ul>
+          </>
         )}
       </section>
 
