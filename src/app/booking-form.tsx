@@ -31,6 +31,8 @@ export function BookingForm({ serviceId, place, date, times, formToken, contactP
     return (
       <section aria-labelledby="confirmation-heading" data-testid="confirmation">
         <h2 id="confirmation-heading">{t.confirmationHeading}</h2>
+        {/* What happens next, first and in a tinted box, so the client does not have to look for it (Tomáš 2026-11-11). */}
+        <p className="rounded-control border border-line bg-pending px-4 py-3 font-semibold">{t.pending}</p>
         <dl>
           <dt>{t.summary.service}</dt>
           <dd>{summary.serviceName}</dd>
@@ -41,7 +43,6 @@ export function BookingForm({ serviceId, place, date, times, formToken, contactP
           <dt>{t.summary.phone}</dt>
           <dd>{summary.phone}</dd>
         </dl>
-        <p>{t.pending}</p>
         <p>
           {t.cancelContact}: <a href={telLink(contactPhone)}>{contactPhone}</a>
         </p>
