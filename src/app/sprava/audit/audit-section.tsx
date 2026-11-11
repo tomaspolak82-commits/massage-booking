@@ -149,9 +149,9 @@ export async function AuditSection({ searchParams }: { searchParams: Promise<Aud
       ) : entries.length === 0 ? (
         <p>{t.empty}</p>
       ) : (
-        // A wide table scrolls inside its own box on a phone, never the whole page (N-1/AK1).
+        // On a phone every entry is a card with the column names as labels; from 40rem a table that scrolls inside its own box if needed (N-1/AK1).
         <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={t.heading}>
-        <table className="min-w-[44rem]">
+        <table className="sm:min-w-[44rem]">
           <thead>
             <tr>
               <th scope="col">{t.columns.when}</th>
@@ -163,13 +163,13 @@ export async function AuditSection({ searchParams }: { searchParams: Promise<Aud
           <tbody>
             {entries.map((entry) => (
               <tr key={entry.id} data-testid="audit-row">
-                <td>{formatDateTime(entry.occurredAt)}</td>
-                <td>{t.actors[entry.actor]}</td>
-                <td>
+                <td data-label={t.columns.when}>{formatDateTime(entry.occurredAt)}</td>
+                <td data-label={t.columns.who}>{t.actors[entry.actor]}</td>
+                <td data-label={t.columns.what}>
                   {ACTION_TEXTS[entry.action]}
                   <Subject entry={entry} names={names.ok ? names.data : {}} services={serviceNames} clients={clientNames} />
                 </td>
-                <td>
+                <td data-label={t.columns.change}>
                   <ul>
                     {changeLines(entry, namesFor(entry)).map((line) => (
                       <li key={line}>{line}</li>

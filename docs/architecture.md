@@ -91,6 +91,7 @@ Typ `Result` a pomocné funkce `ok()` a `fail()` jsou v `src/shared/result.ts` (
 - Jediný soubor se styly je `src/app/globals.css`: téma Tailwindu v `@theme` (barvy, písmo, velikosti, mezery; výchozí paleta vypnutá `--color-*: initial`) a základní vzhled prvků v `@layer base`. Další soubory CSS, CSS moduly ani styly v `style={…}` ne.
 - Komponenty v `app/` používají jen třídy Tailwindu z tématu. Moduly (`src/modules`) o vzhledu nic nevědí.
 - Žádné písmo se nestahuje z internetu (otázka 95).
+- Tabulka, jejíž buňky mají `data-label`, je na telefonu (pod 40rem) jako karty; popisky jsou texty z `cs.ts`.
 - Odkazy v `nav` mají vzhled tmavého tlačítka (`night`), pravidlo `nav a` v `globals.css`; zůstávají to odkazy `<Link>`.
 - Stránka klienta má vlastní vzhled (N-5): v `globals.css` jen pod atributy `data-look="hero"` (pás s fotkou) a `data-look="client"` (`main` stránky klienta); atribut nastavuje jen `src/app/page.tsx`. Správa tyto styly nedostane (otázka 103).
 - Fotky jsou v `src/app/photos/` (JPEG), načítá je komponenta `next/image` statickým importem, takže se servírují z adresy aplikace. Každá fotka má zdroj a licenci v decisions.md (N-5/AK2). Fotky z cizích adres (`remotePatterns`) ne.

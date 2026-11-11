@@ -168,9 +168,10 @@
     font-weight: 600;
     text-decoration: none;
   }
+  /* Under the mouse the button turns light with a dark edge: night and ink are too close to see the change. */
   nav a:hover {
-    border-color: var(--color-ink);
-    background: var(--color-ink);
+    background: var(--color-paper);
+    color: var(--color-night);
   }
 
   label {
@@ -295,6 +296,43 @@
   th {
     font-weight: 600;
     border-bottom: 2px solid var(--color-line);
+  }
+
+  /* A table whose cells carry data-label turns into cards on a phone: one entry under the other, each value under
+     its column name, nothing to scroll sideways (Tomáš 2026-11-11, audit log). The column names stay readable to a
+     screen reader through the labels. */
+  @media (width < 40rem) {
+    table:has(td[data-label]) thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    table:has(td[data-label]),
+    table:has(td[data-label]) :is(tbody, tr, td) {
+      display: block;
+    }
+    table:has(td[data-label]) tr {
+      padding-block: 0.75rem;
+      border-bottom: 2px solid var(--color-line);
+    }
+    table:has(td[data-label]) td {
+      padding: 0.25rem 0;
+      border-bottom: 0;
+    }
+    td[data-label]::before {
+      content: attr(data-label);
+      display: block;
+      font-weight: 600;
+    }
+    td[data-label] ul {
+      margin-bottom: 0;
+    }
+    td[data-label]:has(> ul:empty) {
+      display: none;
+    }
   }
 
   body > footer {
