@@ -3,6 +3,10 @@ import { randomInt, randomUUID } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
 import pg from "pg";
 
+// The booking form computes ALTCHA before it sends: 0.6–3.3 s measured, longer on a busy computer (decisions.md
+// 2026-11-11, spec N-6/AK1). The first check after sending waits for the final result up to 30 s; the others keep 5 s.
+const SUBMITTED = { timeout: 30_000 };
+
 // Writes data: runs only against the local app started by Playwright with the TEST database (spec R-20).
 // Safety stop: refuses any other address and any database whose name does not end with _test.
 const PASSWORD = "e2e owner password";
@@ -95,7 +99,7 @@ test("F-6/AK2 N-1/AK2 after sending, the client sees the summary, the pending se
   await page.getByRole("button", { name: "Odeslat rezervaci" }).click();
 
   const confirmation = page.getByTestId("confirmation");
-  await expect(confirmation.getByRole("heading", { name: "Děkujeme, rezervaci jsme přijali" })).toBeVisible();
+  await expect(confirmation.getByRole("heading", { name: "Děkujeme, rezervaci jsme přijali" })).toBeVisible(SUBMITTED);
   await expect(confirmation).toContainText("Klasická masáž zad");
   await expect(confirmation).toContainText(chosen.time);
   await expect(confirmation).toContainText(name);
@@ -111,7 +115,7 @@ test("M-2/AK1 M-3/AK1 Z-1/AK4 the owner logs in with a secure cookie, sees the b
   const name = uniqueName();
   const chosen = await fillBooking(page, name);
   await page.getByRole("button", { name: "Odeslat rezervaci" }).click();
-  await expect(page.getByTestId("confirmation")).toBeVisible();
+  await expect(page.getByTestId("confirmation")).toBeVisible(SUBMITTED);
 
   await page.goto("/sprava");
   await page.getByLabel("Heslo").fill("wrong password!");
@@ -142,7 +146,7 @@ test("M-1/AK1 M-2/AK2 M-2/AK3 N-1/AK2 the pending bar confirms a booking; the we
   const name = uniqueName();
   const chosen = await fillBooking(page, name);
   await page.getByRole("button", { name: "Odeslat rezervaci" }).click();
-  await expect(page.getByTestId("confirmation")).toBeVisible();
+  await expect(page.getByTestId("confirmation")).toBeVisible(SUBMITTED);
 
   await page.goto("/sprava");
   await page.getByLabel("Heslo").fill(PASSWORD);
@@ -182,13 +186,13 @@ test("M-6/AK1 confirming from the bar: with a card of the same phone the owner m
   const known = uniqueName();
   const chosen = await fillBooking(page, known);
   await page.getByRole("button", { name: "Odeslat rezervaci" }).click();
-  await expect(page.getByTestId("confirmation")).toBeVisible();
+  await expect(page.getByTestId("confirmation")).toBeVisible(SUBMITTED);
   const card = (await pool.query("insert into clients (name, phone) values ($1, $2) returning id", [`${uniqueName()} karta`, chosen.phone.stored])).rows[0].id;
   // A booking nobody in the card file shares a phone or name with.
   const fresh = uniqueName();
   await fillBooking(page, fresh);
   await page.getByRole("button", { name: "Odeslat rezervaci" }).click();
-  await expect(page.getByTestId("confirmation")).toBeVisible();
+  await expect(page.getByTestId("confirmation")).toBeVisible(SUBMITTED);
 
   await page.goto("/sprava");
   await page.getByLabel("Heslo").fill(PASSWORD);
@@ -226,7 +230,7 @@ test("M-3/AK2 M-3/AK5 from the detail the owner cancels on the client's wish; th
   const name = uniqueName();
   const chosen = await fillBooking(page, name);
   await page.getByRole("button", { name: "Odeslat rezervaci" }).click();
-  await expect(page.getByTestId("confirmation")).toBeVisible();
+  await expect(page.getByTestId("confirmation")).toBeVisible(SUBMITTED);
 
   await page.goto("/sprava");
   await page.getByLabel("Heslo").fill(PASSWORD);
@@ -264,7 +268,7 @@ test("M-3/AK8 a detail opened before the booking was confirmed elsewhere does no
   const name = uniqueName();
   await fillBooking(page, name);
   await page.getByRole("button", { name: "Odeslat rezervaci" }).click();
-  await expect(page.getByTestId("confirmation")).toBeVisible();
+  await expect(page.getByTestId("confirmation")).toBeVisible(SUBMITTED);
 
   await page.goto("/sprava");
   await page.getByLabel("Heslo").fill(PASSWORD);
@@ -290,7 +294,7 @@ test("M-3/AK3 R-07/AK1 an edit off the grid shows the broken rule, saves nothing
   const name = uniqueName();
   const chosen = await fillBooking(page, name);
   await page.getByRole("button", { name: "Odeslat rezervaci" }).click();
-  await expect(page.getByTestId("confirmation")).toBeVisible();
+  await expect(page.getByTestId("confirmation")).toBeVisible(SUBMITTED);
 
   await page.goto("/sprava");
   await page.getByLabel("Heslo").fill(PASSWORD);
@@ -400,7 +404,7 @@ test("M-5/AK1 R-14/AK1 a block over a booking lists it, saves after Přesto zabl
   const name = uniqueName();
   const chosen = await fillBooking(page, name);
   await page.getByRole("button", { name: "Odeslat rezervaci" }).click();
-  await expect(page.getByTestId("confirmation")).toBeVisible();
+  await expect(page.getByTestId("confirmation")).toBeVisible(SUBMITTED);
   const [hours, minutes] = chosen.time.split(":").map(Number);
   const end = `${String(hours + 1).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
   const blocksOfTheBooking = async () =>
@@ -442,7 +446,7 @@ test("F-3/AK1 R-01/AK1 the client sees only free times of the chosen day; a book
   await expect(page.getByLabel("Den")).toHaveValue(chosen.day);
   await expect(page.getByRole("radio", { name: chosen.time })).toBeVisible();
   await page.getByRole("button", { name: "Odeslat rezervaci" }).click();
-  await expect(page.getByTestId("confirmation")).toBeVisible();
+  await expect(page.getByTestId("confirmation")).toBeVisible(SUBMITTED);
 
   await page.goto(`/?misto=studio&den=${chosen.day}`);
   await expect(page.getByRole("group", { name: "Čas" })).toBeVisible();
@@ -517,7 +521,7 @@ test("Z-3/AK1 a confirmation or logout sent from another site, with Origin null 
   const name = uniqueName();
   await fillBooking(page, name);
   await page.getByRole("button", { name: "Odeslat rezervaci" }).click();
-  await expect(page.getByTestId("confirmation")).toBeVisible();
+  await expect(page.getByTestId("confirmation")).toBeVisible(SUBMITTED);
   await logIn(page);
 
   for (const origin of FOREIGN_ORIGINS) {

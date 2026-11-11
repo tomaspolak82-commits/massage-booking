@@ -4,6 +4,10 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import pg from "pg";
 
+// The booking form computes ALTCHA before it sends: 0.6–3.3 s measured, longer on a busy computer (decisions.md
+// 2026-11-11, spec N-6/AK1). The first check after sending waits for the final result up to 30 s; the others keep 5 s.
+const SUBMITTED = { timeout: 30_000 };
+
 // N-2: the automatic accessibility check axe-core (WCAG 2.0, 2.1 and 2.2, levels A and AA) on every page of the
 // client and the owner, on a phone (360 px) and a computer (1280 px). axe finds on average 57 % of WCAG problems
 // (decisions.md); keyboard, focus and zoom have their own tests.
@@ -191,7 +195,7 @@ test("N-1/AK2 N-2/AK3 the client books only with the keyboard, on a phone width"
   await tabTo(page, page.getByRole("button", { name: "Odeslat rezervaci" }));
   await page.keyboard.press("Enter");
   const confirmation = page.getByTestId("confirmation");
-  await expect(confirmation.getByRole("heading", { name: "Děkujeme, rezervaci jsme přijali" })).toBeVisible();
+  await expect(confirmation.getByRole("heading", { name: "Děkujeme, rezervaci jsme přijali" })).toBeVisible(SUBMITTED);
   await expect(confirmation).toContainText(name);
   await expect(confirmation).toContainText(time ?? "no time");
   expect((await pool.query("select status from bookings where customer_name = $1", [name])).rows).toEqual([{ status: "pending" }]);
@@ -269,7 +273,7 @@ test("N-2/AK1 the booking form with its error message has no axe violation", asy
   await page.getByLabel("Jméno a příjmení").fill("E2E Přístupnost Chyba");
   await page.getByLabel("Telefon").fill("12 345");
   await page.getByRole("button", { name: "Odeslat rezervaci" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Telefon napište jako 9 číslic" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Telefon napište jako 9 číslic" })).toBeVisible(SUBMITTED);
   expect(await problems(page, "booking form with an error")).toEqual([]);
 });
 

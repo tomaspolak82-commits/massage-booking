@@ -3,6 +3,10 @@ import { randomInt, randomUUID } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
 import pg from "pg";
 
+// The booking form computes ALTCHA before it sends: 0.6–3.3 s measured, longer on a busy computer (decisions.md
+// 2026-11-11, spec N-6/AK1). The first check after sending waits for the final result up to 30 s; the others keep 5 s.
+const SUBMITTED = { timeout: 30_000 };
+
 // The owner's pages for services and settings (spec M-7, M-8, R-15). Writes data: runs only against the local app
 // started by Playwright with the TEST database (spec R-20). Services made here are named "E2E Služba …";
 // schedule, rules and contact are put back to the defaults after every test.
@@ -338,7 +342,7 @@ test("M-8/AK4 a changed contact phone shows on the booking confirmation", async 
   // Own phone per run: the limit per phone (R-06) counts the bookings of earlier runs in the test database.
   await page.getByLabel("Telefon").fill(String(randomInt(700_000_000, 800_000_000)));
   await page.getByRole("button", { name: "Odeslat rezervaci" }).click();
-  await expect(page.getByTestId("confirmation").getByRole("link", { name: "777 888 999" })).toBeVisible();
+  await expect(page.getByTestId("confirmation").getByRole("link", { name: "777 888 999" })).toBeVisible(SUBMITTED);
 });
 
 test("M-7/AK3 without a login the services and settings pages show only the login form", async ({ page }) => {

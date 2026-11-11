@@ -2,6 +2,10 @@ import { randomInt, randomUUID } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
 import pg from "pg";
 
+// The booking form computes ALTCHA before it sends: 0.6–3.3 s measured, longer on a busy computer (decisions.md
+// 2026-11-11, spec N-6/AK1). The first check after sending waits for the final result up to 30 s; the others keep 5 s.
+const SUBMITTED = { timeout: 30_000 };
+
 // The client's booking form of phase 5: place, address, note, values kept after an error, ALTCHA (spec F-2, F-4, F-5).
 // Writes data: runs only against the local app started by Playwright with the TEST database (spec R-20).
 
@@ -110,7 +114,7 @@ test("F-4/AK2 R-08/AK1 a refused booking shows the message with the contact phon
   await bookingForm(page).getByRole("button", { name: "Odeslat rezervaci" }).click();
 
   const alert = bookingForm(page).getByRole("alert");
-  await expect(alert).toContainText("Telefon napište jako 9 číslic");
+  await expect(alert).toContainText("Telefon napište jako 9 číslic", SUBMITTED);
   await expect(alert.getByRole("link", { name: CONTACT })).toHaveAttribute("href", `tel:${CONTACT.replaceAll(" ", "")}`);
   await expect(bookingForm(page).getByLabel("Jméno a příjmení")).toHaveValue(sent.name);
   await expect(bookingForm(page).getByLabel("Telefon")).toHaveValue(sent.phone);
@@ -131,7 +135,7 @@ test("F-5/AK1 the robot check solves itself without a puzzle and shows that it i
 
   // One click is all: no puzzle, no checkbox. The widget computes for at least 0.5 s (its minDuration).
   await expect(page.getByText("Ověřujeme, že formulář neposílá robot…")).toBeVisible();
-  await expect(page.getByTestId("confirmation")).toBeVisible();
+  await expect(page.getByTestId("confirmation")).toBeVisible(SUBMITTED);
   expect((await pool.query("select status from bookings where customer_name = $1", [name])).rows).toEqual([{ status: "pending" }]);
 });
 
@@ -143,13 +147,13 @@ test("F-5/AK1 R-18/AK3 after a refused booking the corrected form is checked aga
   await bookingForm(page).getByLabel("Jméno a příjmení").fill(name);
   await bookingForm(page).getByLabel("Telefon").fill("12 345");
   await bookingForm(page).getByRole("button", { name: "Odeslat rezervaci" }).click();
-  await expect(bookingForm(page).getByRole("alert")).toContainText("Telefon napište jako 9 číslic");
+  await expect(bookingForm(page).getByRole("alert")).toContainText("Telefon napište jako 9 číslic", SUBMITTED);
 
   // The refused submission spent its solution (question 66): the widget computes a new one, the client sees it again.
   await bookingForm(page).getByLabel("Telefon").fill(String(randomInt(700_000_000, 800_000_000)));
   await bookingForm(page).getByRole("button", { name: "Odeslat rezervaci" }).click();
   await expect(page.getByText("Ověřujeme, že formulář neposílá robot…")).toBeVisible();
-  await expect(page.getByTestId("confirmation")).toBeVisible();
+  await expect(page.getByTestId("confirmation")).toBeVisible(SUBMITTED);
   expect((await pool.query("select status from bookings where customer_name = $1", [name])).rows).toEqual([{ status: "pending" }]);
 });
 
@@ -180,7 +184,7 @@ test("R-11/AK1 when saving fails, the client sees the message with the contact p
     await bookingForm(page).getByRole("button", { name: "Odeslat rezervaci" }).click();
 
     const alert = bookingForm(page).getByRole("alert");
-    await expect(alert).toContainText("Něco se pokazilo. Zkuste to prosím znovu.");
+    await expect(alert).toContainText("Něco se pokazilo. Zkuste to prosím znovu.", SUBMITTED);
     await expect(alert.getByRole("link", { name: CONTACT })).toBeVisible();
     await expect(page.getByTestId("confirmation")).toHaveCount(0);
     expect((await pool.query("select id from bookings where customer_name = $1", [name])).rows).toEqual([]);

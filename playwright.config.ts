@@ -31,7 +31,8 @@ export default defineConfig({
   retries: 0,
   // One test at a time: tests that write share the test database and the owner account.
   workers: 1,
-  use: { baseURL, browserName: "chromium", extraHTTPHeaders: process.env.BASE_URL ? {} : { "x-forwarded-for": runAddress } },
+  // A failed test keeps its trace (steps, network, page) to find the cause (spec N-6/AK1).
+  use: { baseURL, browserName: "chromium", trace: "retain-on-failure", extraHTTPHeaders: process.env.BASE_URL ? {} : { "x-forwarded-for": runAddress } },
   webServer: process.env.BASE_URL
     ? undefined
     : {
