@@ -309,7 +309,7 @@ Rozhodnuto: TypeScript (strict), Next.js, Tailwind CSS (vlastní téma: barvy, p
 | N-2/AK3 | Celá rezervace jde udělat jen klávesnicí; každý ovládací prvek má při fokusu viditelný obrys. | 8 |
 | N-2/AK4 | Základní písmo aspoň 18 px (písmo zařízení, nic se nestahuje; Tomáš 2026-11-11, otázka 95); při zvětšení textu na 200 % se nic neztratí ani nepřekryje. | 8 |
 | N-2/AK5 | Stav rezervace, chyba a vybraná volba se nikdy nepoznají jen barvou (vždy i text nebo tvar). | 8 |
-| N-3 | Vzhled bez typického AI stylu; výběr z 5 inspirací (skill `bez-ai-stylu`). | 8 |
+| N-3 | Vzhled bez typického AI stylu; výběr z 5 inspirací (skill `bez-ai-stylu`). Výběr inspirací nahradil Tomášův vlastní návrh stránky (2026-11-11, otázky 98–103). | 8 |
 | N-3/AK1 | Vlastní téma: výchozí paleta Tailwindu je vypnutá, v kódu jsou jen barvy, písma a mezery z tématu; hlídá kontrola. | 8 |
 | N-4 | Jen čeština. | 2 |
 | N-5 | Stránka klienta podle Tomášova návrhu (2026-11-11): nahoře pás s fotkou, nadpisem a podtitulem, u služeb fotka masáže; na širší obrazovce služba vlevo a formulář vpravo. Bez sekce „Proč si vybrat právě nás“ (Tomáš 2026-11-11, otázky 100–103). Správa se nemění. | 8 |
@@ -326,7 +326,7 @@ Rozhodnuto: TypeScript (strict), Next.js, Tailwind CSS (vlastní téma: barvy, p
 
 Fáze (podrobný plán a diagram později). Které požadavky do fáze patří, určuje jen sloupec Fáze v tabulkách požadavků (kap. 5, 6, 7, 9, 10 a 13); fáze je hotová, až mají všechny její požadavky a jejich kritéria test. Před uzavřením fáze: `npm run check:requirements -- --phase N`.
 
-Uzavřené fáze (mění se jen s Tomášovým OK; jejich požadavky hlídá každý běh kontroly): 1, 2, 3, 4, 5, 6, 7.
+Uzavřené fáze (mění se jen s Tomášovým OK; jejich požadavky hlídá každý běh kontroly): 1, 2, 3, 4, 5, 6, 7, 8.
 
 1. Příprava: repozitář, kostra projektu, CI, kontrolní skript, výběr hostingu.
 2. Chodící kostra: jedna služba → rezervace → uložení → majitelka vidí a potvrdí → auditní log → test ke každému požadavku a kritériu fáze 2 → nasazeno na internetu.
