@@ -189,11 +189,13 @@ Každé pravidlo má číslo. Testy se na čísla odkazují.
 | M-6 | Kartotéka: seznam klientů, karta s kontakty, historie rezervací, soukromé poznámky k masážím (co se masírovalo, na co si dát pozor). Při potvrzení přiřadí rezervaci k existujícímu klientovi, nebo založí nového. | 7 |
 | M-6/AK1 | Potvrzení čekající rezervace v liště i v detailu nabídne „Nový klient“, nahoře klienty se stejným telefonem nebo jménem a pod nimi všechny ostatní klienty abecedně; bez návrhu je nový klient předvybraný, s návrhem nic předvybrané není a majitelka musí zvolit (Tomáš 2026-11-10, otázka 85). Potvrzení, založení klienta, přiřazení a audit jsou v jedné transakci. Opakované nebo souběžné potvrzení téže rezervace (i s jinou volbou) nezaloží druhého klienta a přiřazení nezmění. | 7 |
 | M-6/AK2 | Klient se nikdy nepřiřadí sám: ani shoda telefonu nepřiřadí rezervaci bez volby majitelky. Rezervace si drží vlastní jméno, telefon a adresu; úprava karty klienta je nemění. | 7 |
-| M-6/AK3 | Seznam všech klientů abecedně podle jména (s telefonem), každý s odkazem na kartu; bez hledání a stránkování (Tomáš 2026-11-10, otázka 88). Klient vzniká jen potvrzením, ručním zápisem nebo přiřazením „Nový klient“ v detailu potvrzené rezervace (Tomáš 2026-11-10, otázka 91), smazat ho nejde (kap. 15, bod 1). | 7 |
+| M-6/AK3 | Seznam všech klientů abecedně podle jména (s telefonem), každý s odkazem na kartu; bez hledání a stránkování (Tomáš 2026-11-10, otázka 88). Klient vzniká jen potvrzením, ručním zápisem nebo přiřazením „Nový klient“ v detailu potvrzené rezervace (Tomáš 2026-11-10, otázka 91); smazat jde jen klienta bez rezervací (M-6/AK8, Tomáš 2026-11-11), klienta s rezervacemi ne (kap. 15, bod 1). | 7 |
 | M-6/AK4 | Karta klienta: jméno a telefon jdou upravit se stejnými kontrolami jako v rezervaci (R-08, R-09); adresa je nepovinná, vyplněná má 5–200 znaků bez mezer na okrajích a jde ji vymazat. Úprava ze zastaralého formuláře neprojde. Historie ukáže všechny rezervace klienta všech stavů, nejnovější první, s odkazem na detail. | 7 |
 | M-6/AK5 | Poznámka: přidat, upravit, smazat; text 1–2 000 znaků a datum masáže (předvyplněné dnešní), bez vazby na rezervaci (Tomáš 2026-11-10, otázka 90). Na kartě nejnovější první. Žádný auditní záznam klienta ani poznámky neobsahuje text poznámky ani kontakty klienta (L-1), ověřeno v databázi. | 7 |
 | M-6/AK6 | Ruční zápis přiřadí klienta stejně jako potvrzení. V detailu potvrzené rezervace jde klienta přiřadit nebo změnit, se zápisem do auditu; čekající ani zrušené rezervaci ne (Tomáš 2026-11-10, otázka 86). Změna ze zastaralého formuláře neprojde (M-3/AK8); ze dvou současných změn platí právě jedna. | 7 |
 | M-6/AK7 | Kartotéka a všechny její operace jen pro přihlášenou majitelku (Z-2, Z-3); bez přihlášení nebo s cizím Origin nic nevrátí a nic nezmění. Klient cizí kartu ani poznámku nikdy nedostane (R-12). | 7 |
+| M-6/AK8 | Klienta bez rezervací (ani zrušené) majitelka smaže po otázce, která ukáže počet jeho poznámek; smažou se i poznámky a zapíše se jeden `client.deleted` s počtem poznámek, bez osobních údajů a bez textu poznámek (Tomáš 2026-11-11, otázka 112). Potvrzení platí jen pro kartu a poznámky ve stavu z otázky; po změně karty nebo poznámky se nesmaže nic a otázka se ukáže znovu (Codex 2026-11-11). Klienta s rezervací smazat nejde, ani přímo v databázi pod účtem aplikace (cizí klíč). Souběh smazání s přiřazením rezervace, potvrzením, ručním zápisem nebo přidáním poznámky skončí jedním vítězem a srozumitelnou hláškou u druhého, nikdy technickou chybou. Když selže audit, karta i poznámky zůstanou. Jen pro přihlášenou majitelku (Z-2, Z-3). | 9 |
+| M-6/AK9 | Seznam klientů označí klienty bez rezervací „bez rezervací“ (otázka 113). Výpis auditu u záznamů smazaného klienta ukáže „smazaný klient“. | 9 |
 | M-7 | Číselník služeb: přidat, upravit, deaktivovat, znovu aktivovat, smazat službu bez rezervací (R-15). | 4 |
 | M-7/AK1 | Majitelka přidá službu (název, popis, délka, cena); nová služba se hned nabízí klientům. | 4 |
 | M-7/AK2 | Úprava služby se hned projeví v nabídce. Délka 15 a 240 min projde, 10, 245 a 17 min ne (krok 5 min); cena 0 a 20 000 Kč projde, −1 a 20 001 ne; název 1–80 a popis 1–500 znaků, prázdný nebo jen z mezer neprojde. | 4 |
@@ -216,9 +218,11 @@ Každé pravidlo má číslo. Testy se na čísla odkazují.
 | M-11/AK1 | Smazání po potvrzení: rezervace zmizí, její čas se znovu nabízí a zapíše se audit `booking.deleted` (datum a čas, bez osobních údajů). Smazání a záznam jsou v jedné transakci: když selže zápis auditu, rezervace zůstane. Ve výpisu auditu se u záznamů smazané rezervace místo jména ukáže „smazaná rezervace“. | 6 |
 | M-11/AK2 | Žádný auditní záznam rezervace neobsahuje jméno, telefon, adresu ani poznámku klienta (ověřeno v databázi pro všechny akce `booking.*`, i po úpravě těchto údajů); změna osobního údaje se zapíše jen jako „změněno“ bez hodnot (Tomáš 2026-11-09, otázka 82). Role aplikace audit dál nesmí měnit (`UPDATE`, `DELETE` skončí chybou). Staré záznamy se jménem vyčistí migrace. | 6 |
 | M-11/AK3 | Opakované odeslání formuláře smazané rezervace se bere jako nové odeslání se všemi kontrolami včetně ALTCHA (Tomáš 2026-11-09, otázka 81). | 6 |
-| M-12 | Hromadné zrušení (hlavní případ: nemoc majitelky): majitelka vybere den nebo rozmezí dní a zruší v něm všechny rezervace najednou (M-3). Před provedením aplikace ukáže počet a seznam rezervací a zeptá se. Provede se všechno, nebo nic; každá rezervace dostane vlastní auditní záznam. Po zrušení aplikace vypíše jména a telefony dotčených klientů, protože je nic samo neobvolá. Hromadné smazání se nedělá, dokud se v provozu neukáže opakovaný problém s úklidem; jednotlivé neplatné rezervace řeší M-11 (Tomáš 2026-11-08, druhý názor Codexu). | 6 |
+| M-12 | Hromadné zrušení (hlavní případ: nemoc majitelky): majitelka vybere den nebo rozmezí dní a zruší v něm všechny rezervace najednou (M-3). Před provedením aplikace ukáže počet a seznam rezervací a zeptá se. Provede se všechno, nebo nic; každá rezervace dostane vlastní auditní záznam. Po zrušení aplikace vypíše jména a telefony dotčených klientů, protože je nic samo neobvolá. Hromadné smazání se nedělá, dokud se v provozu neukáže opakovaný problém s úklidem; jednotlivé neplatné rezervace řeší M-11 (Tomáš 2026-11-08, druhý názor Codexu). Problém s úklidem se ukázal při testování ukázky (Tomáš 2026-11-11): hromadně jde smazat jen zrušené rezervace (M-12/AK3). | 6 |
 | M-12/AK1 | Majitelka vybere den nebo rozmezí dní; aplikace ukáže počet a seznam čekajících a potvrzených rezervací; po potvrzení jsou všechny zrušené (`owner`), každá s vlastním auditním záznamem, a aplikace vypíše jména a telefony. | 6 |
 | M-12/AK2 | Když selže zrušení nebo audit jedné rezervace, nezruší se žádná. Když se seznam mezi zobrazením a potvrzením změnil, nezruší se nic a aplikace ukáže nový seznam. | 6 |
+| M-12/AK3 | Hromadné smazání (Tomáš 2026-11-11, otázky 109–111): na stránce zrušení dnů majitelka vybere den nebo souvislé rozmezí dní (i minulé); aplikace ukáže počet a seznam **zrušených** rezervací, které v těch dnech začínají (pražský čas, od půlnoci do půlnoci, i v den přechodu času), a zeptá se. Čekající a potvrzené se hromadně nesmažou nikdy, nejdřív se zruší (M-12/AK1). Po potvrzení jsou všechny smazané natrvalo, každá s vlastním záznamem `booking.deleted` bez osobních údajů (M-11/AK2). Rezervace začínající o půlnoci dalšího dne se nesmaže. Prázdný seznam nic nemaže a řekne to. | 9 |
+| M-12/AK4 | Potvrzení smazání platí jen pro stejnou operaci, stejné rozmezí a stejný seznam rezervací v jejich verzích (Codex 2026-11-11). Když se seznam mezi zobrazením a potvrzením změnil nebo přišlo potvrzení k jinému rozmezí, nesmaže se nic a aplikace ukáže nový seznam. Když selže smazání nebo audit jedné rezervace, nesmaže se žádná. Druhé odeslání téhož potvrzení nic nesmaže ani nespadne. | 9 |
 
 ## 8. Nastavení (data, ne kód)
 
@@ -315,6 +319,8 @@ Rozhodnuto: TypeScript (strict), Next.js, Tailwind CSS (vlastní téma: barvy, p
 | N-5 | Stránka klienta podle Tomášova návrhu (2026-11-11): nahoře pás s fotkou, nadpisem a podtitulem, u služeb fotka masáže; na širší obrazovce služba vlevo a formulář vpravo. Bez sekce „Proč si vybrat právě nás“ (Tomáš 2026-11-11, otázky 100–103). Správa se nemění. | 8 |
 | N-5/AK1 | Pás: nadpis a podtitul z `cs.ts` jsou bílé na tmavém ztmavení fotky a mají aspoň 4,5 : 1 i nad bílým bodem fotky (výpočtem). Fotka pásu je jen ozdoba (prázdný `alt`), fotka služby má popis. | 8 |
 | N-5/AK2 | Fotky jsou uložené v aplikaci a načítají se z její adresy, ne z cizí; zdroj a licence každé fotky jsou v decisions.md. | 8 |
+| N-6 | Testy, které odesílají formulář rezervace, nepadají náhodně (Tomáš 2026-11-11, otázka 114). | 9 |
+| N-6/AK1 | Testy čekají na konečný výsledek odeslání (potvrzení nebo hlášku) s limitem podle naměřené doby ověřování ALTCHA a odpovědi serveru (čísla v decisions.md), ne pevných 5 s; očekávání se nemění. Při pádu se uloží záznam průběhu. Celý Playwright projde 3× za sebou bez selhání při souběžném `npm run check`. | 9 |
 
 ## 14. Kvalita a postup
 
@@ -336,13 +342,14 @@ Uzavřené fáze (mění se jen s Tomášovým OK; jejich požadavky hlídá ka�
 6. Správa: přehled, lišta potvrzení, ruční zápis, blokace.
 7. Kartotéka a poznámky.
 8. Vzhled a přístupnost.
-9. Závěrečné review.
+9. Úklid dat a spolehlivé testy (Tomáš 2026-11-11).
+10. Závěrečné review.
 
 Potom: testovací strategie, testy a experiment s vloženými chybami (samostatný plán).
 
 ## 15. Rozhodnout před ostrým provozem
 
-1. Doba uchování osobních údajů a mazání (GDPR). Klienta z kartotéky ukázka smazat neumí (Tomáš 2026-11-10, otázka 88); ostrý provoz musí vyřešit výmaz karty, poznámek a vazby rezervací.
+1. Doba uchování osobních údajů a mazání (GDPR). Ukázka smaže jen klienta bez rezervací (M-6/AK8, Tomáš 2026-11-11; dřív otázka 88); ostrý provoz musí vyřešit výmaz karty, poznámek a vazby rezervací i u klienta s rezervacemi.
 2. Zdravotní údaje v poznámkách (zvláštní kategorie podle GDPR): zabezpečení, přístup, právní základ.
 3. Zásady ochrany osobních údajů pro web.
 4. Zálohy databáze a jejich obnova (Neon Free drží historii jen 6 hodin; potřeba pravidelný automatický export).
@@ -381,3 +388,5 @@ Potom: testovací strategie, testy a experiment s vloženými chybami (samostatn
 | 2026-11-10 | Fáze 6: audit úpravy rezervace zapíše při změně služby i délku a cenu (před → po), ne jen název; žádná úprava služby nevytvoří záznam bez hodnot. Otázka 83 v plan-phase-6.md (review Codexem). |
 | 2026-11-10 | Fáze 7: klienta přiřazuje majitelka při potvrzení a ručním zápisu (výběr z návrhů a všech klientů, bez návrhu předvybraný nový), v detailu potvrzené rezervace ho jde změnit; poznámky jako seznam na kartě s datem masáže, bez vazby na rezervaci; bez hledání, stránkování, samostatného založení a smazání klienta; filtr auditu podle současného přiřazení. Otázky 84–90 v plan-phase-7.md, druhý názor Codexu ověřený. |
 | 2026-11-10 | Fáze 7: kartu klienta založí i volba „Nový klient“ v detailu potvrzené rezervace (rezervace potvrzené před fází 7 jinak kartu nedostanou). M-6/AK3 upraveno, otázka 91 v plan-phase-7.md (review Codexem). |
+| 2026-11-11 | Fáze 8: stránka klienta podle Tomášova návrhu (N-5), výběr inspirací (N-3) tím nahrazen; správa bez AI prvků. Otázky 93–108 v plan-phase-8.md. |
+| 2026-11-11 | Fáze 9 (nová, závěrečné review je fáze 10): hromadně se mažou jen zrušené rezervace, živé se nejdřív zruší (dvojí volba, otázky 109–111); smazat jde klienta bez rezervací i s poznámkami (M-6/AK8, AK9); testy formuláře čekají na výsledek podle změřené doby (N-6). Druhý názor Codexu ověřený (souběh smazání klienta, zastaralé potvrzení). Testy fáze 9 píše Claude, Tomáš potom testuje aplikaci sám (otázka 115). |
