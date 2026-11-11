@@ -59,3 +59,14 @@ test("N-5/AK1 N-5/AK2 the home page has a band with a photo, heading and subtitl
     expect(photo.width).toBeGreaterThan(0);
   }
 });
+
+test("N-4 an unknown address shows a Czech page with status 404 and a way back to booking", async ({ page }) => {
+  const response = await page.goto("/stranka-ktera-neexistuje");
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole("heading", { level: 1, name: "Stránka nenalezena" })).toBeVisible();
+  await expect(page.getByRole("main")).toContainText("Tuto stránku jsme nenašli.");
+  await expect(page.getByText("This page could not be found")).toHaveCount(0);
+  await expect(page).toHaveTitle("Stránka nenalezena – Rezervace masáží");
+  await page.getByRole("link", { name: "Zpět na rezervaci" }).click();
+  await expect(page).toHaveURL(/\/$/);
+});

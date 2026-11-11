@@ -8,6 +8,11 @@ export const texts = {
     subtitle: "Vyberte si službu, termín a rezervujte si masáž jednoduše online.",
     servicePhoto: "Masáž ramen a šíje na masážním lehátku.",
   },
+  notFound: {
+    title: "Stránka nenalezena",
+    text: "Tuto stránku jsme nenašli. Možná je adresa špatně napsaná nebo stránka už neexistuje.",
+    back: "Zpět na rezervaci",
+  },
   booking: {
     heading: "Objednat masáž",
     servicesHeading: "Služba",

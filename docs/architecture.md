@@ -93,6 +93,7 @@ Typ `Result` a pomocné funkce `ok()` a `fail()` jsou v `src/shared/result.ts` (
 - Žádné písmo se nestahuje z internetu (otázka 95).
 - Tabulka, jejíž buňky mají `data-label`, je na telefonu (pod 40rem) jako karty; popisky jsou texty z `cs.ts`.
 - Odkazy v `nav` mají vzhled tmavého tlačítka (`night`), pravidlo `nav a` v `globals.css`; zůstávají to odkazy `<Link>`.
+- Vlastní stránka „nenalezeno“ je `src/app/not-found.tsx` (neznámá adresa i `notFound()`, stav 404, texty z `cs.ts`); `global-not-found` (pokusná funkce Next.js) ne.
 - Stránka klienta má vlastní vzhled (N-5): v `globals.css` jen pod atributy `data-look="hero"` (pás s fotkou) a `data-look="client"` (`main` stránky klienta); atribut nastavuje jen `src/app/page.tsx`. Správa tyto styly nedostane (otázka 103).
 - Fotky jsou v `src/app/photos/` (JPEG), načítá je komponenta `next/image` statickým importem, takže se servírují z adresy aplikace. Každá fotka má zdroj a licenci v decisions.md (N-5/AK2). Fotky z cizích adres (`remotePatterns`) ne.
 - Kontrolu přístupnosti dělá `@axe-core/playwright` (vývojová závislost) v `tests/e2e/accessibility.spec.ts`; kontrast tokenů ověřuje `tests/architecture/theme-contrast.test.ts` (čte `globals.css`). Oba soubory odpovídají S-10 beze změny.

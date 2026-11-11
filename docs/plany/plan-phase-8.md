@@ -29,6 +29,7 @@ Diagram: [plan-phase-8.html](plan-phase-8.html)
 - **Navigace správy jako tlačítka (2026-11-11):** Tomáš chce odkazy nahoře a v přehledu jako tmavá tlačítka (decisions.md). `globals.css`: `nav a` barvy `night`, výška 44 px; `theme-contrast` + dvojice `paper`/`ink` (najetí myší).
 - **Mezera pod polem (2026-11-11):** Tomáš: pole „Klient“ a tlačítko „Potvrdit“ jsou na sobě. `globals.css`: tlačítko hned pod polem má `margin-top: 0.5rem` (lišta, dny přehledu, ruční zápis).
 - **Audit na mobilu a najetí myší (2026-11-11):** auditní log pod 40rem jako karty (`data-label`), tmavá tlačítka se po najetí myší obrátí do bílé (decisions.md).
+- **Česká stránka 404 (2026-11-11):** `not-found.tsx`, texty `notFound` v `cs.ts`, test N-4 v `pages.spec.ts` (nejdřív červený, pak zelený). Nález z kroku 7 uzavřen.
 ## Noční práce (Tomáš 2026-11-10: „přes noc maximum možného bez mého klikání“)
 
 Tomáš spí a nic neschvaluje (CLAUDE.md projektu, „Práce bez schvalování“). Pracuj samostatně po krocích, po každém kroku zelený `npm run check` a lokální commit. Stav po každém kroku zapiš sem do „Kde navázat“, ať jde navázat i po přerušení.
