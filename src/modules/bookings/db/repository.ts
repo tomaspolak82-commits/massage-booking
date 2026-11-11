@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, gte, inArray, lt, ne, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, lt, ne, sql } from "drizzle-orm";
 import { inTransaction, lockAvailabilityWrites, queries, type Tx } from "@/db/transaction";
 import { bookings } from "./schema";
 
@@ -279,4 +279,10 @@ export function listByClient(tx: Tx, clientId: string) {
     .from(bookings)
     .where(eq(bookings.clientId, clientId))
     .orderBy(desc(bookings.startsAt), desc(bookings.id));
+}
+
+// The clients of the card file that have any booking (all states), for the mark "bez rezervací" (spec M-6/AK9).
+export async function findClientsWithBookings(tx: Tx): Promise<string[]> {
+  const rows = await queries(tx).selectDistinct({ clientId: bookings.clientId }).from(bookings).where(isNotNull(bookings.clientId));
+  return rows.flatMap((row) => (row.clientId ? [row.clientId] : []));
 }

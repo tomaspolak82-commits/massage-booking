@@ -67,3 +67,13 @@ export type NoteError =
   | "NOTE_NOT_FOUND"
   | "INVALID_INPUT" // no valid date, or the text is empty or longer than 2 000 characters (M-6/AK5)
   | "NOTE_STALE"; // the note changed since the form was opened
+
+// Deleting a client without bookings (spec M-6/AK8, plan phase 9): the first sending deletes nothing and says how
+// many notes go with the card, with a fingerprint of the card and its notes in their versions; sending it back
+// deletes them. A changed card or note asks again.
+export type DeleteClientOutcome = { status: "deleted" } | { status: "needs_confirmation"; noteCount: number; fingerprint: string };
+
+export type DeleteClientError =
+  | "NOT_LOGGED_IN"
+  | "CLIENT_NOT_FOUND"
+  | "CLIENT_HAS_BOOKINGS"; // a booking, also a cancelled one, points to the card (foreign key; spec chapter 15, point 1)

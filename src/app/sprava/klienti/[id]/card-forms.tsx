@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import type { ClientNote } from "@/modules/clients";
 import { texts } from "@/texts/cs";
-import { type AdminFormState, addNoteAction, deleteNoteAction, updateClientAction, updateNoteAction } from "../../admin-actions";
+import { type AdminFormState, addNoteAction, deleteClientAction, deleteNoteAction, updateClientAction, updateNoteAction } from "../../admin-actions";
 import { FormMessage } from "../../form-message";
 
 const initial: AdminFormState = { status: "idle" };
@@ -104,5 +104,29 @@ export function NoteForms({ note }: { note: ClientNote }) {
         </button>
       </form>
     </>
+  );
+}
+
+// M-6/AK8: deleting a client without bookings, shown only then. The first sending asks and says how many notes go
+// with it; "Smazat natrvalo" sends the server's fingerprint back. A card or note changed meanwhile asks again.
+export function DeleteClientForm({ clientId }: { clientId: string }) {
+  const [state, action, pending] = useActionState(deleteClientAction, initial);
+  const t = texts.admin.clients;
+  return (
+    <form action={action} aria-labelledby="delete-client-heading">
+      <h2 id="delete-client-heading">{t.deleteHeading}</h2>
+      <p>{t.deleteIntro}</p>
+      <FormMessage state={state} />
+      {state.status === "confirm" && <p role="alert">{t.deleteWarning(state.noteCount ?? 0)}</p>}
+      <input type="hidden" name="clientId" value={clientId} />
+      <button type="submit" disabled={pending}>
+        {t.delete}
+      </button>
+      {state.status === "confirm" && (
+        <button type="submit" name="confirm" value={state.fingerprint} disabled={pending}>
+          {t.deleteAnyway}
+        </button>
+      )}
+    </form>
   );
 }

@@ -795,6 +795,54 @@ test("M-6/AK3 M-6/AK4 M-6/AK5 L-3/AK2 from the list the owner opens a card, sees
   }
 });
 
+test("M-6/AK8 M-6/AK9 the list marks a client without bookings; the owner deletes it from its card after Smazat natrvalo and the audit shows smazaný klient", async ({ page }) => {
+  const name = uniqueName();
+  const phone = String(randomInt(700_000_000, 800_000_000)).replace(/(\d{3})(\d{3})(\d{3})/, "$1 $2 $3");
+  const clientId = (await pool.query("insert into clients (name, phone) values ($1, $2) returning id", [name, phone])).rows[0].id;
+  // A card with a booking next to it: marked differently and without the delete form.
+  const bookedName = uniqueName();
+  const bookedId = (await pool.query("insert into clients (name, phone) values ($1, $2) returning id", [bookedName, phone])).rows[0].id;
+  const bookingId = (
+    await pool.query(
+      `insert into bookings (service_id, service_name, service_duration_minutes, service_price_czk, starts_at, ends_at, customer_name, customer_phone, status, form_token, client_id, cancelled_by)
+       select id, name, 60, 700, '2031-03-27 10:00 Europe/Prague', '2031-03-27 11:00 Europe/Prague', $1, $2, 'cancelled', gen_random_uuid(), $3, 'client'
+       from services where id = '6f1d2c3a-8b4e-4c5d-9a7f-2e3b4c5d6e7f' returning id`,
+      [bookedName, phone, bookedId],
+    )
+  ).rows[0].id;
+  try {
+    await logIn(page);
+    await page.goto("/sprava/klienti");
+    const list = page.getByTestId("client-list");
+    await expect(list.getByRole("listitem").filter({ hasText: name })).toContainText("bez rezervací");
+    await expect(list.getByRole("listitem").filter({ hasText: bookedName })).not.toContainText("bez rezervací");
+
+    await page.goto(`/sprava/klienti/${bookedId}`);
+    await expect(page.getByTestId("client-heading")).toContainText(bookedName);
+    await expect(page.getByRole("button", { name: "Smazat klienta" })).toHaveCount(0);
+
+    await pool.query("insert into client_notes (client_id, note_date, text) values ($1, '2031-03-01', 'Poznámka k smazání.')", [clientId]);
+    await page.goto(`/sprava/klienti/${clientId}`);
+    const form = page.getByRole("form", { name: "Smazat klienta" });
+    await form.getByRole("button", { name: "Smazat klienta" }).click();
+    await expect(form.getByRole("alert")).toContainText("počet: 1");
+    expect((await pool.query("select 1 from clients where id = $1", [clientId])).rows).toHaveLength(1);
+
+    await form.getByRole("button", { name: "Smazat natrvalo" }).click();
+    await expect(page).toHaveURL(/\/sprava\/klienti$/);
+    await expect(page.getByTestId("client-list").getByText(name)).toHaveCount(0);
+    expect((await pool.query("select 1 from clients where id = $1", [clientId])).rows).toEqual([]);
+    expect((await pool.query("select 1 from client_notes where client_id = $1", [clientId])).rows).toEqual([]);
+
+    await page.goto(`/sprava/audit?typ=client.deleted`);
+    await expect(page.getByTestId("audit-row").filter({ hasText: "Klient smazán (smazaný klient)" }).first()).toBeVisible();
+  } finally {
+    await pool.query("delete from bookings where id = $1", [bookingId]);
+    await pool.query("delete from client_notes where client_id = any($1::uuid[])", [[clientId, bookedId]]);
+    await pool.query("delete from clients where id = any($1::uuid[])", [[clientId, bookedId]]);
+  }
+});
+
 test("M-6/AK4 M-6/AK5 a card or note changed meanwhile: the old form saves nothing and then shows the current values", async ({ page }) => {
   const name = uniqueName();
   const clientId = (await pool.query("insert into clients (name, phone, address) values ($1, '777 400 100', 'Brno, Stará 1') returning id", [name])).rows[0].id;

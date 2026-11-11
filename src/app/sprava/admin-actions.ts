@@ -17,7 +17,7 @@ import {
   saveSchedule,
   updateBooking,
 } from "@/modules/bookings";
-import { addNote, deleteNote, updateClient, updateNote } from "@/modules/clients";
+import { addNote, deleteClient, deleteNote, updateClient, updateNote } from "@/modules/clients";
 import { createService, deleteService, setServiceActive, updateService } from "@/modules/services";
 import { checkSchedule, type ScheduleDayError, saveContact, saveRules } from "@/modules/settings";
 import { type LogOperation, logError } from "@/shared/log";
@@ -48,12 +48,14 @@ export type AdminFormState =
       violations: OwnerViolation[];
       affected?: AffectedBooking[];
       kept?: AffectedBooking[];
+      // How many notes go with a deleted client (M-6/AK8).
+      noteCount?: number;
       fingerprint: string;
       values: Record<string, string>;
       clients?: { suggested: string[]; checked: string };
     };
 
-type Confirmation = { violations: OwnerViolation[]; affected?: AffectedBooking[]; kept?: AffectedBooking[]; fingerprint: string; clients?: { suggested: string[]; checked: string } };
+type Confirmation = { violations: OwnerViolation[]; affected?: AffectedBooking[]; kept?: AffectedBooking[]; noteCount?: number; fingerprint: string; clients?: { suggested: string[]; checked: string } };
 type Outcome = { ok: true; confirm?: Confirmation; done?: AffectedBooking[]; kept?: AffectedBooking[] } | { ok: false; error: AdminErrorCode; days?: DayErrors };
 
 // Fields as sent; React's own hidden fields (names starting with "$") are left out.
@@ -356,4 +358,21 @@ export async function deleteNoteAction(_previous: AdminFormState, form: FormData
     bookingPages();
     return result;
   });
+}
+
+// Deleting a client without bookings (spec M-6/AK8): the first sending asks with the number of notes, "Smazat
+// natrvalo" sends the server's fingerprint back. The card is gone afterwards, so the page goes to the list (redirect()
+// after run(), as for a deleted booking).
+export async function deleteClientAction(_previous: AdminFormState, form: FormData): Promise<AdminFormState> {
+  const state = await run("clients.manage", "/sprava/klienti", form, async (token): Promise<Outcome> => {
+    const result = await deleteClient(token, { clientId: text(form, "clientId"), confirm: form.get("confirm") ?? undefined });
+    bookingPages();
+    if (!result.ok) return result;
+    if (result.data.status === "needs_confirmation") {
+      return { ok: true, confirm: { violations: [], noteCount: result.data.noteCount, fingerprint: result.data.fingerprint } };
+    }
+    return { ok: true };
+  });
+  if (state.status === "saved") redirect("/sprava/klienti");
+  return state;
 }

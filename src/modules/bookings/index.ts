@@ -5,6 +5,7 @@ export {
   bookingNames,
   bookingOptions,
   clientBookings,
+  clientsWithBookings,
   cancelBooking,
   cancelRange,
   confirmBooking,

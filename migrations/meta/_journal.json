@@ -134,6 +134,13 @@
       "when": 1794334532867,
       "tag": "0018_phase7-audit-card-shapes",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1794405276702,
+      "tag": "0019_phase9-client-delete",
+      "breakpoints": true
     }
   ]
 }

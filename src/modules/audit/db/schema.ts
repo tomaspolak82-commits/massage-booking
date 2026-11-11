@@ -28,13 +28,15 @@ const onlyKnown = (column: unknown, keys: string[]) =>
 
 // Entries of the card file (client.*, note.*) never hold the contacts nor the text of a note (spec L-1, M-6/AK5):
 // only the note's ID and date and the names of changed fields (plan phase 7, T5). entity_id is the client's ID.
-const CLIENT_KEYS = ["noteId", "noteDate", "changed"];
+// A deleted client keeps only how many notes went with it (spec M-6/AK8, plan phase 9, T4), digits only.
+const CLIENT_KEYS = ["noteId", "noteDate", "changed", "noteCount"];
 const clientFieldNames = "(name|phone|address|text)";
 
 // An ID is a lowercase UUID as PostgreSQL writes it, a date of the massage is YYYY-MM-DD: a text key alone would let
 // a note's text or a name in under an allowed key (Codex review of phase 7).
 const UUID = "'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'";
 const DATE = "'^[0-9]{4}-[0-9]{2}-[0-9]{2}$'";
+const COUNT = "'^[0-9]+$'";
 const shaped = (column: unknown, key: string, pattern: string) => sql`coalesce(${column} ->> ${sql.raw(`'${key}'`)} ~ ${sql.raw(pattern)}, true)`;
 
 // Owned by the audit module. The application role may only insert and read (spec L-1, Z-*; grants in scripts/db).
@@ -69,7 +71,7 @@ export const auditLog = pgTable(
     ),
     check(
       "audit_log_card_values_shaped",
-      sql`${shaped(table.before, "clientId", UUID)} and ${shaped(table.after, "clientId", UUID)} and ${shaped(table.before, "noteId", UUID)} and ${shaped(table.after, "noteId", UUID)} and ${shaped(table.before, "noteDate", DATE)} and ${shaped(table.after, "noteDate", DATE)}`,
+      sql`${shaped(table.before, "clientId", UUID)} and ${shaped(table.after, "clientId", UUID)} and ${shaped(table.before, "noteId", UUID)} and ${shaped(table.after, "noteId", UUID)} and ${shaped(table.before, "noteDate", DATE)} and ${shaped(table.after, "noteDate", DATE)} and ${shaped(table.before, "noteCount", COUNT)} and ${shaped(table.after, "noteCount", COUNT)}`,
     ),
     // The list goes by date, by action and date, and by booking (spec L-3/AK1, plan phase 6, T8).
     index("audit_log_occurred_at_idx").on(table.occurredAt),

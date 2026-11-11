@@ -24,6 +24,8 @@ export const AUDIT_ACTIONS = [
   "note.created",
   "note.updated",
   "note.deleted",
+  // A client without bookings deleted with all notes (spec M-6/AK8, plan phase 9): only the count of notes.
+  "client.deleted",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 type AuditActor = "client" | "owner";

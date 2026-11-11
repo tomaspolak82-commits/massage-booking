@@ -38,8 +38,11 @@ export async function findMatching(people: { name: string; phone: string }[]): P
   return result.rows as { n: number; id: string }[];
 }
 
+// The card held (FOR KEY SHARE) until the end of the caller's transaction: a client being deleted meanwhile is waited
+// for and then not found, one found here cannot be deleted before the caller commits (spec M-6/AK8, plan phase 9, T3;
+// docs/decisions.md, PostgreSQL row locks, 2026-11-11).
 export async function exists(tx: Tx, id: string): Promise<boolean> {
-  const rows = await queries(tx).select({ id: clients.id }).from(clients).where(eq(clients.id, id));
+  const rows = await queries(tx).select({ id: clients.id }).from(clients).where(eq(clients.id, id)).for("key share");
   return rows.length === 1;
 }
 
@@ -114,4 +117,31 @@ export async function removeNote(tx: Tx, id: string, version: number) {
   await queries(tx)
     .delete(clientNotes)
     .where(and(eq(clientNotes.id, id), eq(clientNotes.version, version)));
+}
+
+// The notes of a card locked until the end of the transaction (spec M-6/AK8): an edit of a note sent at the same
+// moment is waited for, so the fingerprint of the deletion sees its new version and asks again.
+export function lockNotesOf(tx: Tx, clientId: string) {
+  return queries(tx)
+    .select({ id: clientNotes.id, version: clientNotes.version })
+    .from(clientNotes)
+    .where(eq(clientNotes.clientId, clientId))
+    .orderBy(clientNotes.id)
+    .for("update");
+}
+
+// A card and its notes deleted together (spec M-6/AK8). A booking pointing to the card makes the foreign key refuse
+// it; the deletion runs in a savepoint, so the notes stay too and the transaction stays usable (as deleteService).
+// 23503 = foreign_key_violation (PostgreSQL error codes).
+export async function removeCard(tx: Tx, id: string): Promise<"deleted" | "has_bookings"> {
+  try {
+    await queries(tx).transaction(async (savepoint) => {
+      await savepoint.delete(clientNotes).where(eq(clientNotes.clientId, id));
+      await savepoint.delete(clients).where(eq(clients.id, id));
+    });
+    return "deleted";
+  } catch (error) {
+    if ((error as { cause?: { code?: string } }).cause?.code === "23503") return "has_bookings";
+    throw error;
+  }
 }

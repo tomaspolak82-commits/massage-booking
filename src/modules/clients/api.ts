@@ -11,6 +11,8 @@ import {
   ClientContactsInput,
   type ClientError,
   type ClientSummary,
+  type DeleteClientError,
+  type DeleteClientOutcome,
   type NewClient,
   type NoteError,
   NoteInput,
@@ -28,6 +30,8 @@ import {
   insertNote,
   lockCard,
   lockNote,
+  lockNotesOf,
+  removeCard,
   removeNote,
   saveContacts,
   saveNote,
@@ -121,7 +125,7 @@ export async function addNote(
   if (!parsed.success) return fail("INVALID_INPUT");
 
   return withTransaction(async (tx): Promise<Result<null, NoteError>> => {
-    // A client is never deleted (M-6/AK3), so one that exists now still exists at the commit.
+    // exists() holds the card until the commit, so a deletion sent meanwhile waits (M-6/AK8).
     if (!(await exists(tx, input.clientId))) return fail("CLIENT_NOT_FOUND");
     const noteId = await insertNote(tx, { clientId: input.clientId, ...parsed.data });
     await recordAudit(tx, { action: "note.created", actor: "owner", entityId: input.clientId, before: null, after: { noteId, noteDate: parsed.data.noteDate } });
@@ -182,6 +186,32 @@ export async function deleteNote(
   });
 }
 
+// Deleting a client without bookings for good, with all notes (spec M-6/AK8, plan phase 9, T3, T4). The first sending
+// deletes nothing and returns how many notes go with it and a fingerprint of the card and its notes in their
+// versions; only that fingerprint deletes, so a card or note changed meanwhile asks again (Codex 2026-11-11). The
+// card is locked (FOR UPDATE), the notes too, so an edit, a new note or a booking pointing to the card waits or is
+// waited for. Whether the client has bookings decides the database (foreign key from bookings), the clients module
+// never reads them (A-6). One `client.deleted` with the number of notes, no contacts and no text (L-1).
+export async function deleteClient(
+  sessionToken: string | undefined,
+  input: { clientId: string; confirm?: unknown },
+): Promise<Result<DeleteClientOutcome, DeleteClientError>> {
+  const owner = await requireOwner(sessionToken);
+  if (!owner.ok) return fail(owner.error);
+  if (!ClientId.safeParse(input.clientId).success) return fail("CLIENT_NOT_FOUND");
+
+  return withTransaction(async (tx): Promise<Result<DeleteClientOutcome, DeleteClientError>> => {
+    const card = await lockCard(tx, input.clientId);
+    if (!card) return fail("CLIENT_NOT_FOUND");
+    const notes = await lockNotesOf(tx, input.clientId);
+    const expected = JSON.stringify({ operation: "deleteClient", clientId: input.clientId, version: card.version, notes: notes.map((note) => [note.id, note.version]) });
+    if (input.confirm !== expected) return ok({ status: "needs_confirmation", noteCount: notes.length, fingerprint: expected });
+    if ((await removeCard(tx, input.clientId)) === "has_bookings") return fail("CLIENT_HAS_BOOKINGS");
+    await recordAudit(tx, { action: "client.deleted", actor: "owner", entityId: input.clientId, before: { noteCount: String(notes.length) }, after: null });
+    return ok({ status: "deleted" });
+  });
+}
+
 // --- For api.ts of bookings only (docs/architecture.md, "Kartotéka"): called in the booking's transaction under
 // the availability lock, so the card and the booking are saved together or not at all.
 
@@ -192,7 +222,8 @@ export async function createClient(tx: Tx, client: NewClient): Promise<Result<st
   return ok(id);
 }
 
-// Clients are never deleted (M-6/AK3), so a card found here still exists when the transaction commits.
+// The card is held (FOR KEY SHARE) until the booking's transaction ends, so it cannot be deleted before the booking
+// points to it; a card deleted just before is not found (M-6/AK8, plan phase 9, T3).
 export async function clientExists(tx: Tx, id: string): Promise<Result<null, ClientError>> {
   if (!ClientId.safeParse(id).success) return fail("CLIENT_NOT_FOUND");
   return (await exists(tx, id)) ? ok(null) : fail("CLIENT_NOT_FOUND");

@@ -58,6 +58,7 @@ import {
   countFutureByPhone,
   deleteRow,
   findByFormToken,
+  findClientsWithBookings,
   findDetail,
   findNames,
   findOccupying,
@@ -923,4 +924,12 @@ export async function clientBookings(
   if (!BookingId.safeParse(clientId).success) return ok([]);
   const rows = await withTransaction((tx) => listByClient(tx, clientId));
   return ok(rows.map((row) => ({ ...row, location: row.location as Location, status: row.status as BookingStatus })));
+}
+
+// The clients that have any booking assigned, in any state (spec M-6/AK9): src/app marks the others "bez rezervací"
+// in the list of the card file. The clients module never reads bookings (A-6).
+export async function clientsWithBookings(sessionToken: string | undefined): Promise<Result<string[], "NOT_LOGGED_IN">> {
+  const owner = await requireOwner(sessionToken);
+  if (!owner.ok) return fail(owner.error);
+  return ok(await withTransaction((tx) => findClientsWithBookings(tx)));
 }

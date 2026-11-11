@@ -8,7 +8,7 @@ import { sessionToken } from "../../../session";
 import { AdminNav } from "../../admin-nav";
 import { BookingStatus } from "../../booking-status";
 import { LoginForm } from "../../login-form";
-import { ContactsForm, NewNoteForm, NoteForms } from "./card-forms";
+import { ContactsForm, DeleteClientForm, NewNoteForm, NoteForms } from "./card-forms";
 
 // The card and the booking history come from two modules; the page puts them together (plan phase 7, T1). The
 // modules check the login on the server (Z-2, M-6/AK7); an unknown ID is a 404 page.
@@ -77,6 +77,12 @@ export async function CardSection({ params }: { params: Promise<{ id: string }> 
           ))
         )}
       </section>
+      {/* Only a client without any booking can be deleted (M-6/AK8); the database refuses the others anyway. */}
+      {history.data.length === 0 && (
+        <section aria-label={t.deleteHeading}>
+          <DeleteClientForm clientId={client.id} />
+        </section>
+      )}
     </>
   );
 }

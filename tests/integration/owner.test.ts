@@ -24,7 +24,7 @@ import {
   removeBlock,
   updateBooking,
 } from "@/modules/bookings";
-import { addNote, clientCard, clientChoices, clientList, deleteNote, updateClient, updateNote } from "@/modules/clients";
+import { addNote, clientCard, clientChoices, clientList, deleteClient, deleteNote, updateClient, updateNote } from "@/modules/clients";
 import { hashPassword, passwordProblem, setOwnerPassword } from "../../scripts/owner-set-password.mjs";
 import { bookingGuard, randomPhone } from "./support";
 
@@ -232,6 +232,7 @@ describe("owner operations", () => {
     deleteRange: "owner changes an existing booking",
     assignClient: "owner changes an existing booking",
     clientBookings: "owner reads (Z-2/AK1, M-6/AK7)",
+    clientsWithBookings: "owner reads (Z-2/AK1, M-6/AK9)",
   } as const;
   const CHANGES_EXISTING = {
     confirmBooking: (token: string | undefined, id: string) => bookingsModule.confirmBooking(token, id),
@@ -1389,6 +1390,135 @@ describe("deleting days", () => {
     });
     expect(await exist([first, second])).toEqual([first, second]);
     expect(await rows(sql`select 1 from audit_log where entity_id in (${first}, ${second}) and action = 'booking.deleted'`)).toEqual([]);
+  });
+});
+
+describe("card file: deleting a client", () => {
+  // Cards made by these tests are named "Test …"; the test user removes leftovers (test database, R-20).
+  const cleanCards = async () => {
+    await getDb().execute(sql`update bookings set client_id = null where client_id in (select id from clients where name like 'Test %')`);
+    await getDb().execute(sql`delete from client_notes where client_id in (select id from clients where name like 'Test %')`);
+    await getDb().execute(sql`delete from clients where name like 'Test %'`);
+  };
+  beforeEach(cleanCards);
+  afterAll(cleanCards);
+
+  const card = async () => String((await rows(sql`insert into clients (name, phone) values ('Test Mazaný', '777 000 041') returning id`))[0].id);
+  const cardExists = async (id: string) => (await rows(sql`select 1 from clients where id = ${id}`)).length === 1;
+  const noteCount = async (id: string) => Number((await rows(sql`select count(*) as n from client_notes where client_id = ${id}`))[0].n);
+  const ask = async (token: string, clientId: string) => {
+    const asked = await deleteClient(token, { clientId });
+    if (!asked.ok || asked.data.status !== "needs_confirmation") throw new Error(JSON.stringify(asked));
+    return asked.data;
+  };
+
+  test("M-6/AK8 a client without bookings is deleted after the question, with its notes, and the audit keeps only the count", async () => {
+    const token = await signIn();
+    const id = await card();
+    await addNote(token, { clientId: id, noteDate: "2026-11-02", text: "Záda, pozor na levé rameno." });
+    await addNote(token, { clientId: id, noteDate: "2026-11-09", text: "Šíje lépe." });
+
+    const asked = await ask(token, id);
+    expect(asked.noteCount).toBe(2);
+    expect(await cardExists(id)).toBe(true);
+    expect(await deleteClient(token, { clientId: id, confirm: asked.fingerprint })).toEqual({ ok: true, data: { status: "deleted" } });
+    expect(await cardExists(id)).toBe(false);
+    expect(await noteCount(id)).toBe(0);
+    const audit = await rows(sql`select actor, before, after from audit_log where entity_id = ${id} and action = 'client.deleted'`);
+    expect(audit).toEqual([{ actor: "owner", before: { noteCount: "2" }, after: null }]);
+    expect(JSON.stringify(await rows(sql`select before, after from audit_log where entity_id = ${id}`))).not.toMatch(/Mazaný|777 000 041|rameno|Šíje/);
+    // Sent again: the card is gone.
+    expect(await deleteClient(token, { clientId: id, confirm: asked.fingerprint })).toEqual({ ok: false, error: "CLIENT_NOT_FOUND" });
+  });
+
+  test("M-6/AK8 a client with any booking, also a cancelled one, is not deleted and keeps its notes", async () => {
+    const token = await signIn();
+    for (const state of ["pending", "confirmed", "cancelled"] as const) {
+      const id = await card();
+      await addNote(token, { clientId: id, noteDate: "2026-11-02", text: "Poznámka." });
+      const booking = await newBooking("09:00");
+      if (state === "confirmed") await confirmBooking(token, booking);
+      if (state === "cancelled") await cancelBooking(token, { bookingId: booking, version: 1, cancelledBy: "client" });
+      await getDb().execute(sql`update bookings set client_id = ${id} where id = ${booking}`);
+
+      const asked = await ask(token, id);
+      expect(await deleteClient(token, { clientId: id, confirm: asked.fingerprint }), state).toEqual({ ok: false, error: "CLIENT_HAS_BOOKINGS" });
+      expect(await cardExists(id), state).toBe(true);
+      expect(await noteCount(id), state).toBe(1);
+      expect(await rows(sql`select 1 from audit_log where entity_id = ${id} and action = 'client.deleted'`), state).toEqual([]);
+      await getDb().execute(sql`delete from bookings where id = ${booking}`);
+    }
+  });
+
+  test("M-6/AK8 after a change of the card or of a note the confirmation deletes nothing and asks again; a missing login and a failed audit write delete nothing", async () => {
+    const token = await signIn();
+    const id = await card();
+    const first = await ask(token, id);
+    await addNote(token, { clientId: id, noteDate: "2026-11-02", text: "Nová poznámka." });
+    const afterNote = await deleteClient(token, { clientId: id, confirm: first.fingerprint });
+    expect(afterNote.ok && afterNote.data).toMatchObject({ status: "needs_confirmation", noteCount: 1 });
+
+    const second = await ask(token, id);
+    const [note] = await rows(sql`select id, version from client_notes where client_id = ${id}`);
+    await updateNote(token, { noteId: String(note.id), version: Number(note.version), noteDate: "2026-11-02", text: "Upravená poznámka." });
+    const afterEdit = await deleteClient(token, { clientId: id, confirm: second.fingerprint });
+    expect(afterEdit.ok && afterEdit.data.status).toBe("needs_confirmation");
+
+    const third = await ask(token, id);
+    await updateClient(token, { clientId: id, version: 1, name: "Test Mazaný Jinak", phone: "777 000 041", address: "" });
+    const afterCard = await deleteClient(token, { clientId: id, confirm: third.fingerprint });
+    expect(afterCard.ok && afterCard.data.status).toBe("needs_confirmation");
+
+    const current = await ask(token, id);
+    for (const missing of [undefined, "made-up-token"]) {
+      expect(await deleteClient(missing, { clientId: id, confirm: current.fingerprint })).toEqual({ ok: false, error: "NOT_LOGGED_IN" });
+    }
+    for (const wrong of ["", "not-an-id", randomUUID()]) {
+      expect(await deleteClient(token, { clientId: wrong, confirm: current.fingerprint }), wrong).toEqual({ ok: false, error: "CLIENT_NOT_FOUND" });
+    }
+    await withAuditOutage(id, async () => {
+      await expect(deleteClient(token, { clientId: id, confirm: current.fingerprint })).rejects.toThrow();
+    });
+    expect(await cardExists(id)).toBe(true);
+    expect(await noteCount(id)).toBe(1);
+  });
+
+  test("M-6/AK8 deleting a client at the same moment as confirming a booking to it, or adding a note: one wins, the other gets a plain refusal", async () => {
+    const token = await signIn();
+    for (let round = 0; round < 4; round++) {
+      const id = await card();
+      const asked = await ask(token, id);
+      const booking = await newBooking(round % 2 === 0 ? "09:00" : "13:00");
+      const [deleted, confirmed] = await Promise.all([
+        deleteClient(token, { clientId: id, confirm: asked.fingerprint }),
+        confirmBooking(token, booking, undefined, id),
+      ]);
+      if (await cardExists(id)) {
+        expect(confirmed, `round ${round}`).toEqual({ ok: true, data: null });
+        expect(deleted, `round ${round}`).toEqual({ ok: false, error: "CLIENT_HAS_BOOKINGS" });
+        expect(await rows(sql`select client_id from bookings where id = ${booking}`)).toEqual([{ client_id: id }]);
+      } else {
+        expect(deleted, `round ${round}`).toEqual({ ok: true, data: { status: "deleted" } });
+        expect(confirmed, `round ${round}`).toEqual({ ok: false, error: "CLIENT_NOT_FOUND" });
+        expect(await rows(sql`select status, client_id from bookings where id = ${booking}`)).toEqual([{ status: "pending", client_id: null }]);
+      }
+      await getDb().execute(sql`delete from bookings where id = ${booking}`);
+
+      const other = await card();
+      const otherAsked = await ask(token, other);
+      const [gone, noted] = await Promise.all([
+        deleteClient(token, { clientId: other, confirm: otherAsked.fingerprint }),
+        addNote(token, { clientId: other, noteDate: "2026-11-02", text: "Souběh." }),
+      ]);
+      if (await cardExists(other)) {
+        expect(noted).toEqual({ ok: true, data: null });
+        expect(gone.ok && gone.data.status).toBe("needs_confirmation");
+      } else {
+        expect(gone).toEqual({ ok: true, data: { status: "deleted" } });
+        expect(noted).toEqual({ ok: false, error: "CLIENT_NOT_FOUND" });
+        expect(await noteCount(other)).toBe(0);
+      }
+    }
   });
 });
 

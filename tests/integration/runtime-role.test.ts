@@ -51,6 +51,8 @@ describe("restricted application role massage_runtime", () => {
     ["delete a booking", "delete from bookings where id is null"],
     // Plan phase 7, T7 (spec M-6): clients are created and changed; notes are added, changed and deleted.
     ["create and change a client", "with c as (insert into clients (name, phone) values ('Role Test', '777 000 111') returning id) update clients set version = version + 1 where id in (select id from c)"],
+    // Plan phase 9, T5 (spec M-6/AK8, M-6/AK3 changed 2026-11-11): a client without bookings may be deleted, with notes.
+    ["delete a client without bookings", "with c as (insert into clients (name, phone) values ('Role Test', '777 000 111') returning id) delete from clients where id in (select id from c)"],
     ["add, change and delete a note", "with c as (insert into clients (name, phone) values ('Role Test', '777 000 111') returning id), n as (insert into client_notes (client_id, note_date, text) select id, '2035-01-08', 'Role test.' from c returning id), u as (update client_notes set text = 'Role test 2.' where id in (select id from n) returning id) delete from client_notes where id in (select id from u)"],
   ])("may %s", async (_, statement) => {
     await expect(asRuntime(statement)).resolves.toBeDefined();
@@ -66,13 +68,32 @@ describe("restricted application role massage_runtime", () => {
     ["delete the booking rules", "delete from booking_rules"],
     ["delete the contact", "delete from contact"],
     ["change a block", "update blocks set ends_at = ends_at"],
-    // M-6/AK3: a client of the card file cannot be deleted (spec chapter 15, point 1).
-    ["delete a client", "delete from clients"],
     ["change the owner password", "update owner set password_hash = 'x'"],
     ["read the migration history", "select * from drizzle.__drizzle_migrations"],
   ])("may not %s", async (_, statement) => {
     // 42501 = insufficient_privilege: refused for lack of rights, not for any other reason
     await expect(asRuntime(statement)).rejects.toMatchObject({ code: "42501" });
+  });
+
+  test("M-6/AK8 a client with any booking, also a cancelled one, cannot be deleted even directly in the database", async () => {
+    for (const status of ["pending", "confirmed", "cancelled"]) {
+      await client.query("begin");
+      try {
+        await client.query("set local role massage_runtime");
+        const { rows } = await client.query(
+          `with c as (insert into clients (name, phone) values ('Role Test', '777 000 111') returning id),
+            b as (insert into bookings (service_id, service_name, service_duration_minutes, service_price_czk, starts_at, ends_at,
+              customer_name, customer_phone, status, cancelled_by, form_token, client_id)
+              select '6f1d2c3a-8b4e-4c5d-9a7f-2e3b4c5d6e7f', 'Role test', 60, 100, '2031-03-04 09:00+01', '2031-03-04 10:00+01', 'Role Test', '777 000 111', '${status}',
+                ${status === "cancelled" ? "'owner'" : "null"}, gen_random_uuid(), id from c)
+            select id from c`,
+        );
+        // 23503 = foreign_key_violation: the booking keeps the client, not missing rights
+        await expect(client.query("delete from clients where id = $1", [rows[0].id])).rejects.toMatchObject({ code: "23503" });
+      } finally {
+        await client.query("rollback");
+      }
+    }
   });
 
   test("R-15/AK2 a service with any booking, also a cancelled one, cannot be deleted even directly in the database", async () => {

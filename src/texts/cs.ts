@@ -199,7 +199,7 @@ export const texts = {
     // The card file: list and card of a client (spec M-6/AK3 to AK5).
     clients: {
       heading: "Klienti",
-      intro: "Klient vznikne, když potvrdíte nebo zapíšete rezervaci, nebo když v detailu potvrzené rezervace zvolíte nového klienta. Smazat ho nejde.",
+      intro: "Klient vznikne, když potvrdíte nebo zapíšete rezervaci, nebo když v detailu potvrzené rezervace zvolíte nového klienta. Smazat jde jen klienta bez rezervací.",
       empty: "Zatím žádní klienti.",
       columns: { name: "Jméno", phone: "Telefon" },
       cardHeading: "Klient",
@@ -213,6 +213,13 @@ export const texts = {
       contactsHint: "Úprava kontaktů nemění rezervace; ty si drží jméno a telefon, jak je klient zadal.",
       historyHeading: "Historie rezervací",
       noBookings: "Žádná rezervace k tomuto klientovi není přiřazená.",
+      // A client without any booking in the list, and deleting it (M-6/AK8, AK9, plan phase 9).
+      withoutBookings: "bez rezervací",
+      deleteHeading: "Smazat klienta",
+      deleteIntro: "Klient nemá žádnou rezervaci, proto ho můžete smazat. Smaže se natrvalo i se všemi poznámkami.",
+      delete: "Smazat klienta",
+      deleteWarning: (notes: number) => `Smazání nejde vrátit. S klientem zmizí i poznámky, počet: ${notes}. V auditu zůstane jen záznam, že byl smazán.`,
+      deleteAnyway: "Smazat natrvalo",
       notesHeading: "Poznámky",
       notesIntro: "Soukromé poznámky k masážím. Vidíte je jen vy, do auditu se jejich text nezapisuje.",
       noNotes: "Zatím žádné poznámky.",
@@ -316,8 +323,11 @@ export const texts = {
       "note.created": "Poznámka přidána",
       "note.updated": "Poznámka změněna",
       "note.deleted": "Poznámka smazána",
+      "client.deleted": "Klient smazán",
     },
     deletedBooking: "smazaná rezervace",
+    // A client deleted without bookings (M-6/AK8, AK9): the name cannot be looked up any more.
+    deletedClient: "smazaný klient",
     fields: {
       status: "stav",
       startsAt: "začátek",
@@ -346,6 +356,8 @@ export const texts = {
       // The card file (plan phase 7, T5): the client by its card's name, the note by its date of the massage.
       clientId: "klient",
       noteDate: "datum masáže",
+      // How many notes went with a deleted client (M-6/AK8); never their text.
+      noteCount: "smazaných poznámek",
     },
     // A changed personal field is written without its value (question 82).
     personalChanged: "Změněno (hodnoty se neukládají): ",
@@ -380,6 +392,8 @@ export const texts = {
     STALE: "Rezervace se mezitím změnila a nic jsem neuložil. Níže je její aktuální stav, zkontrolujte ho a zkuste to znovu.",
     CANCEL_REASON_MISSING: "Vyberte prosím, proč rezervaci rušíte.",
     CLIENT_NOT_FOUND: "Vyberte prosím klienta z nabídky.",
+    // Deleting a client (M-6/AK8): a booking was assigned meanwhile.
+    CLIENT_HAS_BOOKINGS: "Klient má přiřazenou rezervaci, proto ho smazat nejde. Smazat jde jen klienta bez rezervací.",
     ALREADY_CANCELLED: "Rezervace už je zrušená a nejde upravit.",
     INVALID_LOCATION: "Vyberte prosím, kde masáž proběhne.",
     INVALID_PHONE: "Telefon napište jako 9 číslic, například 777 123 456, případně s +420 na začátku.",

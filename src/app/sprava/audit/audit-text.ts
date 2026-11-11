@@ -16,9 +16,9 @@ const isCardField = (key: string): key is keyof typeof t.cardFields => key in t.
 function shown(key: keyof Fields, value: string | undefined, clientNames: Record<string, string>): string {
   if (value === undefined || value === "") return t.blank;
   switch (key) {
-    // A client is never deleted (M-6/AK3), so its card's name is always there; an unknown ID shows as blank.
+    // A card deleted since (M-6/AK9) has no name any more.
     case "clientId":
-      return clientNames[value] ?? t.blank;
+      return clientNames[value] ?? t.deletedClient;
     case "noteDate":
       return formatDay(value);
     case "startsAt":

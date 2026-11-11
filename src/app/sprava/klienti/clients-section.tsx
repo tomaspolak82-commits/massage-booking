@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { clientsWithBookings } from "@/modules/bookings";
 import { clientList } from "@/modules/clients";
 import { texts } from "@/texts/cs";
 import { sessionToken } from "../../session";
@@ -10,6 +11,10 @@ import { LoginForm } from "../login-form";
 export async function ClientsSection() {
   const clients = await clientList(await sessionToken());
   if (!clients.ok) return <LoginForm />;
+  // Clients without any booking are marked, so after deleting test bookings they are easy to find (M-6/AK9).
+  const booked = await clientsWithBookings(await sessionToken());
+  if (!booked.ok) return <LoginForm />;
+  const withBookings = new Set(booked.data);
   const t = texts.admin.clients;
 
   return (
@@ -23,6 +28,7 @@ export async function ClientsSection() {
           {clients.data.map((client) => (
             <li key={client.id}>
               <Link href={`/sprava/klienti/${client.id}`}>{client.name}</Link> · {client.phone}
+              {!withBookings.has(client.id) && <> · {t.withoutBookings}</>}
             </li>
           ))}
         </ul>

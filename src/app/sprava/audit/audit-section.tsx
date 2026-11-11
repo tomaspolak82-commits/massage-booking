@@ -43,10 +43,11 @@ function Subject({
     const name = services[entry.entityId] ?? entry.before?.name ?? entry.after?.name;
     return name ? <> ({name})</> : null;
   }
-  // Entries of a card and its notes belong to the client (plan phase 7, T5); a client is never deleted (M-6/AK3).
+  // Entries of a card and its notes belong to the client (plan phase 7, T5); a client without bookings may have been
+  // deleted since, then its name is gone (M-6/AK9).
   if (entry.action.startsWith("client.") || entry.action.startsWith("note.")) {
     const name = clients[entry.entityId];
-    if (!name) return null;
+    if (!name) return <> ({t.deletedClient})</>;
     return (
       <>
         {" "}

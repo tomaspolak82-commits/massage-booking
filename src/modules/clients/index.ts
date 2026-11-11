@@ -5,6 +5,7 @@ export {
   clientExists,
   clientList,
   createClient,
+  deleteClient,
   deleteNote,
   matchingClients,
   updateClient,
