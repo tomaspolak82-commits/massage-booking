@@ -89,7 +89,7 @@ async function fillBooking(page: Page, name: string): Promise<{ day: string; tim
   return { day, time, phone };
 }
 
-test("F-6/AK2 after sending, the client sees the summary, the pending sentence and the contact phone", async ({ page }) => {
+test("F-6/AK2 N-1/AK2 after sending, the client sees the summary, the pending sentence and the contact phone", async ({ page }) => {
   const name = uniqueName();
   const chosen = await fillBooking(page, name);
   await page.getByRole("button", { name: "Odeslat rezervaci" }).click();
@@ -138,7 +138,7 @@ test("M-2/AK1 M-3/AK1 Z-1/AK4 the owner logs in with a secure cookie, sees the b
   await expect(page.getByLabel("Heslo")).toBeVisible();
 });
 
-test("M-1/AK1 M-2/AK2 M-2/AK3 the pending bar confirms a booking; the week and the day show its state in colour and text", async ({ page }) => {
+test("M-1/AK1 M-2/AK2 M-2/AK3 N-1/AK2 the pending bar confirms a booking; the week and the day show its state in colour and text", async ({ page }) => {
   const name = uniqueName();
   const chosen = await fillBooking(page, name);
   await page.getByRole("button", { name: "Odeslat rezervaci" }).click();

@@ -89,10 +89,10 @@ const CONTROL_PAIRS: [string, string][] = [
 ];
 
 describe("N-2 theme colours pass WCAG AA", () => {
-  test.each(TEXT_PAIRS)("N-2 text %s on %s has at least 4.5:1", (text, background) => {
+  test.each(TEXT_PAIRS)("N-2/AK2 text %s on %s has at least 4.5:1", (text, background) => {
     expect(contrast(colour(text), colour(background))).toBeGreaterThanOrEqual(4.5);
   });
-  test.each(CONTROL_PAIRS)("N-2 control part %s next to %s has at least 3:1", (part, background) => {
+  test.each(CONTROL_PAIRS)("N-2/AK2 control part %s next to %s has at least 3:1", (part, background) => {
     expect(contrast(colour(part), colour(background))).toBeGreaterThanOrEqual(3);
   });
 });
@@ -103,10 +103,10 @@ const DEFAULT_COLOURS = "slate|gray|zinc|neutral|stone|red|orange|amber|yellow|l
 const COLOUR_CLASS = new RegExp(String.raw`\b(?:bg|text|border(?:-[trblxy])?|outline|ring|accent|decoration|fill|stroke|from|via|to|divide|caret)-(${DEFAULT_COLOURS})(-\d{2,3})?\b`, "g");
 
 describe("N-3 own theme only", () => {
-  test("N-3 the default colour palette of Tailwind is switched off in the theme", () => {
+  test("N-3/AK1 the default colour palette of Tailwind is switched off in the theme", () => {
     expect(theme).toMatch(/--color-\*:\s*initial;/);
   });
-  test("N-3 no file in src uses a colour class that is not in the theme", () => {
+  test("N-3/AK1 no file in src uses a colour class that is not in the theme", () => {
     const files = readdirSync(new URL("../../src", import.meta.url), { recursive: true, encoding: "utf8" }).filter((file) => /\.tsx?$/.test(file));
     const found = files.flatMap((file) => {
       const text = readFileSync(new URL(`../../src/${file.replaceAll("\\", "/")}`, import.meta.url), "utf8");

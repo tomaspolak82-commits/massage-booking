@@ -301,8 +301,16 @@ Rozhodnuto: TypeScript (strict), Next.js, Tailwind CSS (vlastní téma: barvy, p
 | ID | Požadavek | Fáze |
 |---|---|---|
 | N-1 | Mobile-first pro klienty; správa použitelná na počítači i mobilu. | 8 |
+| N-1/AK1 | Každá stránka klienta i správy na šířce 360 px nemá vodorovný posuvník stránky; široký obsah (výpis auditu) se posouvá jen uvnitř vlastního rámečku. Ovládací prvky mají cíl dotyku aspoň 24 × 24 px (WCAG 2.2, 2.5.8), tlačítka a volby klienta aspoň 44 px na výšku (Tomáš 2026-11-11, otázka 94). | 8 |
+| N-1/AK2 | Rezervaci jde dokončit na šířce 360 px i 1280 px; správa (lišta, detail, ruční zápis, karta) je ovladatelná na obou šířkách. | 8 |
 | N-2 | Přístupnost WCAG 2.x úroveň AA: velké písmo, kontrast, ovládání klávesnicí, popisky polí, srozumitelné chybové hlášky, informace nikdy jen barvou. | 8 |
+| N-2/AK1 | Automatická kontrola axe-core (pravidla WCAG 2.0, 2.1 a 2.2, úroveň A a AA) nenajde porušení na žádné stránce klienta ani správy, ani ve stavu s chybovou hláškou. | 8 |
+| N-2/AK2 | Barvy tématu: běžný text proti svému pozadí aspoň 4,5 : 1, velký text, hranice polí a fokus aspoň 3 : 1; ověřeno výpočtem z hodnot tématu (unit test), ne odhadem. | 8 |
+| N-2/AK3 | Celá rezervace jde udělat jen klávesnicí; každý ovládací prvek má při fokusu viditelný obrys. | 8 |
+| N-2/AK4 | Základní písmo aspoň 18 px (písmo zařízení, nic se nestahuje; Tomáš 2026-11-11, otázka 95); při zvětšení textu na 200 % se nic neztratí ani nepřekryje. | 8 |
+| N-2/AK5 | Stav rezervace, chyba a vybraná volba se nikdy nepoznají jen barvou (vždy i text nebo tvar). | 8 |
 | N-3 | Vzhled bez typického AI stylu; výběr z 5 inspirací (skill `bez-ai-stylu`). | 8 |
+| N-3/AK1 | Vlastní téma: výchozí paleta Tailwindu je vypnutá, v kódu jsou jen barvy, písma a mezery z tématu; hlídá kontrola. | 8 |
 | N-4 | Jen čeština. | 2 |
 
 ## 14. Kvalita a postup
