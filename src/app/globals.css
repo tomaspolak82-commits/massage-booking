@@ -17,6 +17,10 @@
   --color-rose: #ea2653;
   --color-berry: #d41874;
   --color-berry-dark: #a3105a;
+  /* The client's page after Tomáš's draft of 2026-11-11 (N-5): dark blue band and button, grey ground, pink tint. */
+  --color-night: #1d2738;
+  --color-mist: #f3f3f6;
+  --color-blush: #fbe8f1;
 
   --color-pending: #fcebbf;
   --color-confirmed: #d5eedb;
@@ -289,6 +293,112 @@
     }
     main section {
       padding: 1.5rem;
+    }
+  }
+}
+
+/* The client's page (N-5, Tomáš's draft 2026-11-11, questions 100-103): only under data-look, so the owner's pages
+   keep the plain look above. No shadows, no coloured edges, no icons and no capitals (question 102). */
+@layer base {
+  :root {
+    /* How much of the dark blue lies over the band's photo; the white text passes 4.5:1 even over a white pixel
+       (N-5/AK1, tests/architecture/theme-contrast.test.ts). */
+    --hero-shade: 72%;
+  }
+
+  body:has(main[data-look="client"]) {
+    background: var(--color-mist);
+  }
+
+  header[data-look="hero"] {
+    position: relative;
+    overflow: hidden;
+    background: var(--color-night);
+    color: var(--color-paper);
+  }
+  header[data-look="hero"]::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: color-mix(in srgb, var(--color-night) var(--hero-shade), transparent);
+  }
+  header[data-look="hero"] > div {
+    position: relative;
+    z-index: 2;
+    max-width: 64rem;
+    margin-inline: auto;
+    padding: 2.5rem 1rem 2.75rem;
+  }
+  header[data-look="hero"] h1 {
+    font-size: 2.25rem;
+    margin-bottom: 0.75rem;
+  }
+  header[data-look="hero"] p {
+    max-width: 34rem;
+    margin: 0;
+  }
+
+  main[data-look="client"] {
+    max-width: 64rem;
+  }
+  main[data-look="client"] section {
+    background: var(--color-paper);
+    border: 1px solid var(--color-cancelled);
+    padding: 1.5rem 1.25rem;
+  }
+  /* The photo of the service fills the top of its card, edge to edge. */
+  main[data-look="client"] section > img {
+    display: block;
+    width: calc(100% + 2.5rem);
+    max-width: none;
+    height: auto;
+    margin: -1.5rem -1.25rem 1.25rem;
+    border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+  }
+  /* Fields as wide as their card, as in the draft. */
+  main[data-look="client"] :is(input, select, textarea) {
+    max-width: none;
+  }
+  body:has(main[data-look="client"]) > footer {
+    max-width: 64rem;
+  }
+
+  /* Free times as a grid of tiles; the chosen one has a thicker berry edge, a tint and bold text (never colour alone). */
+  main[data-look="client"] fieldset:has(> label > input[name="time"]) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem 0.75rem;
+  }
+  main[data-look="client"] fieldset > label:has(> input[name="time"]) {
+    padding-inline: 0.75rem;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-control);
+  }
+  main[data-look="client"] fieldset > label:has(> input[name="time"]:checked) {
+    border: 2px solid var(--color-berry);
+    background: var(--color-blush);
+  }
+
+  @media (min-width: 40rem) {
+    header[data-look="hero"] > div {
+      padding: 3.5rem 1.5rem 4rem;
+    }
+    header[data-look="hero"] h1 {
+      font-size: 3rem;
+    }
+    main[data-look="client"] fieldset:has(> label > input[name="time"]) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  /* Wider screens: the service on the left, the booking form on the right. */
+  @media (min-width: 56rem) {
+    main[data-look="client"] {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+      gap: 1.5rem;
+      align-items: start;
     }
   }
 }

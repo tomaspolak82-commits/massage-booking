@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
+import Image from "next/image";
 import { bookingOptions } from "@/modules/bookings";
 import { listActiveServices } from "@/modules/services";
 import { getContactPhone } from "@/modules/settings";
 import { texts } from "@/texts/cs";
 import { BookingForm, type Place } from "./booking-form";
 import { formatDay } from "./format";
+import servicePhoto from "./photos/service-back-massage.jpg";
 
 export type BookingQuery = { sluzba?: string | string[]; den?: string | string[]; misto?: string | string[] };
 const single = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
@@ -34,13 +36,14 @@ export async function BookingSection({ searchParams }: { searchParams: Promise<B
   return (
     <>
       <section aria-labelledby="services-heading">
+        <Image src={servicePhoto} alt={texts.app.servicePhoto} sizes="(min-width: 56rem) 20rem, 100vw" />
         <h2 id="services-heading">{t.servicesHeading}</h2>
         <ul>
           {services.data.map((s) => (
             <li key={s.id} data-testid="service">
               <h3>{s.name}</h3>
               <p>{s.description}</p>
-              <p>
+              <p className="inline-block rounded-control bg-blush px-3 py-1 font-semibold text-berry-dark">
                 {s.durationMinutes} {t.minutes} · {s.priceCzk} {t.currency}
               </p>
             </li>
@@ -79,7 +82,7 @@ export async function BookingSection({ searchParams }: { searchParams: Promise<B
               ))}
             </select>
           </p>
-          <button type="submit" className="border-berry bg-berry text-paper hover:border-berry-dark hover:bg-berry-dark disabled:border-line disabled:bg-cancelled disabled:text-ink">{t.showTimes}</button>
+          <button type="submit" className="border-night bg-night text-paper hover:border-ink hover:bg-ink">{t.showTimes}</button>
         </form>
         {/* key: a new place, day or service starts a fresh form (no stale error or chosen time). */}
         {place ? (

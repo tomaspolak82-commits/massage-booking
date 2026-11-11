@@ -35,3 +35,27 @@ test("Z-2/AK1 the admin page without login shows only the login form, no booking
   await expect(page.getByTestId("booking-row")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Odhlásit" })).toHaveCount(0);
 });
+
+test("N-5/AK1 N-5/AK2 the home page has a band with a photo, heading and subtitle and a described photo of the service, all from its own address", async ({ page, baseURL }) => {
+  await page.goto("/");
+  const band = page.getByRole("banner");
+  await expect(band.getByRole("heading", { level: 1, name: "Rezervace masáží" })).toBeVisible();
+  await expect(band).toContainText("Vyberte si službu, termín a rezervujte si masáž jednoduše online.");
+  // The band's photo is decoration: empty alt, so a screen reader skips it.
+  const bandPhoto = band.locator("img");
+  await expect(bandPhoto).toHaveCount(1);
+  await expect(bandPhoto).toHaveAttribute("alt", "");
+  await expect(page.getByRole("img", { name: "Masáž ramen a šíje na masážním lehátku." })).toBeVisible();
+  // Every photo has loaded and comes from the app itself (next/image serves it under /_next/image).
+  const loaded = () =>
+    page.locator("img").evaluateAll((images) => images.every((image) => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0));
+  await expect.poll(loaded).toBe(true);
+  const photos = await page.locator("img").evaluateAll((images) =>
+    images.map((image) => ({ src: (image as HTMLImageElement).currentSrc, width: (image as HTMLImageElement).naturalWidth })),
+  );
+  expect(photos).toHaveLength(2);
+  for (const photo of photos) {
+    expect(new URL(photo.src).origin).toBe(new URL(baseURL ?? "").origin);
+    expect(photo.width).toBeGreaterThan(0);
+  }
+});

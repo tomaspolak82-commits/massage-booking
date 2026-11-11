@@ -312,6 +312,9 @@ Rozhodnuto: TypeScript (strict), Next.js, Tailwind CSS (vlastní téma: barvy, p
 | N-3 | Vzhled bez typického AI stylu; výběr z 5 inspirací (skill `bez-ai-stylu`). | 8 |
 | N-3/AK1 | Vlastní téma: výchozí paleta Tailwindu je vypnutá, v kódu jsou jen barvy, písma a mezery z tématu; hlídá kontrola. | 8 |
 | N-4 | Jen čeština. | 2 |
+| N-5 | Stránka klienta podle Tomášova návrhu (2026-11-11): nahoře pás s fotkou, nadpisem a podtitulem, u služeb fotka masáže; na širší obrazovce služba vlevo a formulář vpravo. Bez sekce „Proč si vybrat právě nás“ (Tomáš 2026-11-11, otázky 100–103). Správa se nemění. | 8 |
+| N-5/AK1 | Pás: nadpis a podtitul z `cs.ts` jsou bílé na tmavém ztmavení fotky a mají aspoň 4,5 : 1 i nad bílým bodem fotky (výpočtem). Fotka pásu je jen ozdoba (prázdný `alt`), fotka služby má popis. | 8 |
+| N-5/AK2 | Fotky jsou uložené v aplikaci a načítají se z její adresy, ne z cizí; zdroj a licence každé fotky jsou v decisions.md. | 8 |
 
 ## 14. Kvalita a postup
 

@@ -5,6 +5,8 @@ export const texts = {
     description: "Ukázkový rezervační systém pro masáže.",
     demoNotice: "Ukázkový projekt – rezervace nejsou skutečné.",
     loading: "Načítám…",
+    subtitle: "Vyberte si službu, termín a rezervujte si masáž jednoduše online.",
+    servicePhoto: "Masáž ramen a šíje na masážním lehátku.",
   },
   booking: {
     heading: "Objednat masáž",

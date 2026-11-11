@@ -91,6 +91,8 @@ Typ `Result` a pomocné funkce `ok()` a `fail()` jsou v `src/shared/result.ts` (
 - Jediný soubor se styly je `src/app/globals.css`: téma Tailwindu v `@theme` (barvy, písmo, velikosti, mezery; výchozí paleta vypnutá `--color-*: initial`) a základní vzhled prvků v `@layer base`. Další soubory CSS, CSS moduly ani styly v `style={…}` ne.
 - Komponenty v `app/` používají jen třídy Tailwindu z tématu. Moduly (`src/modules`) o vzhledu nic nevědí.
 - Žádné písmo se nestahuje z internetu (otázka 95).
+- Stránka klienta má vlastní vzhled (N-5): v `globals.css` jen pod atributy `data-look="hero"` (pás s fotkou) a `data-look="client"` (`main` stránky klienta); atribut nastavuje jen `src/app/page.tsx`. Správa tyto styly nedostane (otázka 103).
+- Fotky jsou v `src/app/photos/` (JPEG), načítá je komponenta `next/image` statickým importem, takže se servírují z adresy aplikace. Každá fotka má zdroj a licenci v decisions.md (N-5/AK2). Fotky z cizích adres (`remotePatterns`) ne.
 - Kontrolu přístupnosti dělá `@axe-core/playwright` (vývojová závislost) v `tests/e2e/accessibility.spec.ts`; kontrast tokenů ověřuje `tests/architecture/theme-contrast.test.ts` (čte `globals.css`). Oba soubory odpovídají S-10 beze změny.
 
 ## Testy

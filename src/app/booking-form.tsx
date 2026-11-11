@@ -114,7 +114,7 @@ export function BookingForm({ serviceId, place, date, times, formToken, contactP
         {verifying && t.verifying}
         {altcha === "error" && t.verifyFailed}
       </p>
-      <button type="submit" className="border-berry bg-berry text-paper hover:border-berry-dark hover:bg-berry-dark disabled:border-line disabled:bg-cancelled disabled:text-ink" disabled={pending || verifying}>
+      <button type="submit" className="w-full max-w-none border-berry bg-berry text-paper hover:border-berry-dark hover:bg-berry-dark disabled:border-line disabled:bg-cancelled disabled:text-ink" disabled={pending || verifying}>
         {pending ? t.sending : t.submit}
       </button>
     </form>

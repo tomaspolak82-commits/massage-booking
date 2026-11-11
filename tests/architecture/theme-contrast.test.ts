@@ -81,6 +81,12 @@ const TEXT_PAIRS: [string, string][] = [
   // The pending bar is tinted with the pending colour: its links and muted text sit on it.
   ["berry-dark", "pending"],
   ["ink-muted", "pending"],
+  // The client's page (N-5): white on the dark blue button, the pink tint of the price and the chosen time, grey ground.
+  ["paper", "night"],
+  ["berry-dark", "blush"],
+  ["ink", "blush"],
+  ["ink", "mist"],
+  ["ink-muted", "mist"],
 ];
 const CONTROL_PAIRS: [string, string][] = [
   ["line", "paper"],
@@ -91,6 +97,9 @@ const CONTROL_PAIRS: [string, string][] = [
   ["berry", "panel"],
   ["line", "pending"],
   ["focus", "pending"],
+  ["night", "paper"],
+  ["berry", "blush"],
+  ["focus", "mist"],
 ];
 
 describe("N-2 theme colours pass WCAG AA", () => {
@@ -119,5 +128,21 @@ describe("N-3 own theme only", () => {
     });
     expect(files.length).toBeGreaterThan(50);
     expect(found).toEqual([]);
+  });
+});
+
+// N-5/AK1: the white text of the band lies on the photo under a dark blue shade. The worst case is a white pixel of
+// the photo: the shade mixed with white (in sRGB, as color-mix(in srgb, …) does) must still give 4.5:1.
+describe("N-5 the band with the photo", () => {
+  test("N-5/AK1 white text on the shaded photo has at least 4.5:1 even over a white pixel", () => {
+    const shade = Number(/--hero-shade:\s*(\d+)%;/.exec(css)?.[1]) / 100;
+    expect(shade).toBeGreaterThan(0);
+    expect(css).toMatch(/background: color-mix\(in srgb, var\(--color-night\) var\(--hero-shade\), transparent\);/);
+    const night = colour("night");
+    const mixed = `#${[1, 3, 5]
+      .map((offset) => Math.round(parseInt(night.slice(offset, offset + 2), 16) * shade + 255 * (1 - shade)))
+      .map((value) => value.toString(16).padStart(2, "0"))
+      .join("")}`;
+    expect(contrast(colour("paper"), mixed)).toBeGreaterThanOrEqual(4.5);
   });
 });
