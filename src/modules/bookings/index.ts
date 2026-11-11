@@ -11,6 +11,7 @@ export {
   createBooking,
   createManualBooking,
   deleteBooking,
+  deleteRange,
   ownerBlocks,
   ownerOverview,
   removeBlock,

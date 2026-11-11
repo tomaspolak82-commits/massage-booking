@@ -200,6 +200,14 @@ export type CancelRangeOutcome =
 
 export type CancelRangeError = "NOT_LOGGED_IN" | "INVALID_INPUT" | "RANGE_ENDS_BEFORE_START";
 
+// Deleting the cancelled bookings of the chosen days for good (M-12/AK3, AK4; Tomáš 2026-11-11, questions 109–111).
+// Only cancelled ones: a pending or confirmed booking has to be cancelled first, so the owner chooses it twice. The
+// first sending deletes nothing and lists them with a fingerprint of the operation, the days and their versions.
+// Both answers also list the bookings of the days that are not cancelled, for the warning that they stay.
+export type DeleteRangeOutcome =
+  | { status: "deleted"; deleted: AffectedBooking[]; notCancelled: AffectedBooking[] }
+  | { status: "needs_confirmation"; affected: AffectedBooking[]; notCancelled: AffectedBooking[]; fingerprint: string };
+
 export type ConfirmError =
   | "NOT_LOGGED_IN"
   | "BOOKING_NOT_FOUND"

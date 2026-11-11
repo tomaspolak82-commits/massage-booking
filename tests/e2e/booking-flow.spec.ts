@@ -613,6 +613,38 @@ test("M-12/AK1 the owner cancels a day: the page lists the count and the booking
   }
 });
 
+test("M-12/AK3 the owner deletes the cancelled bookings of a day after Smazat natrvalo; the page says why only cancelled ones and the confirmed one stays", async ({ page }) => {
+  const confirmed = await farBooking("09:00", "confirmed");
+  const cancelled = await farBooking("11:00", "pending");
+  await pool.query("update bookings set status = 'cancelled', cancelled_by = 'client', version = version + 1 where id = $1", [cancelled.id]);
+  try {
+    await logIn(page);
+    await page.getByRole("navigation", { name: "Správa" }).getByRole("link", { name: "Zrušit dny" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Zrušit nebo smazat rezervace" })).toBeVisible();
+    const form = page.getByRole("form", { name: "Smazat zrušené rezervace natrvalo" });
+    // The reason is on the page before anything is chosen, not behind an icon (Tomáš 2026-11-11).
+    await expect(form).toContainText("Z bezpečnostních důvodů jde smazat jen zrušené rezervace.");
+    await form.getByLabel("První den").fill(FAR_DAY);
+    await form.getByRole("button", { name: "Ukázat zrušené rezervace" }).click();
+
+    await expect(form.getByText("Počet rezervací: 1")).toBeVisible();
+    const toDelete = form.getByTestId("affected").filter({ hasText: "Natrvalo smažete tyto zrušené rezervace" });
+    await expect(toDelete).toContainText(cancelled.name);
+    await expect(toDelete).not.toContainText(confirmed.name);
+    const stays = form.getByTestId("affected").filter({ hasText: "Ve vybraných dnech je 1 rezervace, která není zrušená" });
+    await expect(stays).toContainText("Z bezpečnostních důvodů ji nejdřív zrušte");
+    await expect(stays).toContainText(confirmed.name);
+    expect(await statesOn([confirmed.id, cancelled.id])).toHaveLength(2);
+
+    await form.getByRole("button", { name: "Smazat natrvalo" }).click();
+    await expect(form.getByTestId("affected").filter({ hasText: "Smazáno natrvalo" })).toContainText(cancelled.name);
+    expect(await statesOn([confirmed.id, cancelled.id])).toEqual([{ status: "confirmed", cancelled_by: null }]);
+    expect((await pool.query("select actor from audit_log where entity_id = $1 and action = 'booking.deleted'", [cancelled.id])).rows).toEqual([{ actor: "owner" }]);
+  } finally {
+    await pool.query("delete from bookings where id = any($1::uuid[])", [[confirmed.id, cancelled.id]]);
+  }
+});
+
 test("M-9/AK1 M-11/AK1 the audit of a booking reads in Czech, newest first, and after deleting shows smazaná rezervace", async ({ page }) => {
   const booking = await farBooking("13:00", "pending");
   try {

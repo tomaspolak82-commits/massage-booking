@@ -172,6 +172,29 @@ export const texts = {
       count: (count: number) => `Počet rezervací: ${count}`,
       nothing: "V těchto dnech není žádná čekající ani potvrzená rezervace.",
       doneHeading: "Rezervace jsou zrušené. Ozvěte se prosím těmto klientům:",
+      // The page holds cancelling and, below it, deleting the cancelled bookings (M-12/AK3, question 110).
+      pageHeading: "Zrušit nebo smazat rezervace",
+    },
+    // Deleting the cancelled bookings of days for good (spec M-12/AK3, AK4; Tomáš 2026-11-11, questions 109–111).
+    deleteRange: {
+      heading: "Smazat zrušené rezervace natrvalo",
+      // Always on the page, not behind an icon (Tomáš 2026-11-11).
+      safety: "Z bezpečnostních důvodů jde smazat jen zrušené rezervace. Rezervaci, která čeká nebo je potvrzená, nejdřív zrušte formulářem výše.",
+      from: "První den",
+      to: "Poslední den",
+      toHint: "Jen u více dnů; u jednoho dne nechte prázdné.",
+      show: "Ukázat zrušené rezervace",
+      warningHeading: "Natrvalo smažete tyto zrušené rezervace:",
+      warningHint: "Smazání nejde vrátit. Smaže všechny najednou, nebo žádnou. V auditu zůstane jen datum a čas.",
+      deleteAll: "Smazat natrvalo",
+      count: (count: number) => `Počet rezervací: ${count}`,
+      kept: (count: number) =>
+        count === 1
+          ? "Ve vybraných dnech je 1 rezervace, která není zrušená. Z bezpečnostních důvodů ji nejdřív zrušte formulářem výše, potom ji smažete. Zůstane:"
+          : `Ve vybraných dnech ${count < 5 ? `jsou ${count} rezervace, které nejsou zrušené` : `je ${count} rezervací, které nejsou zrušené`}. Z bezpečnostních důvodů je nejdřív zrušte formulářem výše, potom je smažete. Zůstanou:`,
+      keptHint: "Tyto rezervace smazání nezmění.",
+      nothing: "Ve vybraných dnech není žádná zrušená rezervace.",
+      doneHeading: "Smazáno natrvalo:",
     },
     // The card file: list and card of a client (spec M-6/AK3 to AK5).
     clients: {

@@ -285,6 +285,10 @@
     padding: 0.75rem 1rem;
     font-weight: 600;
   }
+  /* A box with a list (e.g. what gets deleted and what stays) keeps a gap to the next one (Tomáš 2026-11-11). */
+  div[role="alert"] {
+    margin-bottom: 1rem;
+  }
 
   table {
     width: 100%;

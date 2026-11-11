@@ -35,6 +35,7 @@ import {
   CancelRangeInput,
   type CancelRangeError,
   type CancelRangeOutcome,
+  type DeleteRangeOutcome,
   type DeleteError,
   type DeleteOutcome,
   ClientAddress,
@@ -66,6 +67,7 @@ import {
   listCovered,
   listNotEnded,
   listPending,
+  listStartingIn,
   listTouching,
   listByClient,
   lockBookingWrites,
@@ -797,6 +799,53 @@ export async function cancelRange(
       });
     }
     return ok({ status: "cancelled", cancelled: affected });
+  });
+}
+
+// Owner deletes for good the cancelled bookings of one day or of several days, e.g. after testing the demo (spec
+// M-12/AK3, AK4). Only cancelled ones (questions 109–111): a pending or confirmed booking has to be cancelled first
+// (cancelRange), so it is chosen twice; those of the days are only listed, for the warning. A day's bookings are the
+// ones starting on it (whole Prague days, R-16). The first sending deletes nothing and lists them with a fingerprint
+// of the operation, the days and the bookings in their versions (Codex 2026-11-11); a changed list asks again. After
+// the confirmation each is deleted with its own `booking.deleted` (date, time, state, place and service only,
+// M-11/AK2) in one transaction: when one fails, none is deleted. The same confirmation sent again finds nothing.
+export async function deleteRange(
+  sessionToken: string | undefined,
+  input: { confirm?: unknown; range: unknown },
+): Promise<Result<DeleteRangeOutcome, CancelRangeError>> {
+  const owner = await requireOwner(sessionToken);
+  if (!owner.ok) return fail(owner.error);
+  const parsed = CancelRangeInput.safeParse(input.range);
+  if (!parsed.success) return fail("INVALID_INPUT");
+  const first = parsed.data.from;
+  const last = parsed.data.to ? parsed.data.to : first;
+  if (last < first) return fail("RANGE_ENDS_BEFORE_START");
+  const from = pragueToUtc(first, "00:00");
+  const to = pragueToUtc(addDays(last, 1), "00:00");
+
+  return withTransaction(async (tx): Promise<Result<DeleteRangeOutcome, CancelRangeError>> => {
+    await lockBookingWrites(tx);
+    const starting = await listStartingIn(tx, from, to);
+    const shown = ({ id, startsAt, endsAt, customerName, customerPhone }: (typeof starting)[number]) => ({ id, startsAt, endsAt, customerName, customerPhone });
+    const cancelled = starting.filter((booking) => booking.status === "cancelled");
+    const notCancelled = starting.filter((booking) => booking.status !== "cancelled").map(shown);
+    const affected = cancelled.map(shown);
+    if (cancelled.length === 0) return ok({ status: "deleted", deleted: [], notCancelled });
+    const expected = fingerprint({ operation: "deleteRange", first, last, bookings: cancelled.map(({ id, version }) => [id, version]) });
+    if (input.confirm !== expected) return ok({ status: "needs_confirmation", affected, notCancelled, fingerprint: expected });
+
+    for (const booking of cancelled) {
+      const deleted = await deleteRow(tx, booking.id, booking.version);
+      if (!deleted) throw new Error("booking changed despite the write lock");
+      await recordAudit(tx, {
+        action: "booking.deleted",
+        actor: "owner",
+        entityId: booking.id,
+        before: { status: deleted.status, startsAt: deleted.startsAt.toISOString(), location: deleted.location, serviceName: deleted.serviceName },
+        after: null,
+      });
+    }
+    return ok({ status: "deleted", deleted: affected, notCancelled });
   });
 }
 

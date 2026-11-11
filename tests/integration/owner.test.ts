@@ -18,6 +18,7 @@ import {
   createBooking,
   createManualBooking,
   deleteBooking,
+  deleteRange,
   ownerBlocks,
   ownerOverview,
   removeBlock,
@@ -228,6 +229,7 @@ describe("owner operations", () => {
     ownerBlocks: "owner reads (Z-2/AK1)",
     deleteBooking: "owner changes an existing booking",
     cancelRange: "owner changes an existing booking",
+    deleteRange: "owner changes an existing booking",
     assignClient: "owner changes an existing booking",
     clientBookings: "owner reads (Z-2/AK1, M-6/AK7)",
   } as const;
@@ -242,6 +244,7 @@ describe("owner operations", () => {
       }),
     deleteBooking: (token: string | undefined, id: string) => bookingsModule.deleteBooking(token, { bookingId: id, version: 1, confirm: "any" }),
     cancelRange: (token: string | undefined) => bookingsModule.cancelRange(token, { range: { from: "2026-11-12" }, confirm: "any" }),
+    deleteRange: (token: string | undefined) => bookingsModule.deleteRange(token, { range: { from: "2026-11-12" }, confirm: "any" }),
     assignClient: (token: string | undefined, id: string) => bookingsModule.assignClient(token, { bookingId: id, version: 1, client: "new" }),
   } satisfies Partial<Record<keyof typeof OPERATIONS, unknown>>;
 
@@ -1281,6 +1284,111 @@ describe("cancelling days", () => {
     });
     expect(await states([first, second])).toMatchObject([{ status: "confirmed" }, { status: "pending" }]);
     expect(await rows(sql`select 1 from audit_log where entity_id in (${first}, ${second}) and action = 'booking.cancelled'`)).toEqual([]);
+  });
+});
+
+describe("deleting days", () => {
+  const exist = async (ids: string[]) =>
+    (await rows(sql`select id from bookings where id in (${sql.join(ids.map((id) => sql`${id}`), sql`, `)}) order by starts_at`)).map((row) => row.id);
+  const show = async (token: string, range: unknown) => {
+    const asked = await deleteRange(token, { range });
+    if (!asked.ok || asked.data.status !== "needs_confirmation") throw new Error(JSON.stringify(asked));
+    return asked.data;
+  };
+  const cancelled = async (time: string, by: "client" | "owner" = "client") => {
+    const id = await newBooking(time);
+    await cancelBooking(await signIn(), { bookingId: id, version: 1, cancelledBy: by });
+    return id;
+  };
+
+  test("M-12/AK3 only the cancelled bookings of the day are listed and deleted, each with booking.deleted without personal data; the others are listed apart and stay", async () => {
+    const token = await signIn();
+    const pending = await newBooking("09:00");
+    const confirmed = await newBooking("10:00");
+    await confirmBooking(token, confirmed);
+    const byClient = await cancelled("13:00", "client");
+    const byOwner = await cancelled("15:00", "owner");
+
+    const asked = await show(token, { from: "2026-11-12" });
+    expect(asked.affected.map((booking) => booking.id)).toEqual([byClient, byOwner]);
+    expect(asked.notCancelled.map((booking) => booking.id)).toEqual([pending, confirmed]);
+    expect(await exist([pending, confirmed, byClient, byOwner])).toHaveLength(4);
+
+    const done = await deleteRange(token, { range: { from: "2026-11-12", to: "2026-11-12" }, confirm: asked.fingerprint });
+    expect(done).toEqual({ ok: true, data: { status: "deleted", deleted: asked.affected, notCancelled: asked.notCancelled } });
+    expect(await exist([pending, confirmed, byClient, byOwner])).toEqual([pending, confirmed]);
+    for (const [id, time] of [
+      [byClient, "2026-11-12T12:00:00.000Z"],
+      [byOwner, "2026-11-12T14:00:00.000Z"],
+    ]) {
+      const audit = await rows(sql`select actor, before, after from audit_log where entity_id = ${id} and action = 'booking.deleted'`);
+      expect(audit).toEqual([{ actor: "owner", before: { status: "cancelled", startsAt: time, location: "studio", serviceName: "Klasická masáž zad" }, after: null }]);
+      expect(JSON.stringify(audit)).not.toMatch(/Test Klient|\d{3} \d{3} \d{3}/);
+    }
+
+    // The same confirmation again, and days with nothing cancelled: nothing to delete, nothing to ask.
+    expect(await deleteRange(token, { range: { from: "2026-11-12" }, confirm: asked.fingerprint })).toEqual({
+      ok: true,
+      data: { status: "deleted", deleted: [], notCancelled: asked.notCancelled },
+    });
+    expect(await exist([pending, confirmed])).toEqual([pending, confirmed]);
+  });
+
+  test("M-12/AK3 a day is midnight to midnight in Prague, also on the day the clock changes; a booking starting at the next midnight stays", async () => {
+    const token = await signIn();
+    // 2030-03-31 is the day the clock moves forward (23 hours); no other test books in 2030.
+    await getDb().execute(sql`delete from bookings where starts_at >= '2030-03-29' and starts_at < '2030-04-03'`);
+    const insert = async (start: string) =>
+      String(
+        (
+          await rows(sql`insert into bookings (service_id, service_name, service_duration_minutes, service_price_czk, starts_at, ends_at, customer_name, customer_phone, status, form_token, cancelled_by)
+            select id, name, 60, 700, (${start}::timestamp at time zone 'Europe/Prague'), (${start}::timestamp at time zone 'Europe/Prague') + interval '1 hour',
+                   'Test Klient', '777 000 009', 'cancelled', gen_random_uuid(), 'client'
+            from services where id = ${SERVICE_ID} returning id`)
+        )[0].id,
+      );
+    try {
+      const before = await insert("2030-03-30 23:00");
+      const first = await insert("2030-03-31 00:00");
+      const last = await insert("2030-03-31 23:00");
+      const after = await insert("2030-04-01 00:00");
+
+      const asked = await show(token, { from: "2030-03-31" });
+      expect(asked.affected.map((booking) => booking.id)).toEqual([first, last]);
+      expect((await deleteRange(token, { range: { from: "2030-03-31" }, confirm: asked.fingerprint })).ok).toBe(true);
+      expect(await exist([before, first, last, after])).toEqual([before, after]);
+    } finally {
+      await getDb().execute(sql`delete from bookings where starts_at >= '2030-03-29' and starts_at < '2030-04-03'`);
+    }
+  });
+
+  test("M-12/AK4 wrong days, a missing login, a confirmation for other days or a changed list delete nothing; a failed audit write deletes none", async () => {
+    const token = await signIn();
+    const first = await cancelled("09:00");
+    expect(await deleteRange(token, { range: { from: "2026-11-12", to: "2026-11-11" } })).toEqual({ ok: false, error: "RANGE_ENDS_BEFORE_START" });
+    for (const range of [{}, { from: "" }, { from: "12. 11. 2026" }, { from: "2026-11-12", to: "zítra" }, null]) {
+      expect(await deleteRange(token, { range }), JSON.stringify(range)).toEqual({ ok: false, error: "INVALID_INPUT" });
+    }
+    const asked = await show(token, { from: "2026-11-12" });
+    for (const missing of [undefined, "made-up-token"]) {
+      expect(await deleteRange(missing, { range: { from: "2026-11-12" }, confirm: asked.fingerprint })).toEqual({ ok: false, error: "NOT_LOGGED_IN" });
+    }
+    // The confirmation of one day sent with other days asks again.
+    const other = await deleteRange(token, { range: { from: "2026-11-12", to: "2026-11-13" }, confirm: asked.fingerprint });
+    expect(other.ok && other.data.status).toBe("needs_confirmation");
+    // A booking cancelled after the list was shown changes the list.
+    const second = await cancelled("11:00");
+    const changed = await deleteRange(token, { range: { from: "2026-11-12" }, confirm: asked.fingerprint });
+    if (!changed.ok || changed.data.status !== "needs_confirmation") throw new Error(JSON.stringify(changed));
+    expect(changed.data.affected.map((booking) => booking.id)).toEqual([first, second]);
+    expect(await exist([first, second])).toEqual([first, second]);
+
+    const fresh = changed.data.fingerprint;
+    await withAuditOutage(second, async () => {
+      await expect(deleteRange(token, { range: { from: "2026-11-12" }, confirm: fresh })).rejects.toThrow();
+    });
+    expect(await exist([first, second])).toEqual([first, second]);
+    expect(await rows(sql`select 1 from audit_log where entity_id in (${first}, ${second}) and action = 'booking.deleted'`)).toEqual([]);
   });
 });
 

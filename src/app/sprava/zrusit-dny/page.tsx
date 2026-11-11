@@ -7,7 +7,7 @@ import { CancelRangeSection } from "./cancel-range-section";
 export default function CancelRangePage() {
   return (
     <main>
-      <h1>{texts.admin.cancelRange.heading}</h1>
+      <h1>{texts.admin.cancelRange.pageHeading}</h1>
       <Suspense fallback={<p>{texts.app.loading}</p>}>
         <CancelRangeSection />
       </Suspense>

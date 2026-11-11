@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, inArray, lt, ne, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, lt, ne, sql } from "drizzle-orm";
 import { inTransaction, lockAvailabilityWrites, queries, type Tx } from "@/db/transaction";
 import { bookings } from "./schema";
 
@@ -37,6 +37,24 @@ export function listCovered(tx: Tx, from: Date, to: Date) {
     })
     .from(bookings)
     .where(and(ne(bookings.status, "cancelled"), lt(bookings.startsAt, to), gt(bookings.endsAt, from)))
+    .orderBy(asc(bookings.startsAt), asc(bookings.id));
+}
+
+// Every booking that starts in [from, to), in any state, soonest first (M-12/AK3): a day's bookings are the ones that
+// start on it, as in the overview, not the ones that touch it. The version goes into the fingerprint.
+export function listStartingIn(tx: Tx, from: Date, to: Date) {
+  return queries(tx)
+    .select({
+      id: bookings.id,
+      version: bookings.version,
+      status: bookings.status,
+      startsAt: bookings.startsAt,
+      endsAt: bookings.endsAt,
+      customerName: bookings.customerName,
+      customerPhone: bookings.customerPhone,
+    })
+    .from(bookings)
+    .where(and(gte(bookings.startsAt, from), lt(bookings.startsAt, to)))
     .orderBy(asc(bookings.startsAt), asc(bookings.id));
 }
 
