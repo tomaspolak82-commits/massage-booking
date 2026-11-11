@@ -6,8 +6,8 @@ Data jsou jen vymyšlená.
 
 ## Navázat
 
-- Stav (2026-11-11): fáze 1–8 uzavřené, fáze 9 (úklid dat, spolehlivé testy) v kroku 10: nasazeno, produkce v pořádku, CI 3× spadlo na instalaci Chromia na Ubuntu 26; runner připnut na `ubuntu-24.04` (nepushnuto). Podrobnosti: `docs/plany/plan-phase-9.md`, „Kde navázat“. Push na `main` = produkční nasazení (decisions.md 2026-11-09).
-- Další krok: push na Tomášovo „push“, ověřit CI zelené; pak krok 11 (Tomáš uklidí ukázku) a 12 (schválení). Otázky číslovat od 118. Lokální PostgreSQL se spouští ručně jako správce.
+- Stav (2026-11-11): fáze 1–8 uzavřené, fáze 9 (úklid dat, spolehlivé testy) v kroku 10: nasazeno, produkce v pořádku, CI 3× spadlo na instalaci Chromia na Ubuntu 26; runner připnut na `ubuntu-24.04` a pushnut (výsledek CI zatím neznámý). Podrobnosti: `docs/plany/plan-phase-9.md`, „Kde navázat“. Push na `main` = produkční nasazení (decisions.md 2026-11-09).
+- Další krok: ověřit CI zelené (`gh run list --limit 3`); pak krok 11 (Tomáš uklidí ukázku) a 12 (schválení). Otázky číslovat od 118. Lokální PostgreSQL se spouští ručně jako správce.
 - Spustit z: `C:\git\massage-booking`
 
 ## Spuštění (Windows, PowerShell)
