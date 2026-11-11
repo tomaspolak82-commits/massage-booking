@@ -6,8 +6,8 @@ Data jsou jen vymyšlená.
 
 ## Navázat
 
-- Stav (2026-11-11): fáze 1–8 uzavřené. Fáze 8: vzhled a přístupnost (stránka klienta podle Tomášova návrhu s fotkami z Unsplash, správa bez AI prvků, česká stránka 404, axe bez porušení na 360 a 1280 px, zvětšený text 200 %, cíle 24 × 24 px); vložené chyby 10/10 chyceny, review Codexem (1 vysoký nález po ověření, opraven). Bez migrace. Produkce na https://massage-booking-psi.vercel.app (testy jen pro čtení 9/9). Push na `main` = produkční nasazení (decisions.md 2026-11-09).
-- Další krok: plán další fáze. Nápady z fáze 8: smazání klienta bez rezervací (mimo spec, kap. 15 bod 1), rychlost ověření ALTCHA na pomalém zařízení (testy občas čekají přes 5 s). Otázky číslovat od 108. Lokální PostgreSQL se spouští ručně jako správce.
+- Stav (2026-11-11): fáze 1–8 uzavřené, fáze 9 (úklid dat, spolehlivé testy) v kroku 10: nasazeno, produkce v pořádku, CI 3× spadlo na instalaci Chromia na Ubuntu 26; runner připnut na `ubuntu-24.04` (nepushnuto). Podrobnosti: `docs/plany/plan-phase-9.md`, „Kde navázat“. Push na `main` = produkční nasazení (decisions.md 2026-11-09).
+- Další krok: push na Tomášovo „push“, ověřit CI zelené; pak krok 11 (Tomáš uklidí ukázku) a 12 (schválení). Otázky číslovat od 118. Lokální PostgreSQL se spouští ručně jako správce.
 - Spustit z: `C:\git\massage-booking`
 
 ## Spuštění (Windows, PowerShell)
