@@ -1485,42 +1485,92 @@ describe("card file: deleting a client", () => {
     expect(await noteCount(id)).toBe(1);
   });
 
-  test("M-6/AK8 deleting a client at the same moment as confirming a booking to it, or adding a note: one wins, the other gets a plain refusal", async () => {
-    const token = await signIn();
-    for (let round = 0; round < 4; round++) {
-      const id = await card();
-      const asked = await ask(token, id);
-      const booking = await newBooking(round % 2 === 0 ? "09:00" : "13:00");
-      const [deleted, confirmed] = await Promise.all([
-        deleteClient(token, { clientId: id, confirm: asked.fingerprint }),
-        confirmBooking(token, booking, undefined, id),
-      ]);
-      if (await cardExists(id)) {
-        expect(confirmed, `round ${round}`).toEqual({ ok: true, data: null });
-        expect(deleted, `round ${round}`).toEqual({ ok: false, error: "CLIENT_HAS_BOOKINGS" });
-        expect(await rows(sql`select client_id from bookings where id = ${booking}`)).toEqual([{ client_id: id }]);
-      } else {
-        expect(deleted, `round ${round}`).toEqual({ ok: true, data: { status: "deleted" } });
-        expect(confirmed, `round ${round}`).toEqual({ ok: false, error: "CLIENT_NOT_FOUND" });
-        expect(await rows(sql`select status, client_id from bookings where id = ${booking}`)).toEqual([{ status: "pending", client_id: null }]);
-      }
-      await getDb().execute(sql`delete from bookings where id = ${booking}`);
-
-      const other = await card();
-      const otherAsked = await ask(token, other);
-      const [gone, noted] = await Promise.all([
-        deleteClient(token, { clientId: other, confirm: otherAsked.fingerprint }),
-        addNote(token, { clientId: other, noteDate: "2026-11-02", text: "Souběh." }),
-      ]);
-      if (await cardExists(other)) {
-        expect(noted).toEqual({ ok: true, data: null });
-        expect(gone.ok && gone.data.status).toBe("needs_confirmation");
-      } else {
-        expect(gone).toEqual({ ok: true, data: { status: "deleted" } });
-        expect(noted).toEqual({ ok: false, error: "CLIENT_NOT_FOUND" });
-        expect(await noteCount(other)).toBe(0);
-      }
+  // Both orders forced (Codex review of phase 9): a second connection holds the card the way the other operation
+  // would, so the one under test has to wait for it, and the order is never left to chance.
+  const holdWhile = async <T,>(hold: (other: pg.Client) => Promise<void>, operation: () => Promise<T>) => {
+    const other = new pg.Client({ connectionString: process.env.DATABASE_URL });
+    await other.connect();
+    try {
+      await other.query("begin");
+      await hold(other);
+      let settled = false;
+      const running = operation().finally(() => {
+        settled = true;
+      });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const waited = !settled;
+      await other.query("commit");
+      return { waited, result: await running };
+    } finally {
+      await other.end();
     }
+  };
+  const deleteRaw = async (other: pg.Client, id: string) => {
+    await other.query("select 1 from clients where id = $1 for update", [id]);
+    await other.query("delete from client_notes where client_id = $1", [id]);
+    await other.query("delete from clients where id = $1", [id]);
+  };
+
+  test("M-6/AK8 a deletion of the client in progress: confirming, the owner's own booking, assigning, a new note and editing the card wait for it and then get a plain refusal", async () => {
+    const token = await signIn();
+    const pending = await newBooking("09:00");
+    const confirmed = await newBooking("13:00");
+    await confirmBooking(token, confirmed, undefined, "new");
+    const operations: [string, (id: string) => Promise<unknown>][] = [
+      ["confirm", (id) => confirmBooking(token, pending, undefined, id)],
+      [
+        "own booking",
+        (id) =>
+          createManualBooking(
+            token,
+            { fields: { serviceId: SERVICE_ID, location: "studio", date: "2026-11-12", time: "16:00", name: "Test Ruční", phone: randomPhone(), note: "", formToken: randomUUID() }, client: id },
+            () => NOW,
+          ),
+      ],
+      ["assign", async (id) => bookingsModule.assignClient(token, { bookingId: confirmed, version: Number((await rows(sql`select version from bookings where id = ${confirmed}`))[0].version), client: id })],
+      ["new note", (id) => addNote(token, { clientId: id, noteDate: "2026-11-02", text: "Souběh." })],
+      ["card edit", (id) => updateClient(token, { clientId: id, version: 1, name: "Test Jinak", phone: "777 000 041", address: "" })],
+    ];
+    for (const [name, operation] of operations) {
+      const id = await card();
+      const { waited, result } = await holdWhile((other) => deleteRaw(other, id), () => operation(id));
+      expect(waited, name).toBe(true);
+      expect(result, name).toEqual({ ok: false, error: "CLIENT_NOT_FOUND" });
+    }
+    expect(await rows(sql`select status, client_id from bookings where id = ${pending}`)).toEqual([{ status: "pending", client_id: null }]);
+    expect(await rows(sql`select 1 from bookings where customer_name = 'Test Ruční'`)).toEqual([]);
+  });
+
+  test("M-6/AK8 a booking or a note given to the client while it is being deleted: the deletion waits and then refuses or asks again", async () => {
+    const token = await signIn();
+    const booked = await card();
+    const asked = await ask(token, booked);
+    const { waited, result } = await holdWhile(
+      async (other) => {
+        // As confirming does: the card held, then a booking pointing to it.
+        await other.query("select 1 from clients where id = $1 for key share", [booked]);
+        await other.query(
+          `insert into bookings (service_id, service_name, service_duration_minutes, service_price_czk, starts_at, ends_at, customer_name, customer_phone, status, form_token, client_id)
+           select id, name, 60, 700, '2026-11-12 10:00 Europe/Prague', '2026-11-12 11:00 Europe/Prague', 'Test Klient', '777 000 042', 'confirmed', gen_random_uuid(), $1
+           from services where id = $2`,
+          [booked, SERVICE_ID],
+        );
+      },
+      () => deleteClient(token, { clientId: booked, confirm: asked.fingerprint }),
+    );
+    expect(waited).toBe(true);
+    expect(result).toEqual({ ok: false, error: "CLIENT_HAS_BOOKINGS" });
+    expect(await cardExists(booked)).toBe(true);
+
+    const noted = await card();
+    const askedNoted = await ask(token, noted);
+    const second = await holdWhile(
+      (other) => other.query("insert into client_notes (client_id, note_date, text) values ($1, '2026-11-02', 'Souběh.')", [noted]).then(() => undefined),
+      () => deleteClient(token, { clientId: noted, confirm: askedNoted.fingerprint }),
+    );
+    expect(second.waited).toBe(true);
+    expect(second.result).toMatchObject({ ok: true, data: { status: "needs_confirmation", noteCount: 1 } });
+    expect(await cardExists(noted)).toBe(true);
   });
 });
 

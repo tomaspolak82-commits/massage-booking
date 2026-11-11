@@ -51,8 +51,6 @@ describe("restricted application role massage_runtime", () => {
     ["delete a booking", "delete from bookings where id is null"],
     // Plan phase 7, T7 (spec M-6): clients are created and changed; notes are added, changed and deleted.
     ["create and change a client", "with c as (insert into clients (name, phone) values ('Role Test', '777 000 111') returning id) update clients set version = version + 1 where id in (select id from c)"],
-    // Plan phase 9, T5 (spec M-6/AK8, M-6/AK3 changed 2026-11-11): a client without bookings may be deleted, with notes.
-    ["delete a client without bookings", "with c as (insert into clients (name, phone) values ('Role Test', '777 000 111') returning id) delete from clients where id in (select id from c)"],
     ["add, change and delete a note", "with c as (insert into clients (name, phone) values ('Role Test', '777 000 111') returning id), n as (insert into client_notes (client_id, note_date, text) select id, '2035-01-08', 'Role test.' from c returning id), u as (update client_notes set text = 'Role test 2.' where id in (select id from n) returning id) delete from client_notes where id in (select id from u)"],
   ])("may %s", async (_, statement) => {
     await expect(asRuntime(statement)).resolves.toBeDefined();
@@ -73,6 +71,21 @@ describe("restricted application role massage_runtime", () => {
   ])("may not %s", async (_, statement) => {
     // 42501 = insufficient_privilege: refused for lack of rights, not for any other reason
     await expect(asRuntime(statement)).rejects.toMatchObject({ code: "42501" });
+  });
+
+  // Plan phase 9, T5 (spec M-6/AK8, M-6/AK3 changed 2026-11-11): the role really deletes a client without bookings
+  // with its notes; in two statements, because one statement cannot see the row its own CTE inserted (Codex review).
+  test("M-6/AK8 the application role deletes a client without bookings and its notes", async () => {
+    await client.query("begin");
+    try {
+      await client.query("set local role massage_runtime");
+      const { rows } = await client.query("insert into clients (name, phone) values ('Role Test', '777 000 111') returning id");
+      await client.query("insert into client_notes (client_id, note_date, text) values ($1, '2035-01-08', 'Role test.')", [rows[0].id]);
+      expect((await client.query("delete from client_notes where client_id = $1 returning id", [rows[0].id])).rowCount).toBe(1);
+      expect((await client.query("delete from clients where id = $1 returning id", [rows[0].id])).rowCount).toBe(1);
+    } finally {
+      await client.query("rollback");
+    }
   });
 
   test("M-6/AK8 a client with any booking, also a cancelled one, cannot be deleted even directly in the database", async () => {

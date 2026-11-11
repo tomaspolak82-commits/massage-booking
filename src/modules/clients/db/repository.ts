@@ -63,8 +63,10 @@ export async function findMatchingIn(tx: Tx, name: string, phone: string): Promi
 
 const contacts = { ...summary, address: clients.address, version: clients.version };
 
+// Held (FOR KEY SHARE) until the reading transaction ends, so a deletion cannot remove the notes between reading the
+// contacts and reading the notes (Codex review of phase 9).
 export async function findCard(tx: Tx, id: string) {
-  const rows = await queries(tx).select(contacts).from(clients).where(eq(clients.id, id));
+  const rows = await queries(tx).select(contacts).from(clients).where(eq(clients.id, id)).for("key share");
   return rows[0];
 }
 

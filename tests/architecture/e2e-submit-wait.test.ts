@@ -3,7 +3,9 @@ import { describe, expect, test } from "vitest";
 
 // N-6/AK1: after the booking form is sent, the first check waits for the final result with the longer limit
 // SUBMITTED (ALTCHA is computed first; decisions.md 2026-11-11). A new test that sends the form and checks with the
-// default 5 s would fail at random on a busy computer; this test finds it before that happens.
+// default 5 s would fail at random on a busy computer; this test finds it before that happens. Limit (Codex review of
+// phase 9): it knows only the ways the form is sent today (a click on, or Enter after Tab to, "Odeslat rezervaci");
+// a new way, e.g. a helper function, has to be added to SEND.
 const dir = new URL("../e2e/", import.meta.url);
 const SEND = /Odeslat rezervaci" \}\)\)?\.click\(\)|Odeslat rezervaci" \}\)\);\s*\n\s*await page\.keyboard\.press\("Enter"\)/;
 
