@@ -198,6 +198,10 @@
   select {
     appearance: auto;
   }
+  /* A button right under a full-width field gets a gap, so the two do not touch (Tomáš 2026-11-11). */
+  :is(input:not([type="radio"], [type="checkbox"], [type="hidden"]), select, textarea) + button {
+    margin-top: 0.5rem;
+  }
   textarea {
     min-height: 6rem;
   }
