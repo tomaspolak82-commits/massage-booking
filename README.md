@@ -109,6 +109,8 @@ npm run start
 
 Projekt je uzavřený, aplikace se nemění a slouží jako aplikace pod testem.
 
+Známé omezení: v CI tohoto repozitáře padají 3 integrační testy pravidla M-10 (upozornění na rezervace mimo novou pracovní dobu) v `tests/integration/shared-settings.test.ts`. Příčina zatím není prošetřená.
+
 ## Dokumentace
 
 - [Specifikace a akceptační kritéria](docs/spec.md)
