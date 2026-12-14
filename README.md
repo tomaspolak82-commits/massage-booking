@@ -1,67 +1,119 @@
 # massage-booking
 
-Rezervační systém pro jednu masérku (služby hlavně pro seniory). Cvičný projekt: architektura aplikace stavěné s AI, nasazení na internet a testování včetně experimentu s vloženými chybami.
+Rezervační systém pro jednu masérku: klient vybere termín a majitelka spravuje rezervace.
 
-Data jsou jen vymyšlená.
+[Otevřít nasazenou ukázku](https://massage-booking-psi.vercel.app). Data jsou vymyšlená, rezervace nejsou skutečné.
 
-## Navázat
+## Co aplikace umí
 
-- Stav (2026-12-07 07:00): POZASTAVENO. Tomáš projekt 2026-12-07 prozatím uzavřel a neví, jestli bude pokračovat. Poslední pracovní stav (2026-11-11): fáze 1–8 uzavřené, fáze 9 (úklid dat, spolehlivé testy) v kroku 10: nasazeno, CI 3× spadlo na instalaci Chromia na Ubuntu 26; runner připnut na `ubuntu-24.04` a pushnut (výsledek CI neznámý). Podrobnosti: `docs/plany/plan-phase-9.md`, „Kde navázat“. Push na `main` = produkční nasazení (decisions.md 2026-11-09).
-- Další krok: žádný, dokud Tomáš výslovně neřekne, že se projekt obnovuje. Při obnovení: ověřit CI zelené (`gh run list --limit 3`); pak krok 11 (Tomáš uklidí ukázku) a 12 (schválení). Otázky číslovat od 118. Lokální PostgreSQL se spouští ručně jako správce.
-- Spustit z: `C:\git\projects\massage-booking`
+| Pohled | Funkce podle specifikace |
+| --- | --- |
+| Klient | Výběr služby, místa, dne a volného času. Rezervace bez registrace. Automatické ověření ALTCHA proti robotům. Shrnutí rezervace čekající na potvrzení. |
+| Majitelka | Potvrzení, rušení, úprava a ruční zápis rezervací. Denní a týdenní přehled. Blokace časů. Správa služeb a rozvrhu. Kartotéka klientů s poznámkami a historií. Auditní log. |
 
-## Spuštění (Windows, PowerShell)
+Pravidla a akceptační kritéria popisuje [specifikace](docs/spec.md). Známé odchylky eviduje nezávislá testovací sada níže.
 
-Požadavky: Node.js 24, PostgreSQL 18 (lokálně, služba `postgresql-x64-18`), gitleaks 8.30.1 (`winget install Gitleaks.Gitleaks`; test Z-4 bez něj spadne).
+## Proč projekt vznikl
+
+Cvičný projekt ukazuje stavbu aplikace s AI, oddělení obchodních pravidel od frameworku, nasazení a hlavně testování. Aplikace slouží jako podklad pro samostatné QA portfolio.
+
+## Jak je aplikace otestovaná
+
+### Testy v tomto repozitáři
+
+Počty ověřené výpisem testů dne 14. 12. 2026. Počet testů neznamená úspěšný běh.
+
+| Vrstva nebo kontrola | Rozsah | Příkaz |
+| --- | --- | --- |
+| Unit testy | 57 testů pravidel a společné logiky | `npm run test:unit` |
+| Integrační testy | 226 testů s PostgreSQL | `npm run test:unit` |
+| Testy architektury | 26 testů kontrol a vlastností projektu | `npm run test:unit` |
+| E2E testy | 70 testů v Playwrightu, Chromium | `npm run test:e2e` |
+| Hranice modulů a struktura | Pravidla A-* a S-* | `npm run check:architecture`, `npm run check:structure` |
+| Matice požadavků | Vazba testů na požadavky a akceptační kritéria | `npm run check:requirements` |
+| Souhrnná kontrola | Typy, lint, architektura, struktura, veřejná konfigurace, nepoužitý kód, Vitest a matice | `npm run check` |
+
+`test:unit` spouští všechny tři vrstvy Vitestu, celkem 309 testů, a nejdřív provede migrace testovací databáze. Matice potřebuje jeho výstup a u E2E ověřuje přítomnost testu, nikoli výsledek běhu. Lokální E2E používají testovací databázi; proti nasazené ukázce smějí testy jen číst.
+
+Při úpravě dokumentace prošly `npm run typecheck` a `npm run lint`. Celá regresní sada nebyla znovu spuštěna. Postup zjištění počtů a omezení jsou v [ověření dokumentace](docs/publication-report.md).
+
+### Nezávislá sada booking-qa-suite
+
+[booking-qa-suite na GitHubu](https://github.com/tomaspolak82-commits/booking-qa-suite) obsahuje samostatné E2E testy v Playwrightu a TypeScriptu. AI agenti navrhují a píšou testy pod pevnými pravidly; člověk rozhoduje a ověřuje. Sada běží lokálně proti vlastní kopii aplikace a testovací databázi.
+
+| Výsledek k 14. 12. 2026 | Hodnota |
+| --- | --- |
+| Akceptační kritéria | 407 ze 414 uzavřeno (98 %), 7 odloženo |
+| Test casy | 736: 720 automatizovaných a 16 kontrolou kódu |
+| Aktuální automatizované testy | 861 |
+| Poslední běh celé sady | 848 z 864 prošlo; 16 pádů odpovídá známým chybám aplikace |
+| Nálezy aplikace | 11: 5 středních a 6 nízkých |
+
+Zdroje: [README sady](https://github.com/tomaspolak82-commits/booking-qa-suite/blob/main/README.md), [pokrytí](https://github.com/tomaspolak82-commits/booking-qa-suite/blob/main/docs/coverage.md), [testovací zpráva](https://github.com/tomaspolak82-commits/booking-qa-suite/blob/main/docs/test-report.md) a [nálezy](https://github.com/tomaspolak82-commits/booking-qa-suite/tree/main/docs/bugs). Rozdíl 864 a 861 vznikl odstraněním tří duplicit po posledním běhu celé sady. Zpráva uvádí, že poslední brána formálně neprošla a běhy testů v GitHub Actions dosud neproběhly.
+
+[Dashboard výsledků](https://tomaspolak82-commits.github.io/booking-qa-suite/) bude dostupný po zveřejnění.
+
+## Technologie
+
+Výběr závislostí z [package.json](package.json):
+
+| Technologie | Role |
+| --- | --- |
+| Next.js 16.4.5, React 19.3.0, TypeScript | Stránky, serverové akce a typovaný kód |
+| Tailwind CSS | Styly a vlastní téma |
+| Drizzle ORM, Drizzle Kit, pg | Databázové schéma, migrace a spojení s PostgreSQL |
+| Zod, ALTCHA | Kontrola vstupů a ochrana proti robotům |
+| Vitest, Playwright, axe-core | Unit, integrační a E2E testy, automatická kontrola přístupnosti |
+| dependency-cruiser, ESLint, knip | Hranice modulů, statická kontrola a nepoužitý kód |
+
+## Architektura
+
+Aplikace je modulární monolit v Next.js. Obchodní pravidla jsou v samostatných modulech a nezávisí na Next.js ani databázi. Každý modul vlastní své tabulky; změna a její auditní záznam se ukládají v jedné transakci. Nasazená ukázka používá Vercel a PostgreSQL v Neonu podle [technických rozhodnutí](docs/decisions.md). Podrobnosti a kontrolovaná pravidla jsou v [architektuře](docs/architecture.md).
+
+```mermaid
+flowchart LR
+    B["Prohlížeč"] --> N["Next.js na Vercelu"]
+    N --> D["PostgreSQL v Neonu"]
+```
+
+## Spuštění lokálně ve Windows
+
+PowerShell, Node.js 24, npm a běžící PostgreSQL 18. Souhrnná kontrola navíc vyžaduje gitleaks 8.30.1; E2E testy vyžadují Chromium pro Playwright.
+
+| Proměnná prostředí | Účel |
+| --- | --- |
+| `DATABASE_URL` | Připojení aplikace k vývojové databázi |
+| `TEST_DATABASE_URL` | Samostatná databáze pro testy; název končí `_test` |
+| `ALTCHA_HMAC_KEY` | Serverové ověření ALTCHA |
+| `E2E_APP_DATABASE_URL` | Volitelné samostatné připojení aplikace při lokálních E2E testech |
+| `BASE_URL` | Volitelná cílová adresa pro E2E testy jen pro čtení |
+
+V kořeni repozitáře, s dostupnými proměnnými prostředí:
 
 ```powershell
-npm ci            # install dependencies from package-lock.json
-npm run dev       # development server on http://localhost:3000
-npm run typecheck # TypeScript check
-npm run lint      # ESLint
-npm run build     # production build
-npm run check:architecture # import rules A-* (docs/architecture.md)
-npm run check:structure    # folder and module shape S-1..S-3 (docs/architecture.md)
-npm run check:unused       # unused files, exports and dependencies (knip)
-npm run check              # everything above + tests + requirements matrix (also in CI)
-npm run db:migrate         # apply migrations to DATABASE_URL (local development database)
-npm run db:migrate:test    # apply migrations to TEST_DATABASE_URL (runs before every npm run test:unit)
-npm run owner:set-password # set the owner password in DATABASE_URL (hidden input, signs out all sessions)
-npm run db:setup-deployed  # deployed (Neon) database: migrations, role massage_runtime, privileges, owner password (hidden input)
-$env:BASE_URL = "https://massage-booking-psi.vercel.app"; npx playwright test tests/e2e/health.spec.ts tests/e2e/pages.spec.ts tests/e2e/public-exposure.spec.ts  # read-only tests against the deployed demo (R-20)
+npm ci
+npm run db:migrate
+npm run dev
 ```
 
-## Proměnné prostředí
-
-Vytvoř soubor `.env.local` (Git ho ignoruje, nikdy ho necommituj):
-
-```text
-DATABASE_URL=postgres://massage_app:<heslo>@localhost:5432/massage_booking_dev
-TEST_DATABASE_URL=postgres://massage_app:<heslo>@localhost:5432/massage_booking_test
-```
-
-Databáze a uživatel aplikace se zakládají skriptem `scripts/db/setup-local.sql` (návod je v jeho hlavičce).
-
-Omezená role aplikace pro testy (jednou, jako uživatel postgres; psql se zeptá na heslo):
+Vývojový server běží na `http://localhost:3000`. Samostatné kontroly a sestavení:
 
 ```powershell
-& "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U postgres -d massage_booking_test -f scripts/db/runtime-role-test.sql
-npm run db:migrate:test   # sets the privileges of massage_runtime
+npm run typecheck
+npm run lint
+npm run build
+npm run start
 ```
 
-## Hesla – co je kde
+## Stav projektu
 
-Hodnoty hesel sem nikdy nepatří, jen kde jsou.
-
-- PostgreSQL na mém PC (uživatel `postgres`) a heslo majitelky (přihlášení na `/sprava`): ve správci hesel.
-- Správce databáze v Neonu: v Neonu (Connect) a ve správci hesel (celá adresa, jak ji Neon ukáže). `npm run db:setup-deployed` ji přijme beze změn a sám ji přepne na přímé spojení se `sslmode=verify-full`. Po novém hesle správce v Neonu adresu ve správci hesel přepsat.
-- Heslo aplikace `massage_runtime`: jen ve Vercelu (`DATABASE_URL`, Production), nikdo ho nezná. Výměna (ztráta, únik): `npm run db:setup-deployed -- --new-runtime-password` a novou adresu vložit do Vercelu.
-- Nové heslo majitelky: `npm run db:setup-deployed -- --owner-password` (odhlásí všechna přihlášení).
+Projekt je uzavřený, aplikace se nemění a slouží jako aplikace pod testem.
 
 ## Dokumentace
 
-- [Specifikace](docs/spec.md)
-- [Architektura](docs/architecture.md)
-- [Technická rozhodnutí a ověřená fakta](docs/decisions.md)
-- [Plán fáze 1](docs/plany/plan-phase-1.md) · [diagram](docs/plany/plan-phase-1.html)
-- [Plán fáze 2](docs/plany/plan-phase-2.md) · [diagram](docs/plany/plan-phase-2.html)
+- [Specifikace a akceptační kritéria](docs/spec.md)
+- [Architektura a její kontroly](docs/architecture.md)
+- [Technická rozhodnutí](docs/decisions.md)
+- [Archiv původního stavu projektu](docs/project-status.md)
+- [Kontrola před zveřejněním](docs/publish-audit.md)
+- [Ověření dokumentace a porovnání s QA sadou](docs/publication-report.md)
