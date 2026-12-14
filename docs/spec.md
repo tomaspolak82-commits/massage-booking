@@ -4,7 +4,7 @@ Stav: návrh k odsouhlasení · Vytvořeno: 2026-11-06 · Autor zadání: Tomá�
 
 ## 1. Účel a cíle
 
-Rezervační systém pro jednu masérku (Káťa). Služby hlavně pro seniory a rodiny, které o ně pečují. Masáž probíhá u masérky, nebo u klienta doma.
+Rezervační systém pro jednu masérku. Služby hlavně pro seniory a rodiny, které o ně pečují. Masáž probíhá u masérky, nebo u klienta doma.
 
 Cíle projektu:
 1. Aplikace, která má hlavu a patu z pohledu architektury: oddělené moduly, které jde měnit nezávisle.

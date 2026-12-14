@@ -35,7 +35,7 @@ Počty ověřené výpisem testů dne 14. 12. 2026. Počet testů neznamená ús
 
 `test:unit` spouští všechny tři vrstvy Vitestu, celkem 309 testů, a nejdřív provede migrace testovací databáze. Matice potřebuje jeho výstup a u E2E ověřuje přítomnost testu, nikoli výsledek běhu. Lokální E2E používají testovací databázi; proti nasazené ukázce smějí testy jen číst.
 
-Při úpravě dokumentace prošly `npm run typecheck` a `npm run lint`. Celá regresní sada nebyla znovu spuštěna. Postup zjištění počtů a omezení jsou v [ověření dokumentace](docs/publication-report.md).
+Při úpravě dokumentace prošly `npm run typecheck` a `npm run lint`. Celá regresní sada nebyla znovu spuštěna.
 
 ### Nezávislá sada booking-qa-suite
 
@@ -51,7 +51,7 @@ Při úpravě dokumentace prošly `npm run typecheck` a `npm run lint`. Celá re
 
 Zdroje: [README sady](https://github.com/tomaspolak82-commits/booking-qa-suite/blob/main/README.md), [pokrytí](https://github.com/tomaspolak82-commits/booking-qa-suite/blob/main/docs/coverage.md), [testovací zpráva](https://github.com/tomaspolak82-commits/booking-qa-suite/blob/main/docs/test-report.md) a [nálezy](https://github.com/tomaspolak82-commits/booking-qa-suite/tree/main/docs/bugs). Rozdíl 864 a 861 vznikl odstraněním tří duplicit po posledním běhu celé sady. Zpráva uvádí, že poslední brána formálně neprošla a běhy testů v GitHub Actions dosud neproběhly.
 
-[Dashboard výsledků](https://tomaspolak82-commits.github.io/booking-qa-suite/) bude dostupný po zveřejnění.
+Výsledky sady ukazuje [dashboard](https://tomaspolak82-commits.github.io/booking-qa-suite/).
 
 ## Technologie
 
@@ -114,6 +114,3 @@ Projekt je uzavřený, aplikace se nemění a slouží jako aplikace pod testem.
 - [Specifikace a akceptační kritéria](docs/spec.md)
 - [Architektura a její kontroly](docs/architecture.md)
 - [Technická rozhodnutí](docs/decisions.md)
-- [Archiv původního stavu projektu](docs/project-status.md)
-- [Kontrola před zveřejněním](docs/publish-audit.md)
-- [Ověření dokumentace a porovnání s QA sadou](docs/publication-report.md)

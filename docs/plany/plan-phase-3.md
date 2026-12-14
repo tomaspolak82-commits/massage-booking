@@ -25,8 +25,8 @@ Rozsahy nastavení (pauza u nás, interval) patří k obrazovce nastavení ve f�
 
 ## Otázky pro Tomáše
 
-32. **Uzávěrka přes víkend.** Spec říká „nejpozději den předem do 18:00“. Rezervaci na pondělí tedy klient pošle nejpozději v neděli v 18:00, i když Káťa v neděli nepracuje a uvidí ji až v pondělí ráno. Rezervace čeká na potvrzení, takže se nic nestane, když ji Káťa potvrdí telefonicky až v pondělí. **Návrh:** ano, kalendářní den, jak je ve spec. Druhá možnost: „poslední pracovní den předem do 18:00“ (na pondělí do pátku 18:00) je přísnější pro klienty a složitější.
-33. **Pauza kolem blokace.** Příklad: Káťa má v 12:00 lékaře (blokace 12:00–13:00) a v 11:00–12:00 masáž u klienta. Má aplikace mezi nimi vynutit pauzu na přesun 30 min? **Návrh:** ne. Pravidlo R-02 mluví o mezeře mezi dvěma masážemi a blokaci si Káťa zakládá sama, takže si ji může nastavit s rezervou (třeba 11:30–13:00).
+32. **Uzávěrka přes víkend.** Spec říká „nejpozději den předem do 18:00“. Rezervaci na pondělí tedy klient pošle nejpozději v neděli v 18:00, i když masérka v neděli nepracuje a uvidí ji až v pondělí ráno. Rezervace čeká na potvrzení, takže se nic nestane, když ji masérka potvrdí telefonicky až v pondělí. **Návrh:** ano, kalendářní den, jak je ve spec. Druhá možnost: „poslední pracovní den předem do 18:00“ (na pondělí do pátku 18:00) je přísnější pro klienty a složitější.
+33. **Pauza kolem blokace.** Příklad: masérka má v 12:00 lékaře (blokace 12:00–13:00) a v 11:00–12:00 masáž u klienta. Má aplikace mezi nimi vynutit pauzu na přesun 30 min? **Návrh:** ne. Pravidlo R-02 mluví o mezeře mezi dvěma masážemi a blokaci si masérka zakládá sama, takže si ji může nastavit s rezervou (třeba 11:30–13:00).
 34. **Kritéria výše.** Souhlasíš s doplněním kritérií F-3/AK1, R-01/AK9, R-02/AK5–6, R-03/AK3, R-04/AK4, R-05/AK7–8 a R-16/AK4 do spec.md (podle odpovědí na 32 a 33)? **Návrh:** ano.
 
 ## Technická rozhodnutí (Claude; druhý názor Codexu v kroku 1)
