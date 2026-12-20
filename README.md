@@ -1,6 +1,6 @@
 # massage-booking
 
-Rezervační systém pro jednu masérku: klient vybere termín a majitelka spravuje rezervace.
+Cvičný rezervační systém pro masérství: klient vybere termín a majitelka spravuje rezervace. Slouží jako cvičná aplikace pro testování, prověřuje ho nezávislá testovací sada [booking-qa-suite](https://github.com/tomaspolak82-commits/booking-qa-suite) a měření [booking-qa-evaluator](https://github.com/tomaspolak82-commits/booking-qa-evaluator).
 
 [Otevřít nasazenou ukázku](https://massage-booking-psi.vercel.app). Data jsou vymyšlená, rezervace nejsou skutečné.
 
