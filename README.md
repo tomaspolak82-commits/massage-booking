@@ -4,6 +4,14 @@ Rezervační systém pro jednu masérku: klient vybere termín a majitelka sprav
 
 [Otevřít nasazenou ukázku](https://massage-booking-psi.vercel.app). Data jsou vymyšlená, rezervace nejsou skutečné.
 
+## Jeden projekt ve třech repozitářích
+
+| Část | Co to je | Vyzkoušet |
+|---|---|---|
+| **massage-booking** (tady jste) | rezervační systém postavený s AI, aplikace pod testem | [nasazená ukázka](https://massage-booking-psi.vercel.app) |
+| [booking-qa-suite](https://github.com/tomaspolak82-commits/booking-qa-suite) | 861 automatických E2E testů v Playwrightu, které píšou AI agenti pod pevnými pravidly | [přehled výsledků testů](https://tomaspolak82-commits.github.io/booking-qa-suite/) |
+| [booking-qa-evaluator](https://github.com/tomaspolak82-commits/booking-qa-evaluator) | slepé měření, jestli testy najdou chybu, o které předem nevědí: zatím chytily 8 z 10 | [výsledky měření](https://tomaspolak82-commits.github.io/booking-qa-evaluator/) |
+
 ## Co aplikace umí
 
 | Pohled | Funkce podle specifikace |
