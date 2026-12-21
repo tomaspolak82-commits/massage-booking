@@ -74,9 +74,10 @@ async function violations(page: Page): Promise<string[]> {
 }
 
 // Opens a page and waits until its content has streamed in: axe must check the content, not "Načítám…".
+// Up to 10 s: the first page after the start took over 5 s once in four runs (2026-12-21). Longer is a failure.
 async function open(page: Page, path: string) {
   await page.goto(path);
-  await expect(page.getByText("Načítám…")).toHaveCount(0);
+  await expect(page.getByText("Načítám…"), `${path} still shows "Načítám…" after 10 s`).toHaveCount(0, { timeout: 10_000 });
 }
 
 async function logIn(page: Page) {
