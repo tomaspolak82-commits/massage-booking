@@ -173,6 +173,8 @@ describe("M-10 bookings outside a new schedule", () => {
     return result.data;
   };
   const statuses = () => rows(sql`select status, version from bookings where customer_name = 'Test Nastavení' order by starts_at`);
+  // Only bookings that have not ended yet are listed: save at the fixed NOW, or these tests fail once WEDNESDAY is in the past.
+  const save = (day: unknown, fingerprint?: string) => saveSchedule(token, withWednesday(day), fingerprint, () => NOW);
 
   test("M-10/AK1 a schedule leaving a booking partly outside the hours lists it and saves only after the confirmation; the booking stays", async () => {
     const early = await bookingId("10:00");
@@ -182,18 +184,18 @@ describe("M-10 bookings outside a new schedule", () => {
     const before = await statuses();
 
     // 10:30 to 16:30: the 10:00 booking starts before opening, the 16:00 one ends after closing; 13:00 fits.
-    const first = asked(await saveSchedule(token, withWednesday(open("10:30", "16:30"))));
+    const first = asked(await save(open("10:30", "16:30")));
     expect(first.affected.map((booking) => booking.id)).toEqual([early, late]);
     expect(first.affected[0]).toMatchObject({ startsAt: new Date("2026-11-25T09:00:00Z"), endsAt: new Date("2026-11-25T10:00:00Z"), customerName: "Test Nastavení" });
     expect(first.affected[0].customerPhone).toMatch(/^\d{3} \d{3} \d{3}$/);
     expect(await wednesdayOpens()).toBe("09:00");
 
     // Another schedule or a forged fingerprint: asked again, nothing saved.
-    expect(asked(await saveSchedule(token, withWednesday(open("10:30", "16:00")), first.fingerprint)).affected).toHaveLength(2);
-    asked(await saveSchedule(token, withWednesday(open("10:30", "16:30")), "forged"));
+    expect(asked(await save(open("10:30", "16:00"), first.fingerprint)).affected).toHaveLength(2);
+    asked(await save(open("10:30", "16:30"), "forged"));
     expect(await wednesdayOpens()).toBe("09:00");
 
-    expect(await saveSchedule(token, withWednesday(open("10:30", "16:30")), first.fingerprint)).toEqual({ ok: true, data: null });
+    expect(await save(open("10:30", "16:30"), first.fingerprint)).toEqual({ ok: true, data: null });
     expect((await offered()).times).not.toContain("10:00");
     expect(await wednesdayOpens() >= "10:30").toBe(true);
     expect(await statuses()).toEqual(before);
@@ -205,7 +207,7 @@ describe("M-10 bookings outside a new schedule", () => {
     const cancelled = await bookingId("15:00");
     await confirmBooking(token, confirmed);
     await cancelBooking(token, { bookingId: cancelled, version: 1, cancelledBy: "client" });
-    expect(asked(await saveSchedule(token, withWednesday(closed))).affected.map((booking) => booking.id)).toEqual([pending, confirmed]);
+    expect(asked(await save(closed)).affected.map((booking) => booking.id)).toEqual([pending, confirmed]);
   });
 
   test("M-10/AK1 a running booking is listed, one that has already ended is not", async () => {
@@ -218,15 +220,15 @@ describe("M-10 bookings outside a new schedule", () => {
 
   test("M-10/AK1 a booking added or changed between the warning and the confirmation asks again", async () => {
     const early = await bookingId("10:00");
-    const first = asked(await saveSchedule(token, withWednesday(open("11:00", "17:00"))));
+    const first = asked(await save(open("11:00", "17:00")));
     await confirmBooking(token, early);
-    const second = asked(await saveSchedule(token, withWednesday(open("11:00", "17:00")), first.fingerprint));
+    const second = asked(await save(open("11:00", "17:00"), first.fingerprint));
     expect(second.fingerprint).not.toBe(first.fingerprint);
     // A new booking that also starts before opening joins the list: asked again.
     const another = await bookingId("16:00");
-    const third = asked(await saveSchedule(token, withWednesday(open("11:00", "16:30")), second.fingerprint));
+    const third = asked(await save(open("11:00", "16:30"), second.fingerprint));
     expect(third.affected.map((booking) => booking.id)).toEqual([early, another]);
-    expect(await saveSchedule(token, withWednesday(open("11:00", "16:30")), third.fingerprint)).toEqual({ ok: true, data: null });
+    expect(await save(open("11:00", "16:30"), third.fingerprint)).toEqual({ ok: true, data: null });
   });
 });
 

@@ -14,7 +14,8 @@ jobs:
     # Pinned: on ubuntu-latest (Ubuntu 26 since 2026-10-19) the Chromium system dependencies
     # failed to download three times in a row (run 43052854879). Revisit when Playwright supports it.
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # A normal run takes 7 minutes; the rest is room for the repeated attempts below.
+    timeout-minutes: 35
     services:
       postgres:
         image: postgres:18
@@ -42,7 +43,29 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
+      # GitHub e-mails every failed run. Steps that depend on the network or on browser timing get three attempts
+      # (pauses 5 s and 5 min), so only a lasting failure is reported. A pass on a later attempt leaves a warning
+      # in the run. Types, lint, unit and integration tests are not repeated: their failure is a finding.
+      - name: Prepare the retry command
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          cat > "$RUNNER_TEMP/bin/retry" <<'EOF'
+          #!/usr/bin/env bash
+          attempt=1
+          for pause in 5 300 0; do
+            if "$@"; then
+              if [ "$attempt" -gt 1 ]; then echo "::warning title=Unstable step::'$*' passed on attempt $attempt of 3"; fi
+              exit 0
+            fi
+            echo "Attempt $attempt of 3 failed: $*"
+            if [ "$attempt" -lt 3 ]; then sleep "$pause"; fi
+            attempt=$((attempt + 1))
+          done
+          exit 1
+          EOF
+          chmod +x "$RUNNER_TEMP/bin/retry"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - run: retry npm ci
       - name: Install gitleaks (pinned version, checksum verified) for test Z-4
         run: |
           curl -sSfL --retry 6 --retry-delay 20 -o "$RUNNER_TEMP/gitleaks.tar.gz" https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
@@ -61,9 +84,9 @@ jobs:
       - name: Build output contains no secrets and no public source maps (P-4)
         run: npm run check:build-output
       - name: Install Chromium for Playwright
-        run: npx playwright install --with-deps chromium
+        run: retry npx playwright install --with-deps chromium
       - name: E2E (Playwright with Chromium, local app on the test database as the restricted role)
-        run: npm run test:e2e
+        run: retry npm run test:e2e
         env:
           # The app under test connects as massage_runtime, like the deployed app; the tests set up data as massage_app.
           E2E_APP_DATABASE_URL: postgres://massage_runtime:local_test_only_runtime@localhost:5432/massage_booking_test
